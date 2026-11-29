@@ -1920,3 +1920,126 @@ select option {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Dark-Mode Contrast Overrides: Invalid Sequence Table, Alerts & Misc Panels
+   ========================================================================== */
+.sequence-results-panel .invalid-table,
+.invalid-table {
+  border: 1px solid rgba(240, 142, 136, 0.34);
+  background: #141c30;
+}
+
+.sequence-results-panel .invalid-row,
+.invalid-row {
+  background: #141c30;
+  color: var(--text-primary);
+}
+
+.sequence-results-panel .invalid-row + .invalid-row,
+.invalid-row + .invalid-row {
+  border-top: 1px solid rgba(240, 142, 136, 0.22);
+}
+
+.sequence-results-panel .invalid-row.invalid-header,
+.invalid-row.invalid-header,
+.invalid-header {
+  background: rgba(240, 142, 136, 0.16);
+  color: #f8b8b4;
+}
+
+.details-panel summary {
+  color: var(--accent-hover);
+}
+
+.details-panel .details-content {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #101728;
+  color: var(--text-secondary);
+}
+
+.details-panel .details-content p {
+  color: var(--text-secondary);
+}
+
+.form-error {
+  border: 1px solid rgba(240, 142, 136, 0.38);
+  background: rgba(240, 142, 136, 0.14);
+  color: #f8b8b4;
+}
+
+.privacy-note,
+.notice-text {
+  border: 1px solid var(--border);
+  background: rgba(24, 34, 58, 0.72);
+  color: var(--text-secondary);
+}
+
+.empty-inline {
+  border-color: var(--border-strong);
+  background: #121a2e;
+  color: var(--text-primary);
+}
+
+.empty-inline p {
+  color: var(--text-secondary);
+}
+
+.empty-icon {
+  border: 1px solid rgba(219, 185, 119, 0.35);
+  background: rgba(219, 185, 119, 0.14);
+  color: var(--accent-hover);
+}
+
+.records-cooccurrence-card-list span {
+  border: 1px solid var(--border);
+  background: #182138;
+  color: var(--text-secondary);
+}
+
+.records-cooccurrence-card-list span.is-matched {
+  border-color: rgba(219, 185, 119, 0.45);
+  background: rgba(219, 185, 119, 0.18);
+  color: var(--accent-hover);
+}
+
+.status-chip.draft {
+  background: rgba(219, 185, 119, 0.16);
+  color: var(--accent-hover);
+}
+
+.status-chip.overdue {
+  background: rgba(240, 142, 136, 0.16);
+  color: #f8b8b4;
+}
+
+.status-chip.not_applicable {
+  background: #1b243b;
+  color: var(--text-secondary);
+}
+
+.auth-denied-account {
+  border-color: var(--border-strong);
+  background: #141c30;
+  color: var(--text-primary);
+}
+
+.auth-denied-account small {
+  color: var(--text-secondary);
+}
+
+.auth-google-button.is-sign-out {
+  border-color: var(--border-strong);
+  background: #1a233a;
+  color: var(--text-primary);
+}
+
+.text-input,
+.select-input,
+.text-area {
+  border-color: var(--border-strong);
+  background: #101627;
+  color: var(--text-primary);
+}
