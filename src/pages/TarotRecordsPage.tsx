@@ -3,6 +3,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
+import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { tarotCardNames } from "../data/tarotCardCatalog";
 import {
   DEFAULT_TAROT_RECORD_FILTERS,
@@ -30,6 +31,7 @@ import type {
   TarotOrientation,
   TarotRecordEditableFields,
   TarotRecordFilters,
+  TarotRecordImportSourceFilter,
   TarotRecordType,
   TarotSuit,
 } from "../features/records/types/tarotRecord";
@@ -37,6 +39,7 @@ import type {
 const orientationLabels = { upright: "正位", reversed: "逆位" } as const;
 const arcanaLabels = { major: "大阿爾克那", minor: "小阿爾克那" } as const;
 const suitLabels: Record<TarotSuit, string> = { major: "大阿爾克那", cups: "聖杯", swords: "寶劍", wands: "權杖", pentacles: "星幣" };
+const importSourceLabels = { draw_result: "系統抽牌", manual_text: "手動匯入", unknown: "未標記來源" } as const;
 
 export function TarotRecordsPage() {
   const initialQuery = useMemo(() => parseRecordFiltersFromHash(), []);
@@ -136,6 +139,7 @@ export function TarotRecordsPage() {
     if (filters.arcanaType) entries.push({ key: "arcanaType", label: arcanaLabels[filters.arcanaType] });
     if (filters.suit) entries.push({ key: "suit", label: `牌組：${suitLabels[filters.suit]}` });
     if (filters.recordType) entries.push({ key: "recordType", label: filters.recordType === "open_observation" ? "無題觀測" : "題組觀測" });
+    if (filters.importSource) entries.push({ key: "importSource", label: `來源：${importSourceLabels[filters.importSource]}` });
     return entries;
   }, [filters, groupOptions]);
 
@@ -233,6 +237,7 @@ export function TarotRecordsPage() {
           <button className="secondary-button records-mobile-filter-toggle" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>篩選 {activeFilters.length ? `(${activeFilters.length})` : ""}</button>
           <div className={`records-filter-grid ${filtersOpen ? "is-open" : ""}`}>
             <label><span>資料類型</span><select value={filters.recordType} onChange={(event) => updateFilter("recordType", event.target.value as TarotRecordType | "")}><option value="">全部</option><option value="questioned">題組觀測</option><option value="open_observation">無題觀測</option></select></label>
+            <label><span>資料來源</span><select value={filters.importSource ?? ""} onChange={(event) => updateFilter("importSource", event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label>
             <label><span>開始日期</span><input type="date" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} /></label>
             <label><span>結束日期</span><input type="date" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} /></label>
             <label><span>題組</span><select value={filters.groupId} onChange={(event) => updateFilter("groupId", event.target.value)}><option value="">全部題組</option>{groupOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
@@ -258,6 +263,7 @@ export function TarotRecordsPage() {
                   <div className="records-observation-identity">
                     <div className="records-observation-meta">
                       <RecordTypeBadge recordType={summary.recordType} />
+                      <ImportSourceBadge importSource={summary.importSource} />
                       <span>{formatDateForDisplay(summary.observationDate)}</span>
                       <span>{summary.observationTime}</span>
                       <span>{groupRecords.length} 張牌</span>

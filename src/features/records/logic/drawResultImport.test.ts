@@ -25,4 +25,14 @@ describe("createDrawResultImportDraft", () => {
     expect(draft.records[0].questionText).toBe("待補充");
     expect(draft.records[0].issues[0]).toMatchObject({ severity: "warning", code: "question_needs_confirmation" });
   });
+
+  it("blocks draft creation if any card is missing a locked orientation instead of defaulting upright", () => {
+    const incomplete = cards.map((card, index) => index === 2 ? { ...card, orientationResult: null } : card);
+    expect(() => createDrawResultImportDraft({
+      observationDate: new Date(2026, 7, 12),
+      drawTime: "22:24",
+      weekday: "wednesday",
+      cards: incomplete,
+    })).toThrow("第3張牌尚未完成並鎖定正逆位");
+  });
 });

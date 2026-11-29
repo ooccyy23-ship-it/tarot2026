@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
+import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
@@ -61,7 +62,7 @@ export function TarotRecordDetailPage() {
     {error ? <p className="status-message error" role="alert">{error}</p> : null}
     {notice ? <p className="status-message success" role="status">{notice}</p> : null}
     {loading ? <section className="panel"><p>正在讀取紀錄…</p></section> : !first ? <section className="panel records-placeholder"><strong>找不到這筆觀測紀錄</strong><p>該紀錄可能已被刪除，或網址中的觀測編號不正確。</p></section> : <section className="panel">
-      <div className="section-heading"><div><p className="eyebrow">{isOpenObservation ? first.observationCode ?? first.groupId : first.groupId}</p><h2>{isOpenObservation ? "無題隨機觀測" : first.groupTitle}</h2><p>{formatDateForDisplay(first.observationDate)}　{first.observationTime}{first.weekdayLabel ? `　${first.weekdayLabel}` : ""}</p>{isOpenObservation && first.drawMethod ? <p>抽牌方式：{first.drawMethod}</p> : null}</div><div className="records-detail-heading-meta"><RecordTypeBadge recordType={first.recordType} /><span className="status-chip verified">{records.length} 張牌</span></div></div>
+      <div className="section-heading"><div><p className="eyebrow">{isOpenObservation ? first.observationCode ?? first.groupId : first.groupId}</p><h2>{isOpenObservation ? "無題隨機觀測" : first.groupTitle}</h2><p>{formatDateForDisplay(first.observationDate)}　{first.observationTime}{first.weekdayLabel ? `　${first.weekdayLabel}` : ""}</p>{isOpenObservation && first.drawMethod ? <p>抽牌方式：{first.drawMethod}</p> : null}</div><div className="records-detail-heading-meta"><RecordTypeBadge recordType={first.recordType} /><ImportSourceBadge importSource={first.importSource} /><span className="status-chip verified">{records.length} 張牌</span></div></div>
       <div className={`records-detail-list ${isOpenObservation ? "open-observation-detail-list" : ""}`}>{records.map((record) => <article key={record.id}><span>{isOpenObservation ? `位置 ${String(record.position ?? record.questionOrder).padStart(2, "0")}` : `第 ${record.questionOrder} 題`}</span>{isOpenObservation ? null : <strong>{record.questionText}</strong>}<p>{record.sequence ? `序號 ${String(record.sequence).padStart(2, "0")}｜` : ""}{record.cardName}{record.orientationLabel}</p></article>)}</div>
       {isOpenObservation ? <div className="open-observation-note-editor"><label htmlFor="open-observation-note"><span>觀測備註</span><textarea id="open-observation-note" value={note} placeholder="選填；備註不會被視為題目或納入題目分析。" onChange={(event) => { setNote(event.target.value); setNotice(""); }} /></label><button className="secondary-button" type="button" disabled={savingNote || note.trim() === (first.note ?? "")} onClick={() => void saveNote()}>{savingNote ? "正在儲存…" : "儲存備註"}</button><p className="field-hint">無題觀測建立後不能補題，也不能轉換成題組觀測。</p></div> : null}
     </section>}

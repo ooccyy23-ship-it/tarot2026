@@ -29,6 +29,10 @@ export function createDrawResultImportDraft(input: DrawResultImportInput): Parse
   const orderedQuestions = [...(input.questions ?? [])].sort((a, b) => a.order - b.order);
   const createdAt = new Date().toISOString();
   const records = input.cards.map((card, index) => {
+    const orientationResult = card.orientationResult;
+    if (!orientationResult?.locked || (orientationResult.orientation !== "upright" && orientationResult.orientation !== "reversed")) {
+      throw new Error(`第${index + 1}張牌尚未完成並鎖定正逆位，無法建立匯入草稿。`);
+    }
     const question = orderedQuestions[index];
     const questionText = question?.title.trim() || "待補充";
     const metadata = getTarotCardMetadata(card.mapping.cardName);
@@ -55,8 +59,8 @@ export function createDrawResultImportDraft(input: DrawResultImportInput): Parse
       arcanaType: metadata?.arcanaType,
       suit: metadata?.suit,
       rank: metadata?.rank,
-      orientation: card.orientationResult?.orientation ?? "upright",
-      orientationLabel: card.orientationResult?.orientation === "reversed" ? "逆位" as const : "正位" as const,
+      orientation: orientationResult.orientation,
+      orientationLabel: orientationResult.orientation === "reversed" ? "逆位" as const : "正位" as const,
       createdAt,
       issues,
     };
