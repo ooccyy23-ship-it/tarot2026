@@ -11,7 +11,7 @@ export function LoginPage() {
   return (
     <main className="auth-gate-page">
       <section className="auth-gate-card">
-        <span className="auth-gate-mark" aria-hidden="true">T</span>
+        <span className="auth-gate-mark" aria-hidden="true">✦</span>
         <p className="eyebrow">PRIVATE RESEARCH TOOL</p>
         <h1>塔羅現實驗證研究系統</h1>
         <p className="auth-gate-description">

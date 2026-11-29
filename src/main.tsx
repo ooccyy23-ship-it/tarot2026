@@ -5,6 +5,7 @@ import { AuthProvider } from "./features/auth/AuthProvider";
 import { AuthGate } from "./features/auth/components/AuthGate";
 import "./styles.css";
 import "./styles-v3.css";
+import "./styles-midnight.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

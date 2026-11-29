@@ -18,7 +18,7 @@ export function AppLayout({ currentRoute, children }: { currentRoute: string; ch
     <div className="site-shell">
       <header className="site-header">
         <a className="brand" href="#/" aria-label="Tarot Validation System 首頁">
-          <span className="brand-mark">T</span>
+          <span className="brand-mark" aria-hidden="true">✦</span>
           <span>
             <strong>Tarot Validation System</strong>
             <small>塔羅抽牌與研究資料系統</small>

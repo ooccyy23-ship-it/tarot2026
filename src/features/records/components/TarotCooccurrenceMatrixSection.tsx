@@ -7,8 +7,8 @@ function heatStyle(count: number, maxCount: number): CSSProperties {
   if (count === 0 || maxCount === 0) return {};
   const ratio = count / maxCount;
   return {
-    backgroundColor: `rgba(69, 111, 164, ${0.12 + ratio * 0.76})`,
-    color: ratio >= 0.58 ? "#ffffff" : "#263f58",
+    backgroundColor: `rgba(219, 185, 119, ${0.16 + ratio * 0.72})`,
+    color: ratio >= 0.62 ? "#121624" : "#f1ece2",
   };
 }
 
