@@ -6138,3 +6138,18 @@ h3,
   background: #f2eee6;
   color: #706659;
 }
+
+
+.orientation-audit-sync-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid #e6d7b8;
+  border-radius: 12px;
+  background: #fdf8ec;
+  font-size: 0.84rem;
+  color: #6f5220;
+}

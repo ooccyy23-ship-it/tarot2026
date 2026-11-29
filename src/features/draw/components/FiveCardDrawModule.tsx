@@ -350,7 +350,8 @@ export function FiveCardDrawModule({
     const wasLocked = Boolean(targetCard.orientationResult?.locked);
     const nextOrientation = finalizeCoinFlip(startedAt, targetCard.orientationResult as OrientationResult | null);
     if (!wasLocked) {
-      recordRngAuditEvent({ mode: "five", position: index + 1, result: nextOrientation });
+      const entry = recordRngAuditEvent({ mode: "five", position: index + 1, result: nextOrientation });
+      void import("../storage/rngAuditCloudSync").then((module) => module.queueAndSyncRngAuditEntry(entry));
     }
     setCards((currentCards) => currentCards.map((card, currentIndex) => {
       if (currentIndex !== index || card.orientationResult?.locked) return card;

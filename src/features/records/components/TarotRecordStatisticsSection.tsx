@@ -3,6 +3,10 @@ import { RecentSevenDayStatisticsCard } from "./RecentSevenDayStatisticsCard";
 import { TarotDrawTimeDistributionCard } from "./TarotDrawTimeDistributionCard";
 import { TarotOrientationAuditCard } from "./TarotOrientationAuditCard";
 import { createTarotRecordsCsv, tarotRecordsCsvFilename } from "../logic/tarotRecordCsv";
+import { createTarotBackupPayload, downloadTarotBackupJson } from "../logic/tarotRecordBackup";
+import { loadRngAuditSummary } from "../../draw/storage/rngAuditStorage";
+import { fetchCloudRngAuditSummary } from "../../draw/storage/rngAuditCloudSync";
+import { getTarotRecordService } from "../storage/tarotRecordService";
 import { sortTarotRecordsNewest } from "../logic/tarotRecordCollection";
 import {
   calculateTarotRecordStatistics,
@@ -53,6 +57,7 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
   const [frequencyScope, setFrequencyScope] = useState<FrequencyScope>("all");
   const [frequencyPage, setFrequencyPage] = useState(1);
   const [exportMessage, setExportMessage] = useState("");
+  const [exportingBackup, setExportingBackup] = useState(false);
   const statistics = useMemo(() => calculateTarotRecordStatistics(records), [records]);
   const filteredFrequencies = useMemo(() => {
     const keyword = frequencySearch.trim().toLocaleLowerCase("zh-Hant");
@@ -82,10 +87,36 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
   const exportCsv = () => {
     try {
       downloadRecords(records);
-      setExportMessage(`已匯出 ${records.length} 筆資料。`);
+      setExportMessage(`已匯出 ${records.length} 筆 CSV。`);
       window.setTimeout(() => setExportMessage(""), 1800);
     } catch {
       setExportMessage("CSV 匯出失敗，請確認瀏覽器允許下載檔案。");
+    }
+  };
+
+  const exportFullBackup = async () => {
+    if (exportingBackup) return;
+    setExportingBackup(true);
+    try {
+      const service = getTarotRecordService();
+      const [allGroups, allRecords, cloudFetch] = await Promise.all([
+        service.listGroups(),
+        service.listRecords(),
+        fetchCloudRngAuditSummary(),
+      ]);
+      const payload = createTarotBackupPayload({
+        groups: allGroups,
+        records: allRecords,
+        localRngAudit: loadRngAuditSummary(),
+        cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
+      });
+      downloadTarotBackupJson(payload);
+      setExportMessage(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組／${payload.summary.recordCount} 張）。`);
+      window.setTimeout(() => setExportMessage(""), 2500);
+    } catch {
+      setExportMessage("JSON 備份匯出失敗，請稍後再試。");
+    } finally {
+      setExportingBackup(false);
     }
   };
 
@@ -95,6 +126,7 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
         <div><p className="eyebrow">Analysis</p><h2 id="records-statistics-title">牌卡出現頻率</h2><p>統計以全部已儲存紀錄計算，正位與逆位合併為同一張牌。</p></div>
         <div className="records-export-actions">
           <button className="secondary-button" type="button" disabled={records.length === 0} onClick={exportCsv}>匯出 CSV</button>
+          <button className="ghost-button" type="button" disabled={records.length === 0 || exportingBackup} onClick={() => void exportFullBackup()}>{exportingBackup ? "備份中…" : "匯出完整 JSON 備份"}</button>
           {exportMessage ? <small role="status">{exportMessage}</small> : null}
         </div>
       </div>

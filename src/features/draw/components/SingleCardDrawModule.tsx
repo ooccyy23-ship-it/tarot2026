@@ -203,7 +203,8 @@ export function SingleCardDrawModule({
     const wasLocked = Boolean(card.orientationResult?.locked);
     const nextOrientation = finalizeCoinFlip(flipStartedAt, card.orientationResult);
     if (!wasLocked) {
-      recordRngAuditEvent({ mode: "single", position: 1, result: nextOrientation });
+      const entry = recordRngAuditEvent({ mode: "single", position: 1, result: nextOrientation });
+      void import("../storage/rngAuditCloudSync").then((module) => module.queueAndSyncRngAuditEntry(entry));
     }
     setCard({
       ...card,

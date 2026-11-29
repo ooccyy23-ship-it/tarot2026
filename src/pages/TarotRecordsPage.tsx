@@ -25,6 +25,9 @@ import {
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
+import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/records/logic/tarotRecordBackup";
+import { loadRngAuditSummary } from "../features/draw/storage/rngAuditStorage";
+import { fetchCloudRngAuditSummary } from "../features/draw/storage/rngAuditCloudSync";
 import type {
   ParsedTarotRecord,
   TarotArcanaType,
@@ -51,6 +54,7 @@ export function TarotRecordsPage() {
   const [error, setError] = useState("");
   const [records, setRecords] = useState<ParsedTarotRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
+  const [exportingBackup, setExportingBackup] = useState(false);
   const [busyRecordId, setBusyRecordId] = useState("");
   const initialFilters = hasUrlFilters ? initialQuery.filters : initialView?.filters ?? initialQuery.filters;
   const containedCardNames = initialQuery.containsCardNames;
@@ -159,6 +163,32 @@ export function TarotRecordsPage() {
     writeTarotRecordViewState({ filters, page: paginated.page, pageSize, sortDirection, scrollY: window.scrollY, restoreOnReturn: true });
   };
 
+  const exportFullBackup = async () => {
+    if (exportingBackup) return;
+    setExportingBackup(true);
+    setError("");
+    try {
+      const service = getTarotRecordService();
+      const [allGroups, allRecords, cloudFetch] = await Promise.all([
+        service.listGroups(),
+        service.listRecords(),
+        fetchCloudRngAuditSummary(),
+      ]);
+      const payload = createTarotBackupPayload({
+        groups: allGroups,
+        records: allRecords,
+        localRngAudit: loadRngAuditSummary(),
+        cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
+      });
+      downloadTarotBackupJson(payload);
+      setNotice(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌）。`);
+    } catch (reason) {
+      setError(tarotRecordStorageErrorMessage(reason));
+    } finally {
+      setExportingBackup(false);
+    }
+  };
+
   const startEdit = (record: ParsedTarotRecord) => {
     setEditingId(record.id);
     setEditFields({ questionText: record.questionText, cardName: record.cardName, orientation: record.orientation });
@@ -218,7 +248,7 @@ export function TarotRecordsPage() {
 
   return (
     <main className="content-page records-page">
-      <PageHeader eyebrow="Records Database" title="抽牌資料庫" description="搜尋、篩選與維護已儲存的題組觀測與無題觀測。" actions={<><a className="primary-button button-link" href="#/open-observation">新增無題觀測</a><a className="secondary-button button-link" href="#/analytics">前往統計分析</a></>} />
+      <PageHeader eyebrow="Records Database" title="抽牌資料庫" description="搜尋、篩選與維護已儲存的題組觀測與無題觀測。" actions={<><a className="primary-button button-link" href="#/open-observation">新增無題觀測</a><button className="secondary-button" type="button" disabled={loadingRecords || exportingBackup || records.length === 0} onClick={() => void exportFullBackup()}>{exportingBackup ? "備份匯出中…" : "匯出完整 JSON 備份"}</button><a className="secondary-button button-link" href="#/analytics">前往統計分析</a></>} />
 
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}

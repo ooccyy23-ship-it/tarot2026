@@ -433,6 +433,19 @@ service cloud.firestore {
       allow delete: if isAllowedUser();
     }
 
+    match /users/{userId}/rngAudit/summary {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.rngVersion == 'crypto_uint32_parity_v1'
+        && request.resource.data.total is int
+        && request.resource.data.upright is int
+        && request.resource.data.reversed is int
+        && request.resource.data.total == request.resource.data.upright + request.resource.data.reversed
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,0 +1,84 @@
+import type { RngAuditSummary } from "../../draw/storage/rngAuditStorage";
+import type { ParsedTarotRecord, TarotRecordGroupSummary } from "../types/tarotRecord";
+import { sortTarotRecordsNewest } from "./tarotRecordCollection";
+
+export type TarotFullBackupPayload = {
+  schemaVersion: 1;
+  app: "tarot2026";
+  exportedAt: string;
+  summary: {
+    groupCount: number;
+    recordCount: number;
+    questionedGroupCount: number;
+    openObservationGroupCount: number;
+    dateFrom: string;
+    dateTo: string;
+  };
+  rngAudit: {
+    local: RngAuditSummary;
+    cloud?: RngAuditSummary | null;
+  };
+  groups: TarotRecordGroupSummary[];
+  records: ParsedTarotRecord[];
+};
+
+export function createTarotBackupPayload(input: {
+  groups: TarotRecordGroupSummary[];
+  records: ParsedTarotRecord[];
+  localRngAudit: RngAuditSummary;
+  cloudRngAudit?: RngAuditSummary | null;
+  exportedAt?: Date;
+}): TarotFullBackupPayload {
+  const sortedRecords = sortTarotRecordsNewest(input.records);
+  const sortedGroups = [...input.groups].sort((left, right) =>
+    right.observationDateTime.localeCompare(left.observationDateTime),
+  );
+  const dates = sortedRecords.map((record) => record.observationDate).filter(Boolean).sort();
+  const questionedGroupCount = sortedGroups.filter((group) => group.recordType !== "open_observation").length;
+  const openObservationGroupCount = sortedGroups.filter((group) => group.recordType === "open_observation").length;
+
+  return {
+    schemaVersion: 1,
+    app: "tarot2026",
+    exportedAt: (input.exportedAt ?? new Date()).toISOString(),
+    summary: {
+      groupCount: sortedGroups.length,
+      recordCount: sortedRecords.length,
+      questionedGroupCount,
+      openObservationGroupCount,
+      dateFrom: dates[0] ?? "",
+      dateTo: dates[dates.length - 1] ?? "",
+    },
+    rngAudit: {
+      local: input.localRngAudit,
+      cloud: input.cloudRngAudit ?? null,
+    },
+    groups: sortedGroups,
+    records: sortedRecords,
+  };
+}
+
+export function serializeTarotBackupJson(payload: TarotFullBackupPayload): string {
+  return JSON.stringify(payload, null, 2);
+}
+
+export function tarotBackupFilename(date = new Date()): string {
+  const dateKey = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part, index) => (index === 0 ? String(part) : String(part).padStart(2, "0")))
+    .join("");
+  return `tarot-backup-${dateKey}.json`;
+}
+
+export function downloadTarotBackupJson(payload: TarotFullBackupPayload, date = new Date()): void {
+  const blob = new Blob([serializeTarotBackupJson(payload)], {
+    type: "application/json;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = tarotBackupFilename(date);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
