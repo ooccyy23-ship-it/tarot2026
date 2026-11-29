@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { TarotRecordType } from "../types/tarotRecord";
+import type { TarotRecordImportSourceFilter, TarotRecordType } from "../types/tarotRecord";
 
 type OpenPanel = "scope" | "date" | null;
 
@@ -11,9 +11,11 @@ type TarotAnalysisFilterToolbarProps = {
   cardCount: number;
   groupCount: number;
   recordType: TarotRecordType | "";
+  importSource?: TarotRecordImportSourceFilter;
   onDateFromChange: (value: string) => void;
   onDateToChange: (value: string) => void;
   onRecordTypeChange: (value: TarotRecordType | "") => void;
+  onImportSourceChange?: (value: TarotRecordImportSourceFilter) => void;
   onReset: () => void;
 };
 
@@ -30,9 +32,11 @@ export function TarotAnalysisFilterToolbar({
   cardCount,
   groupCount,
   recordType,
+  importSource = "",
   onDateFromChange,
   onDateToChange,
   onRecordTypeChange,
+  onImportSourceChange,
   onReset,
 }: TarotAnalysisFilterToolbarProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -97,13 +101,14 @@ export function TarotAnalysisFilterToolbar({
             aria-controls="analytics-scope-menu"
             onClick={() => setOpenPanel((current) => current === "scope" ? null : "scope")}
           >
-            <strong className="analytics-filter-desktop-label">{recordType === "questioned" ? "題組觀測" : recordType === "open_observation" ? "無題觀測" : "全部正式紀錄"}</strong>
-            <strong className="analytics-filter-mobile-label">{recordType === "questioned" ? "題組" : recordType === "open_observation" ? "無題" : "全部紀錄"}</strong>
+            <strong className="analytics-filter-desktop-label">{[recordType === "questioned" ? "題組觀測" : recordType === "open_observation" ? "無題觀測" : "全部正式紀錄", importSource === "draw_result" ? "系統抽牌" : importSource === "manual_text" ? "手動匯入" : importSource === "unknown" ? "未標記來源" : ""].filter(Boolean).join(" · ")}</strong>
+            <strong className="analytics-filter-mobile-label">{[recordType === "questioned" ? "題組" : recordType === "open_observation" ? "無題" : "全部紀錄", importSource === "draw_result" ? "系統" : importSource === "manual_text" ? "手動" : importSource === "unknown" ? "未標記" : ""].filter(Boolean).join("·")}</strong>
             <i aria-hidden="true">⌄</i>
           </button>
           {openPanel === "scope" ? (
             <div className="analytics-filter-popover analytics-scope-popover" id="analytics-scope-menu" role="dialog" aria-label="統計資料範圍">
               <label><span>資料類型</span><select value={recordType} onChange={(event) => onRecordTypeChange(event.target.value as TarotRecordType | "")}><option value="">全部</option><option value="questioned">題組觀測</option><option value="open_observation">無題觀測</option></select></label>
+              {onImportSourceChange ? <label><span>資料來源</span><select value={importSource} onChange={(event) => onImportSourceChange(event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label> : null}
               <p>舊紀錄會自動視為題組觀測；無題觀測不會產生題目資料。</p>
             </div>
           ) : null}

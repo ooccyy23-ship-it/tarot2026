@@ -23,6 +23,7 @@ import {
   saveDraftDraw,
   type DrawDraftLoadResult,
 } from "../storage/drawDraftStorage";
+import { recordRngAuditEvent } from "../storage/rngAuditStorage";
 import { createDrawResultImportDraft } from "../../records/logic/drawResultImport";
 import { saveTarotImportDraft } from "../../records/storage/tarotImportDraftStorage";
 import { saveOpenObservationPrefill } from "../../records/storage/openObservationDraftStorage";
@@ -340,9 +341,20 @@ export function FiveCardDrawModule({
   };
 
   const handleStopFlip = (index: number) => {
+    const startedAt = flipStarts[index];
+    const targetCard = cards[index];
+    if (!startedAt || !targetCard) {
+      setActiveFlipIndex(null);
+      return;
+    }
+    const wasLocked = Boolean(targetCard.orientationResult?.locked);
+    const nextOrientation = finalizeCoinFlip(startedAt, targetCard.orientationResult as OrientationResult | null);
+    if (!wasLocked) {
+      recordRngAuditEvent({ mode: "five", position: index + 1, result: nextOrientation });
+    }
     setCards((currentCards) => currentCards.map((card, currentIndex) => {
-      if (currentIndex !== index || !flipStarts[index]) return card;
-      return { ...card, orientationResult: finalizeCoinFlip(flipStarts[index], card.orientationResult as OrientationResult | null) };
+      if (currentIndex !== index || card.orientationResult?.locked) return card;
+      return { ...card, orientationResult: nextOrientation };
     }));
     setActiveFlipIndex(null);
   };
@@ -503,6 +515,7 @@ export function FiveCardDrawModule({
                     card={card}
                     canInteract={canInteract}
                     isFlipping={activeFlipIndex === index}
+                    revealResult={allCoinsCompleted}
                     buttonRef={(element) => { coinButtonRefs.current[index] = element; }}
                     disabledReason={index === 0 ? "等待有效序號" : `請先完成第 ${index} 張`}
                     onStart={() => {

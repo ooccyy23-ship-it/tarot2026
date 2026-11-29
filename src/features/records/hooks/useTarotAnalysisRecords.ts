@@ -3,7 +3,7 @@ import { DEFAULT_TAROT_RECORD_FILTERS, filterTarotRecords } from "../logic/tarot
 import { analyticsScopeSummary } from "../logic/tarotRecordNavigation";
 import { tarotRecordStorageErrorMessage } from "../storage/tarotRecordError";
 import { getTarotRecordService } from "../storage/tarotRecordService";
-import type { ParsedTarotRecord, TarotRecordFilters, TarotRecordType } from "../types/tarotRecord";
+import type { ParsedTarotRecord, TarotRecordFilters, TarotRecordImportSourceFilter, TarotRecordType } from "../types/tarotRecord";
 
 export function useTarotAnalysisRecords() {
   const [records, setRecords] = useState<ParsedTarotRecord[]>([]);
@@ -36,6 +36,7 @@ export function useTarotAnalysisRecords() {
   }));
 
   const updateRecordType = (value: TarotRecordType | "") => setFilters((current) => ({ ...current, recordType: value }));
+  const updateImportSource = (value: TarotRecordImportSourceFilter) => setFilters((current) => ({ ...current, importSource: value }));
 
   return {
     records,
@@ -51,6 +52,8 @@ export function useTarotAnalysisRecords() {
     updateDateTo,
     recordType: filters.recordType,
     updateRecordType,
+    importSource: filters.importSource ?? "",
+    updateImportSource,
     resetFilters: () => setFilters({ ...DEFAULT_TAROT_RECORD_FILTERS }),
   };
 }

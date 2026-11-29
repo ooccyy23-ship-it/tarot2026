@@ -32,8 +32,10 @@ describe("tarot record CSV", () => {
   });
 
   it("keeps open observation questions blank and exports its type", () => {
-    const csv = createTarotRecordsCsv([{ ...record, recordType: "open_observation", observationCode: "OBS-20260816-2218", groupTitle: "", questionText: "" }]);
+    const csv = createTarotRecordsCsv([{ ...record, recordType: "open_observation", observationCode: "OBS-20260816-2218", groupTitle: "", questionText: "", importSource: "draw_result" }]);
     expect(csv).toContain('"open_observation","OBS-20260816-2218"');
+    expect(csv).toContain("orientationLabel,importSource,createdAt");
+    expect(csv).toContain('"正位","draw_result"');
     expect(csv).not.toContain("位置1");
   });
 

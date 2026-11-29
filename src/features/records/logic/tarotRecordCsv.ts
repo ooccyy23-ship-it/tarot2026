@@ -17,6 +17,7 @@ const csvColumns: (keyof ParsedTarotRecord)[] = [
   "rank",
   "orientation",
   "orientationLabel",
+  "importSource",
   "createdAt",
 ];
 

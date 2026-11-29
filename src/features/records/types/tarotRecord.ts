@@ -3,6 +3,7 @@ export type TarotSuit = "major" | "cups" | "swords" | "wands" | "pentacles";
 export type TarotOrientation = "upright" | "reversed";
 export type TarotOrientationLabel = "正位" | "逆位";
 export type TarotRecordImportSource = "draw_result" | "manual_text";
+export type TarotRecordImportSourceFilter = TarotRecordImportSource | "unknown" | "";
 export type TarotRecordType = "questioned" | "open_observation";
 
 export type ParsedTarotGroup = {
@@ -84,6 +85,7 @@ export type TarotRecordFilters = {
   arcanaType: TarotArcanaType | "";
   suit: TarotSuit | "";
   recordType: TarotRecordType | "";
+  importSource?: TarotRecordImportSourceFilter;
 };
 
 export type TarotRecordEditableFields = Pick<

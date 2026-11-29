@@ -5890,3 +5890,104 @@ h3,
     min-width: 0;
   }
 }
+
+
+/* Blind-draw sealed coin state & orientation fairness audit card */
+.coin-operation-panel .coin-card.is-sealed .coin-visual {
+  border-color: #c99a42;
+  color: #8f6b24;
+}
+
+.coin-card.is-sealed .coin-status strong {
+  color: #7c5c1f;
+}
+
+.records-orientation-audit-card {
+  display: grid;
+  gap: 16px;
+}
+
+.orientation-audit-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.orientation-audit-badge.is-normal,
+.orientation-audit-badge.is-insufficient {
+  background: #edf5ef;
+  color: #2f6c47;
+}
+
+.orientation-audit-badge.is-watch {
+  background: #fdf4e3;
+  color: #9b5d16;
+}
+
+.orientation-audit-badge.is-notable {
+  background: #fbece8;
+  color: #a63d2d;
+}
+
+.orientation-audit-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.orientation-audit-metrics > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid #e7dfd1;
+  border-radius: 14px;
+  background: #fdfbf7;
+}
+
+.orientation-audit-metrics span {
+  font-size: 0.82rem;
+  color: #6b645a;
+}
+
+.orientation-audit-metrics strong {
+  font-size: 1.15rem;
+  color: #2c2824;
+}
+
+.orientation-audit-metrics small {
+  font-size: 0.78rem;
+  color: #7a7267;
+}
+
+.orientation-audit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.orientation-audit-grid h4 {
+  margin: 0 0 8px;
+  font-size: 0.94rem;
+}
+
+.orientation-audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.orientation-audit-table th,
+.orientation-audit-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #ebe4d8;
+  text-align: left;
+}
+
+.orientation-audit-table th {
+  color: #6c655b;
+  font-weight: 600;
+}

@@ -21,6 +21,7 @@ import {
   saveDraftDraw,
   type DrawDraftLoadResult,
 } from "../storage/drawDraftStorage";
+import { recordRngAuditEvent } from "../storage/rngAuditStorage";
 
 type Props = {
   isActive?: boolean;
@@ -199,9 +200,14 @@ export function SingleCardDrawModule({
 
   const handleStop = () => {
     if (!card || !flipStartedAt) return;
+    const wasLocked = Boolean(card.orientationResult?.locked);
+    const nextOrientation = finalizeCoinFlip(flipStartedAt, card.orientationResult);
+    if (!wasLocked) {
+      recordRngAuditEvent({ mode: "single", position: 1, result: nextOrientation });
+    }
     setCard({
       ...card,
-      orientationResult: finalizeCoinFlip(flipStartedAt, card.orientationResult),
+      orientationResult: nextOrientation,
     });
     setIsFlipping(false);
   };

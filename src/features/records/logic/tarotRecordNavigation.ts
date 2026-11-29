@@ -29,6 +29,7 @@ const validOrientations = new Set(["upright", "reversed"]);
 const validArcanaTypes = new Set(["major", "minor"]);
 const validSuits = new Set(["major", "cups", "swords", "wands", "pentacles"]);
 const validRecordTypes = new Set(["questioned", "open_observation"]);
+const validImportSources = new Set(["draw_result", "manual_text", "unknown"]);
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export function tarotCardStableId(order: number): string {
@@ -90,6 +91,10 @@ export function parseRecordFiltersFromHash(hash = window.location.hash): ParsedR
   if (recordType && !validRecordTypes.has(recordType)) invalidParameters.push("type");
   else filters.recordType = recordType as TarotRecordFilters["recordType"];
 
+  const importSource = parameters.get("source")?.trim() ?? "";
+  if (importSource && !validImportSources.has(importSource)) invalidParameters.push("source");
+  else filters.importSource = importSource as TarotRecordFilters["importSource"];
+
   return { filters, containsCardNames: containsCardNames.slice(0, 2), invalidParameters };
 }
 
@@ -108,6 +113,7 @@ export function buildRecordsHash(filters: Partial<TarotRecordFilters> = {}, cont
   if (merged.arcanaType) parameters.set("arcana", merged.arcanaType);
   if (merged.suit) parameters.set("suit", merged.suit);
   if (merged.recordType) parameters.set("type", merged.recordType);
+  if (merged.importSource) parameters.set("source", merged.importSource);
   containsCardNames.slice(0, 2).forEach((cardName) => {
     const stableId = cardStableIdFromName(cardName);
     if (stableId) parameters.append("containsCard", stableId);

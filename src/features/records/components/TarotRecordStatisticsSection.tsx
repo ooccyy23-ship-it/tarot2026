@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { RecentSevenDayStatisticsCard } from "./RecentSevenDayStatisticsCard";
 import { TarotDrawTimeDistributionCard } from "./TarotDrawTimeDistributionCard";
+import { TarotOrientationAuditCard } from "./TarotOrientationAuditCard";
 import { createTarotRecordsCsv, tarotRecordsCsvFilename } from "../logic/tarotRecordCsv";
 import { sortTarotRecordsNewest } from "../logic/tarotRecordCollection";
 import {
@@ -169,6 +170,7 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
 
         <RecentSevenDayStatisticsCard records={records} />
         <TarotDrawTimeDistributionCard records={records} />
+        <TarotOrientationAuditCard records={records} />
       </div>
 
       <div className="records-frequency-section">

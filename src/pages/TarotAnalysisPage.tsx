@@ -41,9 +41,11 @@ export function TarotAnalysisPage() {
             cardCount={analysis.filteredScope.cardCount}
             groupCount={analysis.filteredScope.groupCount}
             recordType={analysis.recordType}
+            importSource={analysis.importSource}
             onDateFromChange={analysis.updateDateFrom}
             onDateToChange={analysis.updateDateTo}
             onRecordTypeChange={analysis.updateRecordType}
+            onImportSourceChange={analysis.updateImportSource}
             onReset={analysis.resetFilters}
           />
           <TarotRecordStatisticsSection records={analysis.filteredRecords} />

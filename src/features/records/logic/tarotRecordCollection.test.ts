@@ -43,6 +43,17 @@ describe("tarot record collection helpers", () => {
     expect(filterTarotRecords(records, { ...DEFAULT_TAROT_RECORD_FILTERS, recordType: "open_observation" })[0].id).toBe("OPEN-01");
   });
 
+  it("filters by importSource including unknown legacy records", () => {
+    const records = [
+      record({ id: "A", importSource: "draw_result" }),
+      record({ id: "B", importSource: "manual_text" }),
+      record({ id: "C" }),
+    ];
+    expect(filterTarotRecords(records, { ...DEFAULT_TAROT_RECORD_FILTERS, importSource: "draw_result" }).map((item) => item.id)).toEqual(["A"]);
+    expect(filterTarotRecords(records, { ...DEFAULT_TAROT_RECORD_FILTERS, importSource: "manual_text" }).map((item) => item.id)).toEqual(["B"]);
+    expect(filterTarotRecords(records, { ...DEFAULT_TAROT_RECORD_FILTERS, importSource: "unknown" }).map((item) => item.id)).toEqual(["C"]);
+  });
+
   it("sorts newest first and paginates safely", () => {
     const records = Array.from({ length: 30 }, (_, index) => record({ id: String(index), observationDateTime: `2026-08-${String(index + 1).padStart(2, "0")}T22:07:00` }));
     const sorted = sortTarotRecordsNewest(records);

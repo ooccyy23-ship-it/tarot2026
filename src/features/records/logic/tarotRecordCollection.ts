@@ -13,6 +13,7 @@ export const DEFAULT_TAROT_RECORD_FILTERS: TarotRecordFilters = {
   arcanaType: "",
   suit: "",
   recordType: "",
+  importSource: "",
 };
 
 export function filterTarotRecords(
@@ -36,7 +37,8 @@ export function filterTarotRecords(
       && (!filters.orientation || record.orientation === filters.orientation)
       && (!filters.arcanaType || record.arcanaType === filters.arcanaType)
       && (!filters.suit || record.suit === filters.suit)
-      && (!filters.recordType || (record.recordType ?? "questioned") === filters.recordType);
+      && (!filters.recordType || (record.recordType ?? "questioned") === filters.recordType)
+      && (!filters.importSource || (record.importSource ?? "unknown") === filters.importSource);
   });
 }
 
