@@ -978,3 +978,143 @@ select option {
 .records-frequency-table a {
   color: var(--accent-hover);
 }
+
+
+/* ==========================================================================
+   High-specificity overrides for legacy light backgrounds on tables & inputs
+   ========================================================================== */
+
+.records-primary-search input,
+.records-filter-grid input,
+.records-filter-grid select,
+.records-frequency-controls input,
+.records-frequency-controls select,
+.records-network-threshold select,
+.records-time-trend-range select,
+.records-pagination select,
+.records-preview-table input,
+.records-preview-table select,
+.records-preview-table textarea,
+.records-data-table textarea,
+.records-data-table select,
+.records-card-edit-fields select,
+.records-card-question textarea,
+.open-observation-meta-grid input,
+.open-observation-card-row input,
+.open-observation-card-row select,
+.open-observation-note textarea,
+.open-observation-note-editor textarea,
+.analytics-scope-popover select,
+.analytics-date-popover input,
+.draw-input:disabled,
+.readonly-input {
+  border-color: var(--border-strong);
+  background: #0f1526;
+  color: var(--text-primary);
+}
+
+.records-frequency-table,
+.records-data-table,
+.records-preview-table,
+.records-daily-table,
+.trend-period-table,
+.observation-type-comparison-table {
+  background: #131a2e;
+  color: var(--text-primary);
+}
+
+.records-frequency-table th,
+.records-data-table th,
+.records-preview-table th,
+.records-daily-table th,
+.trend-period-table th,
+.observation-type-comparison-table th,
+.records-cooccurrence-table th:first-child,
+.records-centrality-table thead th {
+  background: #18213a;
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
+.records-frequency-table td,
+.records-data-table td,
+.records-preview-table td,
+.records-daily-table td,
+.trend-period-table td,
+.observation-type-comparison-table td {
+  background: #131a2e;
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+.records-frequency-table tbody tr:hover td,
+.records-data-table tbody tr:hover td,
+.trend-period-table tbody tr:hover td {
+  background: rgba(34, 46, 76, 0.52);
+}
+
+.records-preview-table tr.has-error td {
+  background: rgba(240, 142, 136, 0.14);
+}
+
+.records-preview-summary > div {
+  border-color: var(--border);
+  background: #182138;
+  color: var(--text-primary);
+}
+
+.records-row-status.valid {
+  background: rgba(127, 212, 168, 0.16);
+  color: #9ae4bc;
+}
+
+.records-row-status.warning {
+  background: rgba(240, 185, 120, 0.16);
+  color: #f5c68c;
+}
+
+.records-row-status.error {
+  background: rgba(240, 142, 136, 0.18);
+  color: #f8b4b0;
+}
+
+.records-cooccurrence-table td.is-diagonal > span {
+  background: #0f1526;
+  color: var(--text-muted);
+}
+
+.records-cluster-card-list > span,
+.records-cluster-ungrouped span {
+  border-color: var(--border-strong);
+  background: #11182b;
+  color: var(--text-primary);
+}
+
+.records-donut::after {
+  background: var(--bg-surface);
+}
+
+.records-donut.empty {
+  background: var(--bg-soft);
+}
+
+.records-suit-bars progress,
+.records-suit-bars progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.auth-google-button span {
+  background: rgba(18, 22, 36, 0.14);
+  color: #121624;
+}
+
+.auth-status.is-loading {
+  border-color: var(--border-strong);
+  background: rgba(25, 34, 58, 0.85);
+  color: var(--text-secondary);
+}
+
+.records-advanced-filters {
+  border-color: var(--border);
+  background: var(--bg-soft);
+}
