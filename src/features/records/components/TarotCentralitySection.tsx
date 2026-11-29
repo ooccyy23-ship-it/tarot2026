@@ -75,7 +75,7 @@ export function TarotCentralitySection({ records }: { records: ParsedTarotRecord
                     const suit = cardSuit.get(card.cardName) ?? "major";
                     return <tr key={card.cardName}>
                       <td><span className="records-centrality-rank">{index + 1}</span></td>
-                      <th scope="row"><i style={{ background: suitColors[suit] }} /><span>{card.cardName}</span><small>{card.groupCount} 組</small></th>
+                      <th scope="row"><div className="records-centrality-card-cell"><i style={{ background: suitColors[suit] }} /><span>{card.cardName}</span><small>{card.groupCount} 組</small></div></th>
                       <td><strong>{card.degree}</strong><small>加權 {card.weightedDegree}</small></td>
                       <td>{decimal(card.betweenness)}</td>
                       <td>{decimal(card.closeness)}</td>

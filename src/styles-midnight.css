@@ -915,9 +915,46 @@ select option {
 }
 
 .records-cooccurrence-table th,
-.records-centrality-table th {
+.records-centrality-table thead th {
   background: #18213a;
   color: var(--text-secondary);
+}
+
+.records-centrality-table th,
+.records-centrality-table td {
+  vertical-align: middle;
+}
+
+.records-centrality-table tbody th {
+  display: table-cell;
+  background: #131a2e;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: left;
+}
+
+.records-centrality-card-cell {
+  display: grid;
+  grid-template-columns: 10px minmax(70px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.records-centrality-card-cell i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.records-centrality-card-cell small {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.records-centrality-table tbody tr:hover td,
+.records-centrality-table tbody tr:hover th {
+  background: rgba(34, 46, 76, 0.52);
 }
 
 .records-cooccurrence-table td.is-diagonal {
