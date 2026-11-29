@@ -2043,3 +2043,244 @@ select option {
   background: #101627;
   color: var(--text-primary);
 }
+
+/* ==========================================================================
+   Global Overflow Containment & Mobile Responsive Overrides
+   ========================================================================== */
+html,
+body,
+.site-shell {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.panel,
+.panel > *,
+.records-chart-card,
+.records-chart-card > *,
+.records-draw-time-card,
+.records-draw-time-card > *,
+.records-draw-hourly-scroll,
+.records-frequency-table-wrap,
+.records-time-trend-scroll,
+.records-cooccurrence-matrix-wrap,
+.trend-chart-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.records-draw-hourly-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 900px) {
+  .site-header {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 8px;
+    min-height: 0;
+    padding: 10px 14px 12px;
+  }
+
+  .header-controls {
+    display: contents;
+  }
+
+  .brand {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    gap: 8px;
+    padding: 0;
+  }
+
+  .brand > span:last-child {
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 10px;
+    font-size: 0.95rem;
+  }
+
+  .brand strong {
+    font-size: 0.92rem;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .brand small {
+    font-size: 0.66rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .auth-area {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .auth-user-copy {
+    display: none;
+  }
+
+  .auth-status.is-signed-in {
+    min-height: 36px;
+    padding: 3px 4px;
+    gap: 6px;
+  }
+
+  .auth-status img,
+  .auth-avatar-fallback {
+    width: 26px;
+    height: 26px;
+  }
+
+  .auth-sign-out {
+    min-height: 28px;
+    padding: 0 9px;
+    font-size: 0.76rem;
+  }
+
+  .top-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .top-nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 6px 4px;
+    border: 1px solid rgba(219, 185, 119, 0.14);
+    border-radius: 10px;
+    background: rgba(20, 28, 48, 0.76);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .top-nav a.is-active {
+    border-color: rgba(219, 185, 119, 0.58);
+    background: rgba(219, 185, 119, 0.16);
+    color: var(--accent-hover);
+  }
+
+  .top-nav a.is-active::after {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .page-container {
+    width: min(100% - 20px, 1180px);
+    padding: 18px 0 56px;
+  }
+
+  .panel,
+  .ui-section-card {
+    padding: 16px;
+  }
+
+  /* Prevent full-width mobile button rule from crushing compact inline actions */
+  .compact-button,
+  .draw-step-heading .compact-button,
+  .time-import-header-actions .compact-button,
+  .time-card-actions .compact-button,
+  .records-group-actions .compact-button,
+  .records-card-actions .compact-button,
+  .records-daily-seven-card .compact-button {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  /* Draw tool step header & settings grid */
+  .draw-step-heading {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .draw-step-heading > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .draw-settings-panel .settings-grid,
+  .settings-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .draw-settings-actions {
+    width: 100%;
+  }
+
+  .draw-mode-tabs {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Time analysis mobile stacking */
+  .time-import-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .time-import-header-actions {
+    justify-content: flex-start;
+  }
+
+  .time-card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .time-window-grid.cols-5 {
+    grid-template-columns: 1fr;
+  }
+
+  .time-window-outcome label {
+    flex-wrap: wrap;
+  }
+
+  .time-window-outcome select,
+  .time-window-outcome input {
+    flex: 1 1 140px;
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .top-nav a {
+    padding: 6px 2px;
+    font-size: 0.72rem;
+  }
+
+  .brand small {
+    display: none;
+  }
+}
