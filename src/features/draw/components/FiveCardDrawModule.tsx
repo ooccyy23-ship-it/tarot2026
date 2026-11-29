@@ -10,9 +10,9 @@ import { finalizeCoinFlip } from "../../../logic/flipCoin";
 import { generateSequences } from "../../../logic/generateSequences";
 import { validateSequences } from "../../../logic/validateSequences";
 import { getSystemWeekday, getWeekdayLabel } from "../../../logic/weekday";
-import type { DrawCard, OrientationResult, SequenceResult, ValidationIssue, WeekdayKey } from "../../../types/tarot";
-import type { DrawResult } from "../../observations/types/observation";
-import type { ObservationQuestion } from "../../questionGroups/types/questionGroup";
+import type { DrawCard, DrawResult, ObservationQuestion, OrientationResult, SequenceResult, ValidationIssue, WeekdayKey } from "../../../types/tarot";
+
+
 import { buildCopyText, buildDrawCards, buildDrawResult, formatTimeInput, parseTimeInput } from "../logic/drawFlow";
 import { CompletedDrawSummary } from "./CompletedDrawSummary";
 import { useOnlineStatus } from "../../../hooks/useOnlineStatus";

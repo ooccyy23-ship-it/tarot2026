@@ -1,5 +1,4 @@
-import type { DrawResult } from "../../observations/types/observation";
-import type { ObservationQuestion } from "../../questionGroups/types/questionGroup";
+import type { DrawResult, ObservationQuestion } from "../../../types/tarot";
 import { getWeekdayLabel } from "../../../logic/weekday";
 import { weekdayOrder } from "../logic/drawFlow";
 

@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from "react";
-import DrawToolPage from "../App";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { DashboardPage } from "../pages/DashboardPage";
-import { TarotAnalysisPage } from "../pages/TarotAnalysisPage";
-import { TarotCooccurrencePage } from "../pages/TarotCooccurrencePage";
-import { DailyTarotStatisticsPage } from "../pages/DailyTarotStatisticsPage";
-import { TarotRecordImportPage } from "../pages/TarotRecordImportPage";
-import { TarotRecordsPage } from "../pages/TarotRecordsPage";
-import { TarotRecordDetailPage } from "../pages/TarotRecordDetailPage";
-import { OpenObservationPage } from "../pages/OpenObservationPage";
-import { TarotTrendAnalysisPage } from "../pages/TarotTrendAnalysisPage";
 import { AppLayout } from "./AppLayout";
 import { NetworkStatusNotice } from "../components/NetworkStatusNotice";
+
+const DrawToolPage = lazy(() => import("../App"));
+const TarotAnalysisPage = lazy(() => import("../pages/TarotAnalysisPage").then((module) => ({ default: module.TarotAnalysisPage })));
+const TarotCooccurrencePage = lazy(() => import("../pages/TarotCooccurrencePage").then((module) => ({ default: module.TarotCooccurrencePage })));
+const DailyTarotStatisticsPage = lazy(() => import("../pages/DailyTarotStatisticsPage").then((module) => ({ default: module.DailyTarotStatisticsPage })));
+const TarotRecordImportPage = lazy(() => import("../pages/TarotRecordImportPage").then((module) => ({ default: module.TarotRecordImportPage })));
+const TarotRecordsPage = lazy(() => import("../pages/TarotRecordsPage").then((module) => ({ default: module.TarotRecordsPage })));
+const TarotRecordDetailPage = lazy(() => import("../pages/TarotRecordDetailPage").then((module) => ({ default: module.TarotRecordDetailPage })));
+const OpenObservationPage = lazy(() => import("../pages/OpenObservationPage").then((module) => ({ default: module.OpenObservationPage })));
+const TarotTrendAnalysisPage = lazy(() => import("../pages/TarotTrendAnalysisPage").then((module) => ({ default: module.TarotTrendAnalysisPage })));
 
 const routes = ["/", "/draw", "/open-observation", "/import", "/records", "/records/detail", "/analytics", "/analytics/daily", "/cooccurrence", "/trends"] as const;
 export type AppRoute = (typeof routes)[number];
@@ -19,6 +20,16 @@ function getRoute(): string {
   const path = (window.location.hash.replace(/^#/, "") || "/").split("?")[0];
   if (routes.includes(path as AppRoute)) return path;
   return "/";
+}
+
+function RouteLoadingFallback() {
+  return (
+    <main className="content-page">
+      <section className="panel records-placeholder" aria-live="polite">
+        <strong>正在載入頁面…</strong>
+      </section>
+    </main>
+  );
 }
 
 export function AppRouter() {
@@ -77,5 +88,10 @@ export function AppRouter() {
       page = <DashboardPage />;
   }
 
-  return <AppLayout currentRoute={route}><NetworkStatusNotice />{page}</AppLayout>;
+  return (
+    <AppLayout currentRoute={route}>
+      <NetworkStatusNotice />
+      <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
+    </AppLayout>
+  );
 }

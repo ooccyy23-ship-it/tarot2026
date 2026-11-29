@@ -65,3 +65,33 @@ export type SingleSequenceResult = {
   usedSubtraction: boolean;
   explanation: string;
 };
+
+
+export type ObservationQuestion = {
+  id: string;
+  order: number;
+  title: string;
+  description?: string;
+};
+
+export type DrawnCard = {
+  position: number;
+  questionId: string;
+  sequence: number;
+  cardNumber: number | string;
+  cardName: string;
+  coinSide: "heads" | "tails";
+  orientation: "upright" | "reversed";
+  orientationLabel: "正位" | "逆位";
+  startedAt: string;
+  stoppedAt: string;
+  durationMs: number;
+};
+
+export type DrawResult = {
+  drawTime: string;
+  selectedWeekday: number;
+  sequences: number[];
+  cards: DrawnCard[];
+  completedAt: string;
+};

@@ -1,6 +1,5 @@
 import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
 
 function readFirebaseConfig(): FirebaseOptions {
   const config = {
@@ -26,8 +25,4 @@ export function getFirebaseApp(): FirebaseApp {
 
 export function getFirebaseAuth(): Auth {
   return getAuth(getFirebaseApp());
-}
-
-export function getFirestoreDatabase(): Firestore {
-  return getFirestore(getFirebaseApp());
 }

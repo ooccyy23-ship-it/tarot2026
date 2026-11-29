@@ -1,8 +1,6 @@
 import weekdayMappings from "../../../data/weekdayMappings.json";
 import { getWeekdayLabel } from "../../../logic/weekday";
-import type { DrawCard, SequenceKey, SequenceResult, WeekdayKey, WeekdayMappings } from "../../../types/tarot";
-import type { DrawResult } from "../../observations/types/observation";
-import type { ObservationQuestion } from "../../questionGroups/types/questionGroup";
+import type { DrawCard, DrawResult, ObservationQuestion, SequenceKey, SequenceResult, WeekdayKey, WeekdayMappings } from "../../../types/tarot";
 import { createObservationId, formatObservationDate } from "./observationMetadata";
 
 export const sequenceOrder: SequenceKey[] = ["s1", "s2", "s3", "s4", "s5"];

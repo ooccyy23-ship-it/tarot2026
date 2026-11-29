@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DrawCard, SequenceResult } from "../../../types/tarot";
-import type { ObservationQuestion } from "../../questionGroups/types/questionGroup";
+import type { DrawCard, ObservationQuestion, SequenceResult } from "../../../types/tarot";
 import { buildCopyText, buildDrawResult, formatTimeInput, parseTimeInput } from "./drawFlow";
 
 const sequenceResult: SequenceResult = {

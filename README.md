@@ -12,7 +12,7 @@
 - 趨勢分析（`#/trends`）：以固定七日曆週搭配 N-Model 78 張牌構念字典，追蹤十大構念占比變化並可下鑽追溯至原始紀錄
 - 全站使用 Firebase Authentication 限制授權帳號；抽牌紀錄保存於 Firestore，重新整理或更換裝置後仍可由同一帳號讀取
 
-觀測、7 天研究、歷史觀測、待驗證、資料管理與牌卡指南已從目前導覽及路由停用。相關舊程式與既有資料暫時保留，避免不可逆刪除；下列階段紀錄僅供開發沿革參考。
+早期已停用的觀測、7 天研究、歷史觀測、待驗證、資料管理與牌卡指南舊程式碼已於專案維護中安全移除（完整保留於 Git 歷史紀錄）；下列階段紀錄僅供開發沿革參考。
 
 ## 第一階段完成範圍
 
@@ -96,7 +96,7 @@ pnpm test
 pnpm run build
 ```
 
-Vite `base` 使用 `/tarot2026/`，應用程式路由使用 URL hash，可直接配合目前的 GitHub Pages workflow 部署。
+Vite `base` 使用 `/tarot2026/`，應用程式路由使用 URL hash 搭配 `React.lazy` 分頁載入，並於 `vite.config.ts` 將 `react`、`firebase/auth`、`firebase/firestore` 與圖示套件拆分獨立 vendor chunk（登入與首頁不提前載入 Firestore SDK），可直接配合目前的 GitHub Pages workflow 部署。
 
 ## 專案結構
 
@@ -106,16 +106,13 @@ src/
   pages/
   features/
     auth/
-    designGuides/
     draw/
-    observations/
-    questionGroups/
     records/
-    researchSessions/
     trends/
-    verification/
   components/
   data/
+  hooks/
+  lib/
   logic/
   test/
   types/

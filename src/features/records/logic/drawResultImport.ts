@@ -1,7 +1,6 @@
 import { getTarotCardMetadata } from "../../../data/tarotCardCatalog";
 import { createObservationId } from "../../draw/logic/observationMetadata";
-import type { ObservationQuestion } from "../../questionGroups/types/questionGroup";
-import type { DrawCard, WeekdayKey } from "../../../types/tarot";
+import type { DrawCard, ObservationQuestion, WeekdayKey } from "../../../types/tarot";
 import { getWeekdayLabel } from "../../../logic/weekday";
 import type { ParsedTarotGroupDraft, TarotRecordParseIssue } from "../types/tarotRecord";
 import { createTarotRecordFingerprint } from "./tarotRecordFingerprint";

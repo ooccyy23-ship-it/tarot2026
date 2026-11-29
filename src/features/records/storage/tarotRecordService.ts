@@ -1,6 +1,7 @@
 import type { Auth } from "firebase/auth";
 import { getAllowedUid, isAllowedUid } from "../../auth/authAccess";
-import { getFirebaseAuth, getFirestoreDatabase } from "../../../lib/firebase";
+import { getFirebaseAuth } from "../../../lib/firebase";
+import { getFirestoreDatabase } from "../../../lib/firestore";
 import type {
   ParsedTarotGroup,
   ParsedTarotRecord,
