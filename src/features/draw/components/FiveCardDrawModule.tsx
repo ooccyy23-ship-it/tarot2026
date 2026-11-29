@@ -7,10 +7,10 @@ import { FinalResults } from "../../../components/FinalResults";
 import { SequenceResults } from "../../../components/SequenceResults";
 import { StatusMessage } from "../../../components/StatusMessage";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
-import { generateSequences } from "../../../logic/generateSequences";
+import { generateSequencesByMode, loadSavedDrawFormulaMode, padTwoDigits, saveDrawFormulaMode } from "../../../logic/generateSequences";
 import { validateSequences } from "../../../logic/validateSequences";
-import { getSystemWeekday, getWeekdayLabel } from "../../../logic/weekday";
-import type { DrawCard, DrawResult, ObservationQuestion, OrientationResult, SequenceResult, ValidationIssue, WeekdayKey } from "../../../types/tarot";
+import { formatLocalDateKey, getSystemWeekday, getWeekdayFromDateKey, getWeekdayLabel, parseLocalDateKey } from "../../../logic/weekday";
+import type { DrawCard, DrawFormulaMode, DrawResult, ObservationQuestion, OrientationResult, SequenceResult, ValidationIssue, WeekdayKey } from "../../../types/tarot";
 
 
 import { buildCopyText, buildDrawCards, buildDrawResult, formatTimeInput, parseTimeInput } from "../logic/drawFlow";
@@ -58,6 +58,8 @@ export function FiveCardDrawModule({
   const embedded = fixedTime !== undefined && fixedWeekday !== undefined;
   const systemWeekday = useMemo(() => getSystemWeekday(), []);
   const online = useOnlineStatus();
+  const [formulaMode, setFormulaMode] = useState<DrawFormulaMode>(() => loadSavedDrawFormulaMode());
+  const [drawDateKey, setDrawDateKey] = useState<string>(() => formatLocalDateKey());
   const [timeInput, setTimeInput] = useState(fixedTime ?? "");
   const [weekday, setWeekday] = useState<WeekdayKey>(fixedWeekday ?? systemWeekday);
   const [formError, setFormError] = useState<string | null>(null);
@@ -133,7 +135,9 @@ export function FiveCardDrawModule({
         contextId: draftContextId,
         questionGroupId: draftQuestionGroupId,
         questionGroupName: draftQuestionGroupName,
-        observationDate: (observationDate ?? new Date()).toISOString(),
+        observationDate: (observationDate ?? parseLocalDateKey(drawDateKey) ?? new Date()).toISOString(),
+        formulaMode,
+        drawDateKey,
         drawTime: timeInput,
         weekday,
         sequenceResult,
@@ -306,7 +310,12 @@ export function FiveCardDrawModule({
     }
     setOperationStatus("正在計算五序號…");
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-    const nextSequenceResult = generateSequences(parsedTime.hour, parsedTime.minute);
+    if (formulaMode === "fair_datetime" && !parseLocalDateKey(drawDateKey)) {
+      setFormError("請選擇有效的抽牌日期。");
+      resetDrawState();
+      return;
+    }
+    const nextSequenceResult = generateSequencesByMode(formulaMode, parsedTime.hour, parsedTime.minute, drawDateKey);
     const nextValidationIssues = validateSequences(nextSequenceResult);
     setOperationStatus(nextValidationIssues.length > 0 ? null : "正在產生牌卡…");
     if (nextValidationIssues.length === 0) await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
@@ -317,7 +326,10 @@ export function FiveCardDrawModule({
     setFlipStarts({});
     setCopyMessage(null);
     completionSent.current = false;
-    setObservationDate(nextValidationIssues.length > 0 ? null : new Date());
+    const resolvedDate = formulaMode === "fair_datetime"
+      ? (parseLocalDateKey(drawDateKey) ?? new Date())
+      : new Date();
+    setObservationDate(nextValidationIssues.length > 0 ? null : resolvedDate);
     setCards(nextValidationIssues.length > 0 ? [] : buildDrawCards(nextSequenceResult, weekday));
     setSettingsCollapsed(nextValidationIssues.length === 0);
     setSequenceCollapsed(nextValidationIssues.length === 0);
@@ -330,6 +342,34 @@ export function FiveCardDrawModule({
       window.requestAnimationFrame(() => sequencePanelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
     }
     setOperationStatus(null);
+  };
+
+  const handleFormulaModeChange = (mode: DrawFormulaMode) => {
+    if (activeFlipIndex !== null || completionSaving || operationStatus) return;
+    if ((sequenceResult || cards.length > 0) && !window.confirm("切換序號公式將清除目前的序號與正逆位操作，是否繼續？")) return;
+    setFormulaMode(mode);
+    saveDrawFormulaMode(mode);
+    setFormError(null);
+    resetDrawState();
+  };
+
+  const handleDrawDateChange = (nextDateKey: string) => {
+    if (activeFlipIndex !== null || completionSaving || operationStatus) return;
+    setDrawDateKey(nextDateKey);
+    const derivedWeekday = getWeekdayFromDateKey(nextDateKey);
+    if (derivedWeekday) setWeekday(derivedWeekday);
+    setFormError(null);
+    setCopyMessage(null);
+  };
+
+  const handleUseCurrentDateTime = () => {
+    if (activeFlipIndex !== null || completionSaving || operationStatus) return;
+    const now = new Date();
+    setDrawDateKey(formatLocalDateKey(now));
+    setTimeInput(`${padTwoDigits(now.getHours())}:${padTwoDigits(now.getMinutes())}`);
+    setWeekday(getSystemWeekday(now));
+    setFormError(null);
+    setCopyMessage(null);
   };
 
   const handleWeekdayChange = (value: WeekdayKey) => {
@@ -363,6 +403,7 @@ export function FiveCardDrawModule({
   const handleRestart = () => {
     if (!window.confirm("重新開始將清除目前的抽牌設定、序號與正逆位結果，是否繼續？")) return;
     if (!embedded) {
+      setDrawDateKey(formatLocalDateKey());
       setTimeInput("");
       setWeekday(systemWeekday);
     }
@@ -374,6 +415,8 @@ export function FiveCardDrawModule({
   const handleRestoreDraft = () => {
     if (recoveryResult.status !== "valid" && recoveryResult.status !== "expired") return;
     const draft = recoveryResult.draft;
+    if (draft.formulaMode) setFormulaMode(draft.formulaMode);
+    if (draft.drawDateKey) setDrawDateKey(draft.drawDateKey);
     setTimeInput(draft.drawTime);
     setWeekday(draft.weekday);
     setSequenceResult(draft.sequenceResult as SequenceResult | null);
@@ -407,6 +450,7 @@ export function FiveCardDrawModule({
     setRecoveryResult({ status: "none" });
     setRecoveryResolved(true);
     if (!embedded) {
+      setDrawDateKey(formatLocalDateKey());
       setTimeInput("");
       setWeekday(systemWeekday);
     }
@@ -451,7 +495,7 @@ export function FiveCardDrawModule({
       observationDate: date,
       drawTime: timeInput,
       weekdayLabel: getWeekdayLabel(weekday),
-      drawMethod: "時間五序號抽牌",
+      drawMethod: formulaMode === "fair_datetime" ? "公平日期時間五序號抽牌" : "時間五序號抽牌",
       note: "",
       cards: cards.map((card, index) => ({
         position: index + 1,
@@ -479,6 +523,8 @@ export function FiveCardDrawModule({
         </section>
       ) : (
         <DrawSettings
+          formulaMode={formulaMode}
+          drawDateKey={drawDateKey}
           timeInput={timeInput}
           weekday={weekday}
           systemWeekday={systemWeekday}
@@ -488,6 +534,9 @@ export function FiveCardDrawModule({
           onToggleCollapsed={() => setSettingsCollapsed((value) => !value)}
           disabled={activeFlipIndex !== null || completionSaving || Boolean(operationStatus)}
           disabledReason="抽牌或保存進行中，暫時不能重新計算。"
+          onFormulaModeChange={handleFormulaModeChange}
+          onDrawDateChange={handleDrawDateChange}
+          onUseCurrentDateTime={handleUseCurrentDateTime}
           onTimeInputChange={(value) => { setTimeInput(formatTimeInput(value)); setFormError(null); setCopyMessage(null); }}
           onWeekdayChange={handleWeekdayChange}
           onSubmit={() => void handleCalculate()}

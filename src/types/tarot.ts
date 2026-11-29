@@ -17,9 +17,14 @@ export type WeekdayMappings = Record<WeekdayKey, TarotCardMapping[]>;
 
 export type SequenceKey = "s1" | "s2" | "s3" | "s4" | "s5";
 
+export type DrawFormulaMode = "fair_datetime" | "legacy_time";
+
 export type SequenceResult = {
   hour: number;
   minute: number;
+  formulaMode?: DrawFormulaMode;
+  dateKey?: string;
+  seedHex?: string;
   values: Record<SequenceKey, number>;
   formattedValues: Record<SequenceKey, string>;
   explanations: {
@@ -59,6 +64,9 @@ export type DrawCard = {
 export type SingleSequenceResult = {
   hour: number;
   minute: number;
+  formulaMode?: DrawFormulaMode;
+  dateKey?: string;
+  seedHex?: string;
   sum: number;
   sequence: number;
   formattedSequence: string;

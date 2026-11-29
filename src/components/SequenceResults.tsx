@@ -61,24 +61,47 @@ export function SequenceResults({ sequenceResult, validationIssues, collapsed = 
           )}
 
           <details className="details-panel">
-            <summary>查看計算過程</summary>
+            <summary>
+              查看計算過程
+              {sequenceResult.formulaMode === "fair_datetime" && sequenceResult.dateKey ? (
+                <span className="sequence-formula-badge">公平日期時間 · {sequenceResult.dateKey.replace(/-/g, "/")} #{sequenceResult.seedHex}</span>
+              ) : (
+                <span className="sequence-formula-badge is-legacy">舊版純時間公式</span>
+              )}
+            </summary>
             <div className="details-content">
-              <p>{sequenceResult.explanations.s1}</p>
-              <p>{sequenceResult.explanations.s2}</p>
-              <div>
-                <p>序號3：</p>
-                {sequenceResult.explanations.s3.map((line) => (
-                  <p key={line}>{line}</p>
-                ))}
-              </div>
-              <div>
-                <p>序號4：</p>
-                {sequenceResult.explanations.s4.map((line) => (
-                  <p key={line}>{line}</p>
-                ))}
-              </div>
-              <p>序號5：</p>
-              <p>{sequenceResult.explanations.s5}</p>
+              {sequenceResult.formulaMode === "fair_datetime" ? (
+                <>
+                  <p>{sequenceResult.explanations.s1}</p>
+                  <p>{sequenceResult.explanations.s2}</p>
+                  {sequenceResult.explanations.s3.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                  {sequenceResult.explanations.s4.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                  <p>{sequenceResult.explanations.s5}</p>
+                </>
+              ) : (
+                <>
+                  <p>{sequenceResult.explanations.s1}</p>
+                  <p>{sequenceResult.explanations.s2}</p>
+                  <div>
+                    <p>序號3：</p>
+                    {sequenceResult.explanations.s3.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </div>
+                  <div>
+                    <p>序號4：</p>
+                    {sequenceResult.explanations.s4.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </div>
+                  <p>序號5：</p>
+                  <p>{sequenceResult.explanations.s5}</p>
+                </>
+              )}
             </div>
           </details>
         </>

@@ -1,6 +1,7 @@
 import weekdayMappings from "../../../data/weekdayMappings.json";
-import { getWeekdayLabel } from "../../../logic/weekday";
-import type { DrawCard, SingleSequenceResult, WeekdayKey, WeekdayMappings } from "../../../types/tarot";
+import { drawDeterministicUniqueSequences, padTwoDigits } from "../../../logic/generateSequences";
+import { formatLocalDateKey, getWeekdayLabel } from "../../../logic/weekday";
+import type { DrawCard, DrawFormulaMode, SingleSequenceResult, WeekdayKey, WeekdayMappings } from "../../../types/tarot";
 
 export function calculateSingleSequence(hour: number, minute: number): SingleSequenceResult {
   const sum = hour + minute;
@@ -10,6 +11,7 @@ export function calculateSingleSequence(hour: number, minute: number): SingleSeq
   return {
     hour,
     minute,
+    formulaMode: "legacy_time",
     sum,
     sequence,
     formattedSequence: String(sequence).padStart(2, "0"),
@@ -18,6 +20,43 @@ export function calculateSingleSequence(hour: number, minute: number): SingleSeq
       ? `${hour} + ${minute} = ${sum}，大於 78，因此改以 ${minute} − ${hour} = ${sequence}。`
       : `${hour} + ${minute} = ${sequence}。`,
   };
+}
+
+export function calculateFairSingleSequence(
+  dateKey: string,
+  hour: number,
+  minute: number,
+): SingleSequenceResult {
+  const formattedTime = `${padTwoDigits(hour)}:${padTwoDigits(minute)}`;
+  const seedText = `tarot2026:single:v1:${dateKey} ${formattedTime}`;
+  const { sequences, seedHex, steps } = drawDeterministicUniqueSequences(seedText, 1, 78);
+  const sequence = sequences[0];
+  const formattedSequence = padTwoDigits(sequence);
+
+  return {
+    hour,
+    minute,
+    formulaMode: "fair_datetime",
+    dateKey,
+    seedHex,
+    sum: sequence,
+    sequence,
+    formattedSequence,
+    usedSubtraction: false,
+    explanation: `時間種子 ${dateKey} ${formattedTime}（雜湊碼 #${seedHex}）自 1～78 均勻抽出第 ${steps[0].pickedIndex} 位 → 序號 ${formattedSequence}。`,
+  };
+}
+
+export function calculateSingleSequenceByMode(
+  mode: DrawFormulaMode,
+  hour: number,
+  minute: number,
+  dateKey = formatLocalDateKey(),
+): SingleSequenceResult {
+  if (mode === "fair_datetime") {
+    return calculateFairSingleSequence(dateKey, hour, minute);
+  }
+  return calculateSingleSequence(hour, minute);
 }
 
 export function getSingleSequenceIssue(result: SingleSequenceResult): string | null {

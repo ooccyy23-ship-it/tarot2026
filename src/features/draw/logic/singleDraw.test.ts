@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildSingleDrawCard, calculateSingleSequence, getSingleSequenceIssue } from "./singleDraw";
+import {
+  buildSingleDrawCard,
+  calculateFairSingleSequence,
+  calculateSingleSequence,
+  calculateSingleSequenceByMode,
+  getSingleSequenceIssue,
+} from "./singleDraw";
 
 describe("single-card time sequence", () => {
   it("adds hour and minute when the total is 78 or less", () => {
@@ -33,5 +39,16 @@ describe("single-card time sequence", () => {
     expect(mondayCard.sequenceValue).toBe(43);
     expect(tuesdayCard.sequenceValue).toBe(43);
     expect(mondayCard.mapping).not.toEqual(tuesdayCard.mapping);
+  });
+
+  it("supports deterministic fair date-time single-card draw with 100% validity", () => {
+    const first = calculateFairSingleSequence("2026-11-30", 0, 0);
+    const second = calculateSingleSequenceByMode("fair_datetime", 0, 0, "2026-11-30");
+
+    expect(first).toEqual(second);
+    expect(first.formulaMode).toBe("fair_datetime");
+    expect(first.sequence).toBeGreaterThanOrEqual(1);
+    expect(first.sequence).toBeLessThanOrEqual(78);
+    expect(getSingleSequenceIssue(first)).toBeNull();
   });
 });

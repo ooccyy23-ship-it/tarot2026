@@ -5,13 +5,14 @@ import { CoinFlipCard } from "../../../components/CoinFlipCard";
 import { DrawSettings } from "../../../components/DrawSettings";
 import { StatusMessage } from "../../../components/StatusMessage";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
-import { getSystemWeekday, getWeekdayLabel } from "../../../logic/weekday";
-import type { DrawCard, SingleSequenceResult, WeekdayKey } from "../../../types/tarot";
+import { loadSavedDrawFormulaMode, padTwoDigits, saveDrawFormulaMode } from "../../../logic/generateSequences";
+import { formatLocalDateKey, getSystemWeekday, getWeekdayFromDateKey, getWeekdayLabel } from "../../../logic/weekday";
+import type { DrawCard, DrawFormulaMode, SingleSequenceResult, WeekdayKey } from "../../../types/tarot";
 import { formatTimeInput, parseTimeInput } from "../logic/drawFlow";
 import {
   buildSingleCopyText,
   buildSingleDrawCard,
-  calculateSingleSequence,
+  calculateSingleSequenceByMode,
   getSingleSequenceIssue,
 } from "../logic/singleDraw";
 import { DrawDraftRecoveryPanel } from "./DrawDraftRecoveryPanel";
@@ -37,6 +38,8 @@ export function SingleCardDrawModule({
   draftQuestionGroupName = "一般單抽",
 }: Props) {
   const systemWeekday = useMemo(() => getSystemWeekday(), []);
+  const [formulaMode, setFormulaMode] = useState<DrawFormulaMode>(() => loadSavedDrawFormulaMode());
+  const [drawDateKey, setDrawDateKey] = useState<string>(() => formatLocalDateKey());
   const [timeInput, setTimeInput] = useState("");
   const [weekday, setWeekday] = useState<WeekdayKey>(systemWeekday);
   const [formError, setFormError] = useState<string | null>(null);
@@ -86,6 +89,8 @@ export function SingleCardDrawModule({
         contextId: draftContextId,
         questionGroupName: draftQuestionGroupName,
         observationDate: new Date().toISOString(),
+        formulaMode,
+        drawDateKey,
         drawTime: timeInput,
         weekday,
         sequenceResult,
@@ -168,9 +173,15 @@ export function SingleCardDrawModule({
       setCard(null);
       return;
     }
+    if (formulaMode === "fair_datetime" && !getWeekdayFromDateKey(drawDateKey)) {
+      setFormError("請選擇有效的抽牌日期。");
+      setSequenceResult(null);
+      setCard(null);
+      return;
+    }
     setOperationStatus("正在計算單抽序號…");
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-    const result = calculateSingleSequence(parsedTime.hour, parsedTime.minute);
+    const result = calculateSingleSequenceByMode(formulaMode, parsedTime.hour, parsedTime.minute, drawDateKey);
     const issue = getSingleSequenceIssue(result);
     setOperationStatus(issue ? null : "正在產生牌卡…");
     if (!issue) await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
@@ -187,6 +198,39 @@ export function SingleCardDrawModule({
       showTemporarySuccess("單抽序號計算完成，已前往正逆位操作。");
     }
     setOperationStatus(null);
+  };
+
+  const handleFormulaModeChange = (mode: DrawFormulaMode) => {
+    if (isLocked || isFlipping) return;
+    setFormulaMode(mode);
+    saveDrawFormulaMode(mode);
+    setFormError(null);
+    setSequenceResult(null);
+    setCard(null);
+    setCopyMessage(null);
+  };
+
+  const handleDrawDateChange = (nextDateKey: string) => {
+    if (isLocked || isFlipping) return;
+    setDrawDateKey(nextDateKey);
+    const derivedWeekday = getWeekdayFromDateKey(nextDateKey);
+    if (derivedWeekday) setWeekday(derivedWeekday);
+    setFormError(null);
+    setSequenceResult(null);
+    setCard(null);
+    setCopyMessage(null);
+  };
+
+  const handleUseCurrentDateTime = () => {
+    if (isLocked || isFlipping) return;
+    const now = new Date();
+    setDrawDateKey(formatLocalDateKey(now));
+    setTimeInput(`${padTwoDigits(now.getHours())}:${padTwoDigits(now.getMinutes())}`);
+    setWeekday(getSystemWeekday(now));
+    setFormError(null);
+    setSequenceResult(null);
+    setCard(null);
+    setCopyMessage(null);
   };
 
   const handleWeekdayChange = (value: WeekdayKey) => {
@@ -215,6 +259,7 @@ export function SingleCardDrawModule({
 
   const handleRestart = () => {
     if (!window.confirm("開始新的單抽將清除目前的設定、序號與已鎖定結果，是否繼續？")) return;
+    setDrawDateKey(formatLocalDateKey());
     setTimeInput("");
     setWeekday(systemWeekday);
     setFormError(null);
@@ -236,6 +281,8 @@ export function SingleCardDrawModule({
   const handleRestoreDraft = () => {
     if (recoveryResult.status !== "valid" && recoveryResult.status !== "expired") return;
     const draft = recoveryResult.draft;
+    if (draft.formulaMode) setFormulaMode(draft.formulaMode);
+    if (draft.drawDateKey) setDrawDateKey(draft.drawDateKey);
     setTimeInput(draft.drawTime);
     setWeekday(draft.weekday);
     setSequenceResult(draft.sequenceResult as SingleSequenceResult | null);
@@ -279,6 +326,8 @@ export function SingleCardDrawModule({
     <div className="draw-module single-draw-module">
       {recoveryResult.status !== "none" ? <DrawDraftRecoveryPanel result={recoveryResult} onRestore={recoveryResult.status === "invalid" ? undefined : handleRestoreDraft} onDiscard={handleDiscardDraft} /> : null}
       <DrawSettings
+        formulaMode={formulaMode}
+        drawDateKey={drawDateKey}
         timeInput={timeInput}
         weekday={weekday}
         systemWeekday={systemWeekday}
@@ -289,6 +338,9 @@ export function SingleCardDrawModule({
         disabled={isLocked || isFlipping || Boolean(operationStatus)}
         disabledReason={isFlipping ? "抽牌進行中，暫時不能重新計算。" : isLocked ? "結果已鎖定，請先開始新的單抽。" : undefined}
         submitLabel="計算單抽序號"
+        onFormulaModeChange={handleFormulaModeChange}
+        onDrawDateChange={handleDrawDateChange}
+        onUseCurrentDateTime={handleUseCurrentDateTime}
         onTimeInputChange={(value) => {
           setTimeInput(formatTimeInput(value));
           setFormError(null);

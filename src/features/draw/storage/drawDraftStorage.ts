@@ -1,5 +1,6 @@
 import type {
   DrawCard,
+  DrawFormulaMode,
   SequenceResult,
   SingleSequenceResult,
   ValidationIssue,
@@ -18,6 +19,8 @@ export type DrawDraft = {
   questionGroupId?: string;
   questionGroupName: string;
   observationDate: string;
+  formulaMode?: DrawFormulaMode;
+  drawDateKey?: string;
   drawTime: string;
   weekday: WeekdayKey;
   sequenceResult: SequenceResult | SingleSequenceResult | null;
