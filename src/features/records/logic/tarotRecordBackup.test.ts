@@ -83,9 +83,11 @@ describe("tarotRecordBackup", () => {
       recordCount: 1,
       questionedGroupCount: 1,
       openObservationGroupCount: 1,
+      timeAnalysisCount: 0,
       dateFrom: "2026-11-28",
       dateTo: "2026-11-28",
     });
+    expect(payload.timeAnalyses).toEqual([]);
     expect(payload.groups[0].groupId).toBe("OBS-20261129-0339");
 
     const parsed = JSON.parse(serializeTarotBackupJson(payload));

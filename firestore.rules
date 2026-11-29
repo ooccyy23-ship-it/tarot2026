@@ -446,6 +446,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /users/{userId}/timeAnalyses/{groupId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.groupId == groupId
+        && request.resource.data.ruleVersion == 'T-v1.0'
+        && request.resource.data.title is string
+        && request.resource.data.windows is list
+        && request.resource.data.reserveCards is list
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(userId);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

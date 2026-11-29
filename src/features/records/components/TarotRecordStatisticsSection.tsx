@@ -6,6 +6,7 @@ import { createTarotRecordsCsv, tarotRecordsCsvFilename } from "../logic/tarotRe
 import { createTarotBackupPayload, downloadTarotBackupJson } from "../logic/tarotRecordBackup";
 import { loadRngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../../draw/storage/rngAuditCloudSync";
+import { listTimeAnalyses } from "../../timeAnalysis/storage/timeAnalysisService";
 import { getTarotRecordService } from "../storage/tarotRecordService";
 import { sortTarotRecordsNewest } from "../logic/tarotRecordCollection";
 import {
@@ -104,14 +105,19 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
         service.listRecords(),
         fetchCloudRngAuditSummary(),
       ]);
+      const timeAnalysisResult = await listTimeAnalyses(allRecords).catch(() => ({
+        items: [],
+        cloudStatus: "unavailable" as const,
+      }));
       const payload = createTarotBackupPayload({
         groups: allGroups,
         records: allRecords,
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
+        timeAnalyses: timeAnalysisResult.items,
       });
       downloadTarotBackupJson(payload);
-      setExportMessage(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組／${payload.summary.recordCount} 張）。`);
+      setExportMessage(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組／${payload.summary.recordCount} 張／${payload.summary.timeAnalysisCount} 筆時間分析）。`);
       window.setTimeout(() => setExportMessage(""), 2500);
     } catch {
       setExportMessage("JSON 備份匯出失敗，請稍後再試。");

@@ -28,6 +28,7 @@ import { getTarotRecordService } from "../features/records/storage/tarotRecordSe
 import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/records/logic/tarotRecordBackup";
 import { loadRngAuditSummary } from "../features/draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../features/draw/storage/rngAuditCloudSync";
+import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
 import type {
   ParsedTarotRecord,
   TarotArcanaType,
@@ -174,14 +175,19 @@ export function TarotRecordsPage() {
         service.listRecords(),
         fetchCloudRngAuditSummary(),
       ]);
+      const timeAnalysisResult = await listTimeAnalyses(allRecords).catch(() => ({
+        items: [],
+        cloudStatus: "unavailable" as const,
+      }));
       const payload = createTarotBackupPayload({
         groups: allGroups,
         records: allRecords,
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
+        timeAnalyses: timeAnalysisResult.items,
       });
       downloadTarotBackupJson(payload);
-      setNotice(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌）。`);
+      setNotice(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.timeAnalysisCount} 筆時間分析）。`);
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
     } finally {

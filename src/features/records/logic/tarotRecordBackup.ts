@@ -1,4 +1,5 @@
 import type { RngAuditSummary } from "../../draw/storage/rngAuditStorage";
+import type { TimeAnalysisRecord } from "../../timeAnalysis/types/timeAnalysis";
 import type { ParsedTarotRecord, TarotRecordGroupSummary } from "../types/tarotRecord";
 import { sortTarotRecordsNewest } from "./tarotRecordCollection";
 
@@ -11,6 +12,7 @@ export type TarotFullBackupPayload = {
     recordCount: number;
     questionedGroupCount: number;
     openObservationGroupCount: number;
+    timeAnalysisCount: number;
     dateFrom: string;
     dateTo: string;
   };
@@ -20,6 +22,7 @@ export type TarotFullBackupPayload = {
   };
   groups: TarotRecordGroupSummary[];
   records: ParsedTarotRecord[];
+  timeAnalyses: TimeAnalysisRecord[];
 };
 
 export function createTarotBackupPayload(input: {
@@ -27,10 +30,14 @@ export function createTarotBackupPayload(input: {
   records: ParsedTarotRecord[];
   localRngAudit: RngAuditSummary;
   cloudRngAudit?: RngAuditSummary | null;
+  timeAnalyses?: TimeAnalysisRecord[];
   exportedAt?: Date;
 }): TarotFullBackupPayload {
   const sortedRecords = sortTarotRecordsNewest(input.records);
   const sortedGroups = [...input.groups].sort((left, right) =>
+    right.observationDateTime.localeCompare(left.observationDateTime),
+  );
+  const sortedTimeAnalyses = [...(input.timeAnalyses ?? [])].sort((left, right) =>
     right.observationDateTime.localeCompare(left.observationDateTime),
   );
   const dates = sortedRecords.map((record) => record.observationDate).filter(Boolean).sort();
@@ -46,6 +53,7 @@ export function createTarotBackupPayload(input: {
       recordCount: sortedRecords.length,
       questionedGroupCount,
       openObservationGroupCount,
+      timeAnalysisCount: sortedTimeAnalyses.length,
       dateFrom: dates[0] ?? "",
       dateTo: dates[dates.length - 1] ?? "",
     },
@@ -55,6 +63,7 @@ export function createTarotBackupPayload(input: {
     },
     groups: sortedGroups,
     records: sortedRecords,
+    timeAnalyses: sortedTimeAnalyses,
   };
 }
 

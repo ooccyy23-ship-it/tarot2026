@@ -10,6 +10,7 @@ const navigation: Array<{ route: AppRoute; label: string }> = [
   { route: "/analytics", label: "統計分析" },
   { route: "/cooccurrence", label: "共現分析" },
   { route: "/trends", label: "趨勢分析" },
+  { route: "/time-analysis", label: "時間分析" },
 ];
 
 export function AppLayout({ currentRoute, children }: { currentRoute: string; children: ReactNode }) {
