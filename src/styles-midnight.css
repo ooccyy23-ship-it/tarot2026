@@ -1118,3 +1118,155 @@ select option {
   border-color: var(--border);
   background: var(--bg-soft);
 }
+
+
+/* ==========================================================================
+   Constellation Co-occurrence Network Map (星環弧線星座圖)
+   ========================================================================== */
+
+.records-network-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.records-constellation-canvas {
+  display: block;
+  width: 100%;
+  max-width: 860px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.constellation-orbit-ring {
+  stroke: rgba(219, 185, 119, 0.22);
+  stroke-width: 1;
+  stroke-dasharray: 4 7;
+}
+
+.constellation-inner-ring {
+  stroke: rgba(219, 185, 119, 0.1);
+  stroke-width: 1;
+}
+
+.constellation-center-star {
+  fill: rgba(219, 185, 119, 0.34);
+  font-size: 16px;
+}
+
+.records-constellation-canvas .records-network-edge {
+  cursor: pointer;
+}
+
+.records-constellation-canvas .records-network-edge-line {
+  stroke: #7c8fb5;
+  stroke-linecap: round;
+  transition: opacity 200ms ease, stroke 200ms ease, stroke-width 200ms ease;
+}
+
+.records-constellation-canvas .records-network-edge.is-strong .records-network-edge-line,
+.records-constellation-canvas .records-network-edge.is-focused .records-network-edge-line {
+  stroke: #dbb977;
+}
+
+.records-constellation-canvas .records-network-edge:hover .records-network-edge-line,
+.records-constellation-canvas .records-network-edge.is-selected .records-network-edge-line {
+  stroke: #f7dc9e;
+}
+
+.records-constellation-canvas .records-network-edge-hit {
+  stroke: transparent;
+  stroke-width: 16;
+}
+
+.records-constellation-canvas .records-network-edge-pill rect {
+  fill: #101628;
+  stroke: rgba(219, 185, 119, 0.55);
+  stroke-width: 1;
+  transition: fill 160ms ease, stroke 160ms ease;
+}
+
+.records-constellation-canvas .records-network-edge-label {
+  fill: #f3d9a0;
+  font-size: 11px;
+  font-weight: 700;
+  stroke: none;
+  pointer-events: none;
+}
+
+.records-constellation-canvas .records-network-edge.is-selected .records-network-edge-pill rect,
+.records-constellation-canvas .records-network-edge:hover .records-network-edge-pill rect {
+  fill: #e6c684;
+  stroke: #f8e5b8;
+}
+
+.records-constellation-canvas .records-network-edge.is-selected .records-network-edge-label,
+.records-constellation-canvas .records-network-edge:hover .records-network-edge-label {
+  fill: #121624;
+}
+
+.records-constellation-canvas .constellation-node {
+  cursor: pointer;
+  transition: opacity 200ms ease;
+}
+
+.records-constellation-canvas .constellation-node.is-dimmed {
+  opacity: 0.28;
+}
+
+.records-constellation-canvas .constellation-node circle {
+  transition: stroke-width 180ms ease, filter 180ms ease;
+}
+
+.records-constellation-canvas .constellation-node:hover > circle:nth-of-type(1),
+.records-constellation-canvas .constellation-node.is-focused > circle:nth-of-type(2) {
+  filter: drop-shadow(0 0 12px rgba(219, 185, 119, 0.35));
+}
+
+.records-constellation-canvas .constellation-node-halo {
+  stroke-width: 1.25;
+  stroke-dasharray: 3 4;
+  opacity: 0.78;
+}
+
+.records-constellation-canvas .constellation-node-name {
+  font-family: "Noto Serif TC", "Songti TC", Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  fill: #f5f0e6;
+}
+
+.records-constellation-canvas .records-network-node-count {
+  font-size: 10.5px;
+  font-weight: 500;
+  fill: #a8b2c9;
+}
+
+.records-network-footer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.constellation-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid rgba(219, 185, 119, 0.4);
+  border-radius: 999px;
+  background: rgba(219, 185, 119, 0.14);
+  color: #f0d49b;
+  font-size: 0.78rem;
+}
+
+.constellation-focus-chip button {
+  padding: 1px 7px;
+  border: 1px solid rgba(219, 185, 119, 0.45);
+  border-radius: 999px;
+  background: rgba(16, 22, 38, 0.65);
+  color: #f5e2b5;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
