@@ -552,7 +552,9 @@ export function extractTimeAnalysesFromTarotRecords(records: ParsedTarotRecord[]
     const reserveCards: TimeAnalysisReserveCard[] = [];
 
     for (const item of ordered) {
-      if (/^備用牌/.test(item.questionText.trim())) {
+      const parsedDate = parseWindowRange(item.questionText);
+      const isReserveText = !parsedDate.startDate && /備用牌|不納入(?:時間窗口)?分析|^備用\b|^預備牌/.test(item.questionText.trim());
+      if (isReserveText) {
         reserveCards.push({
           order: item.questionOrder,
           cardName: item.normalizedCardName,
@@ -562,7 +564,6 @@ export function extractTimeAnalysesFromTarotRecords(records: ParsedTarotRecord[]
         });
         continue;
       }
-      const parsedDate = parseWindowRange(item.questionText);
       const defaults = deriveDefaultCardSymbolism(item.normalizedCardName, item.orientation);
       windows.push({
         order: item.questionOrder,

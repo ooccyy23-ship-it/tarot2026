@@ -94,10 +94,21 @@ h3,
 
 /* Header & Navigation */
 .site-header {
+  gap: 16px;
+  padding: 10px max(20px, calc((100vw - 1280px) / 2));
   border-bottom: 1px solid rgba(219, 185, 119, 0.18);
   background: rgba(12, 17, 30, 0.86);
   backdrop-filter: blur(14px);
   box-shadow: 0 4px 20px rgba(2, 5, 14, 0.35);
+}
+
+.top-nav {
+  gap: 2px;
+  scrollbar-width: none;
+}
+
+.top-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .brand {
@@ -119,7 +130,9 @@ h3,
 }
 
 .top-nav a {
+  padding: 8px 10px;
   color: var(--text-secondary);
+  font-size: 0.86rem;
 }
 
 .top-nav a:hover {
