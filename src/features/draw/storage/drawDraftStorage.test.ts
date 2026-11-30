@@ -111,4 +111,22 @@ describe("drawDraftStorage", () => {
     expect(raw).not.toBeNull();
     expect(validateDraftDraw(JSON.parse(raw!), "research:other:A")).toContain("暫存不屬於目前抽牌情境。");
   });
+
+  it("accepts HH:MM:SS timestamps for Plan B second-locked single draws", () => {
+    const storage = memoryStorage();
+    saveDraftDraw(
+      {
+        ...baseDraft,
+        mode: "single",
+        questionGroupName: "一般單抽",
+        formulaMode: "fair_datetime",
+        drawDateKey: "2026-11-30",
+        drawTime: "23:35:19",
+      },
+      storage,
+    );
+    const result = loadDraftDraw("draw-tool", storage);
+    expect(result.status).toBe("valid");
+    if (result.status === "valid") expect(result.draft.drawTime).toBe("23:35:19");
+  });
 });

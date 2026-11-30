@@ -64,6 +64,8 @@ export type DrawCard = {
 export type SingleSequenceResult = {
   hour: number;
   minute: number;
+  second?: number;
+  formattedTime?: string;
   formulaMode?: DrawFormulaMode;
   dateKey?: string;
   seedHex?: string;

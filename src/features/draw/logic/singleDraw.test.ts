@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSingleBatchCopyText,
+  buildSingleCopyText,
   buildSingleDrawCard,
   calculateFairSingleSequence,
   calculateSingleSequence,
   calculateSingleSequenceByMode,
+  formatTimeWithSecondsInput,
   getSingleSequenceIssue,
+  parseTimeWithSecondsInput,
 } from "./singleDraw";
 
 describe("single-card time sequence", () => {
@@ -41,14 +45,78 @@ describe("single-card time sequence", () => {
     expect(mondayCard.mapping).not.toEqual(tuesdayCard.mapping);
   });
 
-  it("supports deterministic fair date-time single-card draw with 100% validity", () => {
-    const first = calculateFairSingleSequence("2026-11-30", 0, 0);
-    const second = calculateSingleSequenceByMode("fair_datetime", 0, 0, "2026-11-30");
+  it("supports deterministic second-precision Plan B single-card draw with 100% validity", () => {
+    const first = calculateFairSingleSequence("2026-11-30", 23, 35, 19);
+    const repeat = calculateSingleSequenceByMode("fair_datetime", 23, 35, "2026-11-30", 19);
 
-    expect(first).toEqual(second);
+    expect(first).toEqual(repeat);
     expect(first.formulaMode).toBe("fair_datetime");
+    expect(first.second).toBe(19);
+    expect(first.formattedTime).toBe("23:35:19");
     expect(first.sequence).toBeGreaterThanOrEqual(1);
     expect(first.sequence).toBeLessThanOrEqual(78);
     expect(getSingleSequenceIssue(first)).toBeNull();
+  });
+
+  it("produces distinct deterministic seeds across different seconds within the same minute", () => {
+    const s1 = calculateFairSingleSequence("2026-11-30", 23, 35, 4);
+    const s2 = calculateFairSingleSequence("2026-11-30", 23, 35, 19);
+    const s3 = calculateFairSingleSequence("2026-11-30", 23, 35, 41);
+
+    expect(new Set([s1.seedHex, s2.seedHex, s3.seedHex]).size).toBe(3);
+    expect(s1.formattedTime).toBe("23:35:04");
+    expect(s2.formattedTime).toBe("23:35:19");
+    expect(s3.formattedTime).toBe("23:35:41");
+  });
+
+  it("formats and parses HH:MM:SS verification timestamps", () => {
+    expect(formatTimeWithSecondsInput("233519")).toBe("23:35:19");
+    expect(formatTimeWithSecondsInput("23:35:1999")).toBe("23:35:19");
+    expect(parseTimeWithSecondsInput("23:35:19")).toEqual({ hour: 23, minute: 35, second: 19 });
+    expect(parseTimeWithSecondsInput("24:00:00")).toBeNull();
+    expect(parseTimeWithSecondsInput("23:60:00")).toBeNull();
+    expect(parseTimeWithSecondsInput("23:35:60")).toBeNull();
+    expect(parseTimeWithSecondsInput("23:35")).toBeNull();
+  });
+
+  it("formats single and batch copy texts including date, seconds, and seed hash", () => {
+    const seq = calculateFairSingleSequence("2026-11-30", 23, 35, 19);
+    const card = buildSingleDrawCard(seq, "monday");
+    const lockedCard = {
+      ...card,
+      orientationResult: {
+        coinSide: "heads" as const,
+        orientation: "upright" as const,
+        startedAt: "2026-11-30T15:35:20.000Z",
+        stoppedAt: "2026-11-30T15:35:21.000Z",
+        durationMs: 1000,
+        locked: true,
+      },
+    };
+
+    const singleText = buildSingleCopyText("23:35:19", "monday", lockedCard, {
+      dateKey: "2026-11-30",
+      seedHex: seq.seedHex,
+      formulaMode: "fair_datetime",
+    });
+    expect(singleText).toContain("抽牌日期：2026/11/30");
+    expect(singleText).toContain("抽牌時間：23:35:19");
+    expect(singleText).toContain(`#${seq.seedHex}`);
+
+    const batchText = buildSingleBatchCopyText([
+      {
+        id: "1",
+        order: 1,
+        dateKey: "2026-11-30",
+        drawTime: "23:35:19",
+        weekday: "monday",
+        formulaMode: "fair_datetime",
+        seedHex: seq.seedHex,
+        card: lockedCard,
+      },
+    ]);
+    expect(batchText).toContain("共 1 張");
+    expect(batchText).toContain("[23:35:19]");
+    expect(batchText).toContain(`#${seq.seedHex}`);
   });
 });

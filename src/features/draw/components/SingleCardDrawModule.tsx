@@ -4,16 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoinFlipCard } from "../../../components/CoinFlipCard";
 import { DrawSettings } from "../../../components/DrawSettings";
 import { StatusMessage } from "../../../components/StatusMessage";
+import { TarotCardSuitMarker } from "../../../components/ui/TarotCardSuitMarker";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
 import { loadSavedDrawFormulaMode, padTwoDigits, saveDrawFormulaMode } from "../../../logic/generateSequences";
 import { formatLocalDateKey, getSystemWeekday, getWeekdayFromDateKey, getWeekdayLabel } from "../../../logic/weekday";
 import type { DrawCard, DrawFormulaMode, SingleSequenceResult, WeekdayKey } from "../../../types/tarot";
 import { formatTimeInput, parseTimeInput } from "../logic/drawFlow";
 import {
+  buildSingleBatchCopyText,
   buildSingleCopyText,
   buildSingleDrawCard,
+  calculateFairSingleSequence,
   calculateSingleSequenceByMode,
+  formatTimeWithSeconds,
+  formatTimeWithSecondsInput,
   getSingleSequenceIssue,
+  parseTimeWithSecondsInput,
+  type SingleSessionHistoryItem,
 } from "../logic/singleDraw";
 import { DrawDraftRecoveryPanel } from "./DrawDraftRecoveryPanel";
 import {
@@ -31,6 +38,29 @@ type Props = {
   draftQuestionGroupName?: string;
 };
 
+type LiveClockSnapshot = {
+  dateKey: string;
+  hour: number;
+  minute: number;
+  second: number;
+  formattedTime: string;
+  weekday: WeekdayKey;
+};
+
+function captureCurrentClock(now = new Date()): LiveClockSnapshot {
+  const hour = now.getHours();
+  const minute = now.getMinutes();
+  const second = now.getSeconds();
+  return {
+    dateKey: formatLocalDateKey(now),
+    hour,
+    minute,
+    second,
+    formattedTime: formatTimeWithSeconds(hour, minute, second),
+    weekday: getSystemWeekday(now),
+  };
+}
+
 export function SingleCardDrawModule({
   isActive = true,
   onProgressChange,
@@ -42,6 +72,7 @@ export function SingleCardDrawModule({
   const [drawDateKey, setDrawDateKey] = useState<string>(() => formatLocalDateKey());
   const [timeInput, setTimeInput] = useState("");
   const [weekday, setWeekday] = useState<WeekdayKey>(systemWeekday);
+  const [liveClock, setLiveClock] = useState<LiveClockSnapshot>(() => captureCurrentClock());
   const [formError, setFormError] = useState<string | null>(null);
   const [sequenceResult, setSequenceResult] = useState<SingleSequenceResult | null>(null);
   const [card, setCard] = useState<DrawCard | null>(null);
@@ -58,6 +89,13 @@ export function SingleCardDrawModule({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [recoveryResult, setRecoveryResult] = useState<DrawDraftLoadResult>({ status: "none" });
   const [recoveryResolved, setRecoveryResolved] = useState(false);
+  const [sessionHistory, setSessionHistory] = useState<SingleSessionHistoryItem[]>([]);
+
+  // Read-only Plan B verification inputs (does NOT trigger live draw or coin flip)
+  const [verifyDateKey, setVerifyDateKey] = useState<string>(() => formatLocalDateKey());
+  const [verifyTimeInput, setVerifyTimeInput] = useState<string>("");
+
+  const settingsPanelRef = useRef<HTMLElement | null>(null);
   const timeInputRef = useRef<HTMLInputElement | null>(null);
   const coinPanelRef = useRef<HTMLElement | null>(null);
   const coinButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -65,9 +103,39 @@ export function SingleCardDrawModule({
   const guideToCoin = useRef(false);
   const wasLocked = useRef(false);
   const successTimer = useRef<number | null>(null);
+  const lastSavedHistoryKey = useRef<string | null>(null);
 
+  const isFairMode = formulaMode === "fair_datetime";
   const isLocked = card?.orientationResult?.locked ?? false;
-  const drawInProgress = Boolean(timeInput || sequenceResult || card || isFlipping) && !isLocked;
+  const drawInProgress = Boolean((isFairMode ? sequenceResult : timeInput || sequenceResult) || card || isFlipping) && !isLocked;
+
+  // Tick live clock while waiting to draw in Plan B mode
+  useEffect(() => {
+    if (!isActive || !isFairMode || sequenceResult || isLocked) return;
+    setLiveClock(captureCurrentClock());
+    const timer = window.setInterval(() => {
+      setLiveClock(captureCurrentClock());
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [isActive, isFairMode, sequenceResult, isLocked]);
+
+  // Read-only Plan B verification lookup
+  const verifyPreview = useMemo(() => {
+    if (!verifyTimeInput.trim()) return null;
+    const parsed = parseTimeWithSecondsInput(verifyTimeInput);
+    const derivedWeekday = getWeekdayFromDateKey(verifyDateKey);
+    if (!parsed || !derivedWeekday) {
+      return { valid: false as const, message: "請輸入完整日期與 6 位數字時間（HH:MM:SS，例如 23:35:19）。" };
+    }
+    const seq = calculateFairSingleSequence(verifyDateKey, parsed.hour, parsed.minute, parsed.second);
+    const previewCard = buildSingleDrawCard(seq, derivedWeekday);
+    return {
+      valid: true as const,
+      weekday: derivedWeekday,
+      sequenceResult: seq,
+      card: previewCard,
+    };
+  }, [verifyDateKey, verifyTimeInput]);
 
   useEffect(() => {
     if (!isActive || recoveryResolved) return;
@@ -82,7 +150,10 @@ export function SingleCardDrawModule({
   }, [draftContextId, isActive, recoveryResolved]);
 
   useEffect(() => {
-    if (!isActive || !recoveryResolved || !parseTimeInput(timeInput) || isLocked) return;
+    const hasValidTime = isFairMode
+      ? Boolean(sequenceResult && parseTimeWithSecondsInput(timeInput))
+      : Boolean(parseTimeInput(timeInput));
+    if (!isActive || !recoveryResolved || !hasValidTime || isLocked) return;
     try {
       saveDraftDraw({
         mode: "single",
@@ -102,7 +173,20 @@ export function SingleCardDrawModule({
     } catch (reason) {
       setDraftError(reason instanceof Error ? `未完成抽牌暫存失敗：${reason.message}` : "未完成抽牌暫存失敗。");
     }
-  }, [card, draftContextId, draftQuestionGroupName, isActive, isLocked, recoveryResolved, sequenceResult, timeInput, weekday]);
+  }, [
+    card,
+    draftContextId,
+    draftQuestionGroupName,
+    drawDateKey,
+    formulaMode,
+    isActive,
+    isFairMode,
+    isLocked,
+    recoveryResolved,
+    sequenceResult,
+    timeInput,
+    weekday,
+  ]);
 
   useEffect(() => {
     if (isLocked) clearDraftDraw(draftContextId);
@@ -123,8 +207,10 @@ export function SingleCardDrawModule({
   }, [drawInProgress, onProgressChange]);
 
   useEffect(() => {
-    if (isActive && !sequenceResult) window.requestAnimationFrame(() => timeInputRef.current?.focus());
-  }, [isActive, sequenceResult]);
+    if (isActive && !isFairMode && !sequenceResult) {
+      window.requestAnimationFrame(() => timeInputRef.current?.focus());
+    }
+  }, [isActive, isFairMode, sequenceResult]);
 
   useEffect(() => {
     if (!isActive || !drawInProgress) return;
@@ -154,17 +240,79 @@ export function SingleCardDrawModule({
   }, [card, isLocked]);
 
   useEffect(() => {
-    if (!isLocked || wasLocked.current) {
+    if (!isLocked || wasLocked.current || !card || !sequenceResult) {
       wasLocked.current = isLocked;
       return;
     }
     wasLocked.current = true;
     setCoinCollapsed(true);
-    showTemporarySuccess("單抽正逆位判定已完成，最終結果已產生。");
-    window.requestAnimationFrame(() => finalResultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }, [isLocked, showTemporarySuccess]);
 
-  const handleCalculate = async () => {
+    const historyKey = `${drawDateKey}|${timeInput}|${card.orientationResult?.stoppedAt ?? ""}`;
+    if (lastSavedHistoryKey.current !== historyKey) {
+      lastSavedHistoryKey.current = historyKey;
+      setSessionHistory((prev) => [
+        ...prev,
+        {
+          id: `${drawDateKey}-${timeInput}-${prev.length + 1}`,
+          order: prev.length + 1,
+          dateKey: drawDateKey,
+          drawTime: timeInput,
+          weekday,
+          formulaMode,
+          seedHex: sequenceResult.seedHex,
+          card,
+        },
+      ]);
+    }
+
+    showTemporarySuccess("單抽正逆位判定已完成，最終結果已鎖定。");
+    window.requestAnimationFrame(() => finalResultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [card, drawDateKey, formulaMode, isLocked, sequenceResult, showTemporarySuccess, timeInput, weekday]);
+
+  // Plan B instant second-locked draw handler
+  const handleInstantPlanBDraw = async () => {
+    if (isLocked || isFlipping || operationStatus) return;
+    if (sequenceResult && !window.confirm("重新鎖定當下秒數將清除目前尚未完成的正逆位操作，是否繼續？")) return;
+
+    const snap = captureCurrentClock();
+    const lastCompleted = sessionHistory[sessionHistory.length - 1];
+    if (
+      lastCompleted
+      && lastCompleted.formulaMode === "fair_datetime"
+      && lastCompleted.dateKey === snap.dateKey
+      && lastCompleted.drawTime === snap.formattedTime
+    ) {
+      setFormError(`秒數 ${snap.formattedTime} 剛完成過一次單抽，請稍候 1 秒再抽取下一張。`);
+      return;
+    }
+
+    setOperationStatus("正在鎖定當下秒數並計算單抽序號…");
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+
+    const result = calculateFairSingleSequence(snap.dateKey, snap.hour, snap.minute, snap.second);
+    const issue = getSingleSequenceIssue(result);
+
+    setLiveClock(snap);
+    setDrawDateKey(snap.dateKey);
+    setTimeInput(snap.formattedTime);
+    setWeekday(snap.weekday);
+    setSequenceResult(result);
+    setFormError(issue);
+    setCard(issue ? null : buildSingleDrawCard(result, snap.weekday));
+    setCopyMessage(null);
+    setSettingsCollapsed(!issue);
+    setSequenceCollapsed(!issue);
+    setCoinCollapsed(false);
+    wasLocked.current = false;
+    if (!issue) {
+      guideToCoin.current = true;
+      showTemporarySuccess(`已鎖定 ${snap.formattedTime} 產生單抽序號，請翻轉硬幣決定正逆位。`);
+    }
+    setOperationStatus(null);
+  };
+
+  // Legacy manual HH:MM calculate handler
+  const handleLegacyCalculate = async () => {
     if (isLocked || isFlipping || operationStatus || (sequenceResult && !window.confirm("重新計算將清除目前的單抽序號與操作，是否繼續？"))) return;
     const parsedTime = parseTimeInput(timeInput);
     if (!parsedTime) {
@@ -173,15 +321,9 @@ export function SingleCardDrawModule({
       setCard(null);
       return;
     }
-    if (formulaMode === "fair_datetime" && !getWeekdayFromDateKey(drawDateKey)) {
-      setFormError("請選擇有效的抽牌日期。");
-      setSequenceResult(null);
-      setCard(null);
-      return;
-    }
     setOperationStatus("正在計算單抽序號…");
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-    const result = calculateSingleSequenceByMode(formulaMode, parsedTime.hour, parsedTime.minute, drawDateKey);
+    const result = calculateSingleSequenceByMode("legacy_time", parsedTime.hour, parsedTime.minute, drawDateKey);
     const issue = getSingleSequenceIssue(result);
     setOperationStatus(issue ? null : "正在產生牌卡…");
     if (!issue) await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
@@ -208,6 +350,15 @@ export function SingleCardDrawModule({
     setSequenceResult(null);
     setCard(null);
     setCopyMessage(null);
+    if (mode === "fair_datetime") {
+      const snap = captureCurrentClock();
+      setLiveClock(snap);
+      setDrawDateKey(snap.dateKey);
+      setTimeInput("");
+      setWeekday(snap.weekday);
+    } else if (timeInput.length > 5) {
+      setTimeInput(timeInput.slice(0, 5));
+    }
   };
 
   const handleDrawDateChange = (nextDateKey: string) => {
@@ -244,9 +395,9 @@ export function SingleCardDrawModule({
 
   const handleStop = () => {
     if (!card || !flipStartedAt) return;
-    const wasLocked = Boolean(card.orientationResult?.locked);
+    const prevLocked = Boolean(card.orientationResult?.locked);
     const nextOrientation = finalizeCoinFlip(flipStartedAt, card.orientationResult);
-    if (!wasLocked) {
+    if (!prevLocked) {
       const entry = recordRngAuditEvent({ mode: "single", position: 1, result: nextOrientation });
       void import("../storage/rngAuditCloudSync").then((module) => module.queueAndSyncRngAuditEntry(entry));
     }
@@ -257,11 +408,12 @@ export function SingleCardDrawModule({
     setIsFlipping(false);
   };
 
-  const handleRestart = () => {
-    if (!window.confirm("開始新的單抽將清除目前的設定、序號與已鎖定結果，是否繼續？")) return;
-    setDrawDateKey(formatLocalDateKey());
+  const resetActiveDraw = useCallback(() => {
+    const snap = captureCurrentClock();
+    setLiveClock(snap);
+    setDrawDateKey(snap.dateKey);
     setTimeInput("");
-    setWeekday(systemWeekday);
+    setWeekday(snap.weekday);
     setFormError(null);
     setSequenceResult(null);
     setCard(null);
@@ -276,6 +428,16 @@ export function SingleCardDrawModule({
     guideToCoin.current = false;
     wasLocked.current = false;
     clearDraftDraw(draftContextId);
+  }, [draftContextId]);
+
+  const handleRestart = () => {
+    // Once locked in Plan B mode, the completed draw is already kept in sessionHistory,
+    // so starting the next draw within the same minute requires zero confirmation friction.
+    if (!isLocked || !isFairMode) {
+      if (!window.confirm("開始新的單抽將清除目前的設定、序號與已鎖定結果，是否繼續？")) return;
+    }
+    resetActiveDraw();
+    window.requestAnimationFrame(() => settingsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
   const handleRestoreDraft = () => {
@@ -302,14 +464,22 @@ export function SingleCardDrawModule({
     setRecoveryResult({ status: "none" });
     setRecoveryResolved(true);
     showTemporarySuccess("已清除未完成抽牌。");
-    window.requestAnimationFrame(() => timeInputRef.current?.focus());
+    if (!isFairMode) {
+      window.requestAnimationFrame(() => timeInputRef.current?.focus());
+    }
   };
 
   const handleCopy = async () => {
     if (!card || !isLocked || copying) return;
     setCopying(true);
     try {
-      await navigator.clipboard.writeText(buildSingleCopyText(timeInput, weekday, card));
+      await navigator.clipboard.writeText(
+        buildSingleCopyText(timeInput, weekday, card, {
+          dateKey: isFairMode ? drawDateKey : undefined,
+          seedHex: sequenceResult?.seedHex,
+          formulaMode,
+        }),
+      );
       setCopyMessageTone("success");
       setCopyMessage("單抽結果已複製到剪貼簿。");
       window.setTimeout(() => setCopyMessage(null), 1500);
@@ -322,35 +492,209 @@ export function SingleCardDrawModule({
     }
   };
 
+  const handleCopyBatch = async () => {
+    if (sessionHistory.length === 0 || copying) return;
+    setCopying(true);
+    try {
+      await navigator.clipboard.writeText(buildSingleBatchCopyText(sessionHistory));
+      setCopyMessageTone("success");
+      setCopyMessage(`已複製本次全部 ${sessionHistory.length} 張單抽結果。`);
+      window.setTimeout(() => setCopyMessage(null), 1800);
+    } catch (error) {
+      console.error(error);
+      setCopyMessageTone("error");
+      setCopyMessage("複製失敗，瀏覽器可能未允許剪貼簿權限。");
+    } finally {
+      setCopying(false);
+    }
+  };
+
+  const displayDate = (sequenceResult?.dateKey ?? liveClock.dateKey).replace(/-/g, "/");
+  const displayTime = sequenceResult ? timeInput : liveClock.formattedTime;
+  const displayWeekday = sequenceResult ? weekday : liveClock.weekday;
+  const settingsDisabled = isLocked || isFlipping || Boolean(operationStatus);
+
   return (
     <div className="draw-module single-draw-module">
-      {recoveryResult.status !== "none" ? <DrawDraftRecoveryPanel result={recoveryResult} onRestore={recoveryResult.status === "invalid" ? undefined : handleRestoreDraft} onDiscard={handleDiscardDraft} /> : null}
-      <DrawSettings
-        formulaMode={formulaMode}
-        drawDateKey={drawDateKey}
-        timeInput={timeInput}
-        weekday={weekday}
-        systemWeekday={systemWeekday}
-        error={formError}
-        inputRef={timeInputRef}
-        collapsed={settingsCollapsed}
-        onToggleCollapsed={() => setSettingsCollapsed((value) => !value)}
-        disabled={isLocked || isFlipping || Boolean(operationStatus)}
-        disabledReason={isFlipping ? "抽牌進行中，暫時不能重新計算。" : isLocked ? "結果已鎖定，請先開始新的單抽。" : undefined}
-        submitLabel="計算單抽序號"
-        onFormulaModeChange={handleFormulaModeChange}
-        onDrawDateChange={handleDrawDateChange}
-        onUseCurrentDateTime={handleUseCurrentDateTime}
-        onTimeInputChange={(value) => {
-          setTimeInput(formatTimeInput(value));
-          setFormError(null);
-          setSequenceResult(null);
-          setCard(null);
-          setCopyMessage(null);
-        }}
-        onWeekdayChange={handleWeekdayChange}
-        onSubmit={() => void handleCalculate()}
-      />
+      {recoveryResult.status !== "none" ? (
+        <DrawDraftRecoveryPanel
+          result={recoveryResult}
+          onRestore={recoveryResult.status === "invalid" ? undefined : handleRestoreDraft}
+          onDiscard={handleDiscardDraft}
+        />
+      ) : null}
+
+      {isFairMode ? (
+        <section
+          ref={settingsPanelRef}
+          className={`panel draw-panel draw-settings-panel single-planb-panel ${settingsCollapsed ? "is-step-collapsed" : ""}`}
+        >
+          <div className="section-heading draw-step-heading">
+            <div>
+              <p className="eyebrow">步驟 1</p>
+              <h2>單抽設定（Plan B 秒級鎖定）</h2>
+            </div>
+            <button
+              className="ghost-button compact-button"
+              type="button"
+              onClick={() => setSettingsCollapsed((value) => !value)}
+            >
+              {settingsCollapsed ? "展開查看" : "收合"}
+            </button>
+          </div>
+
+          {settingsCollapsed ? (
+            <p className="draw-step-summary">
+              已鎖定當下秒數：Plan B · {displayDate} {displayTime} · {getWeekdayLabel(displayWeekday)}
+            </p>
+          ) : (
+            <>
+              <div className="draw-formula-switcher" role="group" aria-label="單抽序號公式模式">
+                <button
+                  type="button"
+                  className="draw-formula-pill is-active"
+                  aria-pressed={true}
+                  disabled={settingsDisabled}
+                  onClick={() => handleFormulaModeChange("fair_datetime")}
+                >
+                  <strong>公平日期時間（方案 B · 鎖定秒數）</strong>
+                  <small>以當下 YYYY/MM/DD HH:MM:SS 即時鎖定抽牌，同分鐘連抽 2～3 次不撞號</small>
+                </button>
+                <button
+                  type="button"
+                  className="draw-formula-pill"
+                  aria-pressed={false}
+                  disabled={settingsDisabled}
+                  onClick={() => handleFormulaModeChange("legacy_time")}
+                >
+                  <strong>舊版純時間公式</strong>
+                  <small>手動輸入 HH:MM 四則運算，保留供早期紀錄對照與回推</small>
+                </button>
+              </div>
+
+              <div className={`single-live-clock-card ${sequenceResult ? "is-locked-clock" : ""}`}>
+                <div className="single-live-clock-head">
+                  <span className={`single-live-badge ${sequenceResult ? "is-frozen" : "is-ticking"}`}>
+                    <i className="single-live-dot" aria-hidden="true" />
+                    {sequenceResult ? "已鎖定本次抽牌時間戳記" : "當下系統時間即時同步（鎖定至秒）"}
+                  </span>
+                  <span className="single-live-weekday">{getWeekdayLabel(displayWeekday)} · 115 年亂序表</span>
+                </div>
+
+                <div className="single-live-clock-display" aria-live="off">
+                  <span className="single-live-date">{displayDate}</span>
+                  <strong className="single-live-time">{displayTime}</strong>
+                </div>
+
+                <p className="single-live-clock-hint">
+                  單張抽牌僅能以點擊當下的精準秒數鎖定抽牌，確保同一分鐘內連續補抽多張皆具獨立性且可依時間戳記重算驗證。
+                </p>
+              </div>
+
+              {formError ? <StatusMessage tone="error" message={formError} /> : null}
+
+              <div className="draw-settings-actions">
+                <button
+                  className="primary-button draw-submit-button"
+                  type="button"
+                  disabled={settingsDisabled}
+                  onClick={() => void handleInstantPlanBDraw()}
+                >
+                  {sequenceResult ? "已鎖定秒數" : "鎖定當下秒數抽一張"}
+                </button>
+                {settingsDisabled ? (
+                  <small className="draw-disabled-reason">
+                    {isFlipping
+                      ? "硬幣翻轉中，請待本次單抽完成。"
+                      : isLocked
+                        ? "本次結果已鎖定，請點下方「再抽下一張（當下秒數）」。"
+                        : operationStatus ?? ""}
+                  </small>
+                ) : null}
+              </div>
+
+              <details className="details-panel single-verify-drawer">
+                <summary>依時間回推驗證單抽牌卡（Plan B 唯讀查核）</summary>
+                <div className="details-content single-verify-content">
+                  <p className="single-verify-note">
+                    僅供事後依已記錄的日期與秒數（HH:MM:SS）重算核對對應牌卡，不觸發實際抽牌或正逆位判定。
+                  </p>
+                  <div className="single-verify-grid">
+                    <label className="field">
+                      <span className="field-label">驗證日期</span>
+                      <input
+                        className="text-input draw-input"
+                        type="date"
+                        value={verifyDateKey}
+                        onChange={(event) => setVerifyDateKey(event.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">驗證時間（含秒 HH:MM:SS）</span>
+                      <input
+                        className="text-input draw-input"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={8}
+                        placeholder="請輸入 23:35:19"
+                        value={verifyTimeInput}
+                        onChange={(event) => setVerifyTimeInput(formatTimeWithSecondsInput(event.target.value))}
+                      />
+                    </label>
+                  </div>
+                  {verifyPreview ? (
+                    verifyPreview.valid ? (
+                      <div className="single-verify-result">
+                        <div className="single-verify-result-main">
+                          <TarotCardSuitMarker cardName={verifyPreview.card.mapping.cardName} showLabel />
+                          <strong>{verifyPreview.card.mapping.cardName}</strong>
+                        </div>
+                        <div className="single-verify-result-meta">
+                          <span>序號 {verifyPreview.sequenceResult.formattedSequence}</span>
+                          <span>牌號 {verifyPreview.card.mapping.cardNumber}</span>
+                          <span>{getWeekdayLabel(verifyPreview.weekday)}</span>
+                          <span>雜湊 #{verifyPreview.sequenceResult.seedHex}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="single-verify-hint">{verifyPreview.message}</p>
+                    )
+                  ) : null}
+                </div>
+              </details>
+            </>
+          )}
+        </section>
+      ) : (
+        <div ref={(el) => { settingsPanelRef.current = el; }}>
+          <DrawSettings
+            formulaMode={formulaMode}
+            drawDateKey={drawDateKey}
+            timeInput={timeInput}
+            weekday={weekday}
+            systemWeekday={systemWeekday}
+            error={formError}
+            inputRef={timeInputRef}
+            collapsed={settingsCollapsed}
+            onToggleCollapsed={() => setSettingsCollapsed((value) => !value)}
+            disabled={settingsDisabled}
+            disabledReason={isFlipping ? "抽牌進行中，暫時不能重新計算。" : isLocked ? "結果已鎖定，請先開始新的單抽。" : undefined}
+            submitLabel="計算單抽序號"
+            onFormulaModeChange={handleFormulaModeChange}
+            onDrawDateChange={handleDrawDateChange}
+            onUseCurrentDateTime={handleUseCurrentDateTime}
+            onTimeInputChange={(value) => {
+              setTimeInput(formatTimeInput(value));
+              setFormError(null);
+              setSequenceResult(null);
+              setCard(null);
+              setCopyMessage(null);
+            }}
+            onWeekdayChange={handleWeekdayChange}
+            onSubmit={() => void handleLegacyCalculate()}
+          />
+        </div>
+      )}
 
       {successMessage ? <StatusMessage tone="success" message={successMessage} /> : null}
       {operationStatus ? <StatusMessage tone="info" message={operationStatus} /> : null}
@@ -359,60 +703,91 @@ export function SingleCardDrawModule({
       <section className={`panel draw-panel single-sequence-panel ${sequenceCollapsed ? "is-step-collapsed" : ""}`}>
         <div className="section-heading draw-step-heading">
           <div><p className="eyebrow">步驟 2</p><h2>單抽序號計算結果</h2></div>
-          {sequenceResult ? <button className="ghost-button compact-button" type="button" onClick={() => setSequenceCollapsed((value) => !value)}>{sequenceCollapsed ? "展開查看" : "收合"}</button> : null}
+          {sequenceResult ? (
+            <button
+              className="ghost-button compact-button"
+              type="button"
+              onClick={() => setSequenceCollapsed((value) => !value)}
+            >
+              {sequenceCollapsed ? "展開查看" : "收合"}
+            </button>
+          ) : null}
         </div>
-        {sequenceCollapsed && sequenceResult ? <p className="draw-step-summary">已完成：序號 {sequenceResult.formattedSequence}</p> : null}
-        {!sequenceCollapsed ? <>{!sequenceResult ? <p className="placeholder-text">完成設定後，這裡會顯示單抽序號。</p> : null}
-        {sequenceResult ? (
+        {sequenceCollapsed && sequenceResult ? (
+          <p className="draw-step-summary">
+            已完成：序號 {sequenceResult.formattedSequence}
+            {sequenceResult.seedHex ? ` · #${sequenceResult.seedHex}` : ""}
+          </p>
+        ) : null}
+        {!sequenceCollapsed ? (
           <>
-            <article className="sequence-card single-sequence-card">
-              <span>單抽序號</span>
-              <strong>{sequenceResult.formattedSequence}</strong>
-            </article>
-            {formError ? (
-              <StatusMessage tone="error" message={formError} />
-            ) : (
-              <StatusMessage tone="success" message="序號有效，已可進行正逆位硬幣操作。" />
-            )}
-            <details className="details-panel">
-              <summary>查看計算過程</summary>
-              <div className="details-content"><p>{sequenceResult.explanation}</p></div>
-            </details>
+            {!sequenceResult ? <p className="placeholder-text">鎖定當下秒數後，這裡會顯示單抽序號。</p> : null}
+            {sequenceResult ? (
+              <>
+                <article className="sequence-card single-sequence-card">
+                  <span>單抽序號</span>
+                  <strong>{sequenceResult.formattedSequence}</strong>
+                </article>
+                {formError ? (
+                  <StatusMessage tone="error" message={formError} />
+                ) : (
+                  <StatusMessage tone="success" message="序號有效，已可進行正逆位硬幣操作。" />
+                )}
+                <details className="details-panel">
+                  <summary>查看計算過程</summary>
+                  <div className="details-content"><p>{sequenceResult.explanation}</p></div>
+                </details>
+              </>
+            ) : null}
           </>
         ) : null}
-        </> : null}
       </section>
 
-      <section className={`panel draw-panel coin-operation-panel single-coin-panel ${coinCollapsed ? "is-step-collapsed" : ""}`} ref={coinPanelRef}>
+      <section
+        className={`panel draw-panel coin-operation-panel single-coin-panel ${coinCollapsed ? "is-step-collapsed" : ""}`}
+        ref={coinPanelRef}
+      >
         <div className="section-heading draw-step-heading">
           <div><p className="eyebrow">步驟 3</p><h2>決定正逆位</h2></div>
-          {card ? <button className="ghost-button compact-button" type="button" onClick={() => setCoinCollapsed((value) => !value)}>{coinCollapsed ? "展開查看" : "收合"}</button> : null}
+          {card ? (
+            <button
+              className="ghost-button compact-button"
+              type="button"
+              onClick={() => setCoinCollapsed((value) => !value)}
+            >
+              {coinCollapsed ? "展開查看" : "收合"}
+            </button>
+          ) : null}
         </div>
-        {coinCollapsed ? <p className="draw-step-summary">正逆位判定已完成</p> : <>
-        <p className="section-description">點擊開始後將自動完成抽牌，以硬幣正面決定正位、反面決定逆位。</p>
-        {!card ? <p className="placeholder-text">序號有效後，這裡會顯示一張待揭示的牌。</p> : null}
-        {card ? (
-          <div className="single-coin-wrap">
-            <CoinFlipCard
-              card={card}
-              canInteract={!isLocked}
-              isFlipping={isFlipping}
-              buttonRef={coinButtonRef}
-              disabledReason="請先取得有效單抽序號"
-              onStart={() => {
-                setFlipStartedAt(new Date().toISOString());
-                setIsFlipping(true);
-                setCopyMessage(null);
-              }}
-              onStop={handleStop}
-            />
-          </div>
-        ) : null}
-        <div className="coin-lock-note">
-          <FontAwesomeIcon className="coin-lock-icon" icon={faLock} aria-hidden="true" />
-          <span>抽牌完成後結果立即鎖定；需按「開始新的單抽」才能重新抽牌。</span>
-        </div>
-        </>}
+        {coinCollapsed ? (
+          <p className="draw-step-summary">正逆位判定已完成</p>
+        ) : (
+          <>
+            <p className="section-description">點擊開始後將自動完成抽牌，以硬幣正面決定正位、反面決定逆位。</p>
+            {!card ? <p className="placeholder-text">序號有效後，這裡會顯示一張待揭示的牌。</p> : null}
+            {card ? (
+              <div className="single-coin-wrap">
+                <CoinFlipCard
+                  card={card}
+                  canInteract={!isLocked}
+                  isFlipping={isFlipping}
+                  buttonRef={coinButtonRef}
+                  disabledReason="請先取得有效單抽序號"
+                  onStart={() => {
+                    setFlipStartedAt(new Date().toISOString());
+                    setIsFlipping(true);
+                    setCopyMessage(null);
+                  }}
+                  onStop={handleStop}
+                />
+              </div>
+            ) : null}
+            <div className="coin-lock-note">
+              <FontAwesomeIcon className="coin-lock-icon" icon={faLock} aria-hidden="true" />
+              <span>抽牌完成後結果立即鎖定；如需同分鐘連續補抽，完成後按「再抽下一張（當下秒數）」即可。</span>
+            </div>
+          </>
+        )}
       </section>
 
       {card && isLocked ? (
@@ -423,8 +798,15 @@ export function SingleCardDrawModule({
           </div>
           <article className="final-card single-final-card">
             <div className="final-card-header">
-              <h3>單抽牌卡</h3>
-              <span className="final-card-chip">
+              <div className="final-card-title-group">
+                <h3>單抽牌卡</h3>
+                <TarotCardSuitMarker cardName={card.mapping.cardName} showLabel />
+              </div>
+              <span
+                className={`final-card-chip ${
+                  card.orientationResult?.orientation === "upright" ? "is-upright" : "is-reversed"
+                }`}
+              >
                 {card.orientationResult?.orientation === "upright" ? "正位" : "逆位"}
               </span>
             </div>
@@ -433,16 +815,74 @@ export function SingleCardDrawModule({
               <span>序號 {card.formattedSequence}</span>
               <span>牌號 {card.mapping.cardNumber}</span>
               <span>硬幣 {card.orientationResult?.coinSide === "heads" ? "正面" : "反面"}</span>
-              <span>抽牌時間 {timeInput}</span>
+              <span>抽牌時間 {isFairMode ? `${drawDateKey.replace(/-/g, "/")} ${timeInput}` : timeInput}</span>
               <span>對照表 {getWeekdayLabel(weekday)}</span>
+              {sequenceResult?.seedHex ? <span>雜湊 #{sequenceResult.seedHex}</span> : null}
             </div>
           </article>
           <div className="actions-row final-actions-row">
-            <button className="primary-button" type="button" disabled={copying} onClick={handleCopy}>{copying ? "複製中…" : "複製單抽結果"}</button>
-            <button className="ghost-button" type="button" onClick={handleRestart}>開始新的單抽</button>
+            <button className="primary-button" type="button" onClick={handleRestart}>
+              {isFairMode ? "再抽下一張（當下秒數）" : "開始新的單抽"}
+            </button>
+            <button className="ghost-button" type="button" disabled={copying} onClick={() => void handleCopy()}>
+              {copying ? "複製中…" : "複製單抽結果"}
+            </button>
           </div>
         </section>
       ) : null}
+
+      {sessionHistory.length > 0 ? (
+        <section className="panel draw-panel single-history-panel">
+          <div className="section-heading draw-step-heading">
+            <div>
+              <p className="eyebrow">本次暫存</p>
+              <h2>本次連續單抽紀錄（共 {sessionHistory.length} 張）</h2>
+            </div>
+            <div className="single-history-actions">
+              <button
+                className="ghost-button compact-button"
+                type="button"
+                disabled={copying}
+                onClick={() => void handleCopyBatch()}
+              >
+                複製全部
+              </button>
+              <button
+                className="ghost-button compact-button"
+                type="button"
+                onClick={() => {
+                  if (window.confirm("確定清空本次頁面的連續單抽暫存紀錄嗎？")) {
+                    setSessionHistory([]);
+                  }
+                }}
+              >
+                清空
+              </button>
+            </div>
+          </div>
+          <ol className="single-history-list">
+            {sessionHistory.map((item) => {
+              const isUpright = item.card.orientationResult?.orientation === "upright";
+              return (
+                <li key={item.id} className="single-history-item">
+                  <span className="single-history-order">#{item.order}</span>
+                  <span className="single-history-time">{item.drawTime}</span>
+                  <span className="single-history-seq">序號 {item.card.formattedSequence}</span>
+                  <span className="single-history-card">
+                    <TarotCardSuitMarker cardName={item.card.mapping.cardName} />
+                    <strong>{item.card.mapping.cardName}</strong>
+                  </span>
+                  <span className={`final-card-chip ${isUpright ? "is-upright" : "is-reversed"}`}>
+                    {isUpright ? "正位" : "逆位"}
+                  </span>
+                  {item.seedHex ? <span className="single-history-seed">#{item.seedHex}</span> : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
+
       {copyMessage ? <StatusMessage tone={copyMessageTone} message={copyMessage} /> : null}
     </div>
   );

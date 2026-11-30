@@ -91,7 +91,7 @@ export function validateDraftDraw(value: unknown, expectedContextId?: string): s
   if (expectedContextId && value.contextId !== expectedContextId) errors.push("暫存不屬於目前抽牌情境。");
   if (typeof value.questionGroupName !== "string" || !value.questionGroupName) errors.push("缺少題組名稱。");
   if (!isIsoDate(value.observationDate)) errors.push("抽牌日期格式無效。");
-  if (typeof value.drawTime !== "string" || value.drawTime.length > 5) errors.push("抽牌時間格式無效。");
+  if (typeof value.drawTime !== "string" || value.drawTime.length > 8) errors.push("抽牌時間格式無效。");
   if (!weekdays.includes(value.weekday as WeekdayKey)) errors.push("星期對照資料無效。");
   if (!isIsoDate(value.createdAt) || !isIsoDate(value.updatedAt)) errors.push("暫存時間格式無效。");
   if (!Array.isArray(value.validationIssues)) errors.push("序號驗證資料格式無效。");
