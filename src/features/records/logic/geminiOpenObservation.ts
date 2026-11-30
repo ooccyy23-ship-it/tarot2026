@@ -1,4 +1,4 @@
-import { DEFAULT_GEMINI_MODEL } from "../../timeAnalysis/logic/geminiTimeAnalysis";
+import { callGeminiGenerateContent, DEFAULT_GEMINI_MODEL } from "../../timeAnalysis/logic/geminiTimeAnalysis";
 
 export const OPEN_OBSERVATION_NOTE_MIN_CHARS = 80;
 export const OPEN_OBSERVATION_NOTE_MAX_CHARS = 100;
@@ -61,58 +61,18 @@ export function isWithinOpenObservationLength(text: string): boolean {
   return len >= OPEN_OBSERVATION_NOTE_MIN_CHARS && len <= OPEN_OBSERVATION_NOTE_MAX_CHARS;
 }
 
-async function callGeminiText(
-  prompt: string,
-  apiKey: string,
-  model: string,
-): Promise<string> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: prompt }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.4,
-      },
-    }),
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => "");
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
-      throw new Error("Gemini API Key 無效或未授權，請確認 Google AI Studio 金鑰設定。");
-    }
-    if (response.status === 429) {
-      throw new Error("Gemini API 暫時達到頻率或免費額度上限，請稍後再試。");
-    }
-    throw new Error(`Gemini 呼叫失敗（HTTP ${response.status}）${errorBody ? `：${errorBody.slice(0, 120)}` : ""}`);
-  }
-
-  const data = (await response.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("\n").trim() ?? "";
-  if (!text) throw new Error("Gemini 未回傳解讀文字，請稍後重試。");
-  return normalizeGeminiOpenObservationNote(text);
-}
-
 export async function requestGeminiOpenObservationNote(
   input: OpenObservationGeminiInput,
   apiKey: string,
   model = DEFAULT_GEMINI_MODEL,
 ): Promise<string> {
-  const trimmedKey = apiKey.trim();
-  if (!trimmedKey) throw new Error("請先填入你的 Gemini API Key。");
-
-  const firstDraft = await callGeminiText(buildGeminiOpenObservationPrompt(input), trimmedKey, model);
+  const firstCall = await callGeminiGenerateContent({
+    prompt: buildGeminiOpenObservationPrompt(input),
+    apiKey,
+    model,
+    temperature: 0.4,
+  });
+  const firstDraft = normalizeGeminiOpenObservationNote(firstCall.text);
   if (isWithinOpenObservationLength(firstDraft)) {
     return firstDraft;
   }
@@ -128,7 +88,13 @@ export async function requestGeminiOpenObservationNote(
   ].join("\n");
 
   try {
-    const refined = await callGeminiText(refinePrompt, trimmedKey, model);
+    const refinedCall = await callGeminiGenerateContent({
+      prompt: refinePrompt,
+      apiKey,
+      model: firstCall.model,
+      temperature: 0.35,
+    });
+    const refined = normalizeGeminiOpenObservationNote(refinedCall.text);
     if (refined) return refined;
   } catch {
     // Fall back to first draft if the refinement call hits rate limit or transient error.

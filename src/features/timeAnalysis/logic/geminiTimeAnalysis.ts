@@ -8,6 +8,29 @@ export const GEMINI_API_KEY_STORAGE_KEY = "tarot2026:gemini-api-key:v1";
 export const GEMINI_MODEL_STORAGE_KEY = "tarot2026:gemini-model:v1";
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
+export const GEMINI_MODEL_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "gemini-2.5-flash", label: "gemini-2.5-flash（快速、穩定推薦）" },
+  { value: "gemini-3-flash-preview", label: "gemini-3-flash-preview（新一代 Flash）" },
+  { value: "gemini-3.5-flash-lite", label: "gemini-3.5-flash-lite（輕量高速）" },
+  { value: "gemini-3.1-pro-preview", label: "gemini-3.1-pro-preview（深度分析）" },
+];
+
+export const DEPRECATED_GEMINI_MODELS = new Set([
+  "gemini-2.5-pro",
+  "gemini-2.0-pro",
+  "gemini-1.5-pro",
+  "gemini-1.5-flash",
+  "gemini-pro",
+]);
+
+const GEMINI_FALLBACK_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+];
+
 const VALID_SYMBOL_TAGS = new Set<TimeSymbolTag>([
   "action_communication",
   "emotion",
@@ -43,7 +66,11 @@ export function saveGeminiApiKey(
 export function loadGeminiModel(
   storage: Pick<Storage, "getItem"> | null = getLocalStorage(),
 ): string {
-  return storage?.getItem(GEMINI_MODEL_STORAGE_KEY)?.trim() || DEFAULT_GEMINI_MODEL;
+  const saved = storage?.getItem(GEMINI_MODEL_STORAGE_KEY)?.trim() ?? "";
+  if (!saved || DEPRECATED_GEMINI_MODELS.has(saved)) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return saved;
 }
 
 export function saveGeminiModel(
@@ -186,50 +213,142 @@ export function applyGeminiTimeAnalysisResponse(
   };
 }
 
+async function discoverAvailableGeminiModels(apiKey: string): Promise<string[]> {
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+    );
+    if (!response.ok) return [];
+    const data = (await response.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+    const candidates = (data.models ?? [])
+      .filter((item) => {
+        const name = item.name?.replace(/^models\//, "") ?? "";
+        const methods = item.supportedGenerationMethods ?? [];
+        if (!name.startsWith("gemini-")) return false;
+        if (!methods.includes("generateContent")) return false;
+        if (/(embedding|image|tts|audio|live|vision|aqa|robotics|computer-use)/i.test(name)) return false;
+        return !DEPRECATED_GEMINI_MODELS.has(name);
+      })
+      .map((item) => item.name!.replace(/^models\//, ""));
+
+    // Prefer flash models first (faster & higher free-tier quota), newest versions first.
+    return candidates.sort((a, b) => {
+      const aFlash = /flash/i.test(a) ? 0 : 1;
+      const bFlash = /flash/i.test(b) ? 0 : 1;
+      if (aFlash !== bFlash) return aFlash - bFlash;
+      return b.localeCompare(a, "en", { numeric: true });
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function callGeminiGenerateContent(params: {
+  prompt: string;
+  apiKey: string;
+  model?: string;
+  temperature?: number;
+  responseMimeType?: string;
+}): Promise<{ text: string; model: string }> {
+  const trimmedKey = params.apiKey.trim();
+  if (!trimmedKey) throw new Error("請先填入你的 Gemini API Key。");
+
+  const requestedModel = params.model?.trim() || DEFAULT_GEMINI_MODEL;
+  const initialCandidates = [
+    ...(DEPRECATED_GEMINI_MODELS.has(requestedModel) ? [] : [requestedModel]),
+    ...GEMINI_FALLBACK_MODELS,
+  ].filter((value, index, arr) => Boolean(value) && arr.indexOf(value) === index);
+
+  const tried = new Set<string>();
+  let queue = [...initialCandidates];
+  let discoveredTried = false;
+  let lastNotFoundMessage = "";
+
+  const generationConfig: Record<string, unknown> = {
+    temperature: params.temperature ?? 0.4,
+  };
+  if (params.responseMimeType) {
+    generationConfig.responseMimeType = params.responseMimeType;
+  }
+
+  while (queue.length > 0) {
+    const candidate = queue.shift()!;
+    if (tried.has(candidate)) continue;
+    tried.add(candidate);
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: params.prompt }],
+          },
+        ],
+        generationConfig,
+      }),
+    });
+
+    if (response.status === 404) {
+      lastNotFoundMessage = await response.text().catch(() => "");
+      if (queue.length === 0 && !discoveredTried) {
+        discoveredTried = true;
+        const discovered = await discoverAvailableGeminiModels(trimmedKey);
+        queue = discovered.filter((name) => !tried.has(name)).slice(0, 4);
+      }
+      continue;
+    }
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => "");
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        throw new Error("Gemini API Key 無效或未授權，請確認 Google AI Studio 金鑰設定。");
+      }
+      if (response.status === 429) {
+        throw new Error("Gemini API 暫時達到頻率或免費額度上限，請稍後再試。");
+      }
+      throw new Error(`Gemini 呼叫失敗（HTTP ${response.status}）${errorBody ? `：${errorBody.slice(0, 120)}` : ""}`);
+    }
+
+    const data = (await response.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("\n").trim() ?? "";
+    if (!text) throw new Error("Gemini 未回傳分析文字，請稍後重試。");
+
+    // Self-heal saved model if we fell back from a retired/unavailable model.
+    if (candidate !== requestedModel) {
+      saveGeminiModel(candidate);
+    }
+
+    return { text, model: candidate };
+  }
+
+  throw new Error(
+    `目前所選 Gemini 模型已停用或無法存取（HTTP 404），請至「時間分析 → Gemini 設定」更換可用模型。${lastNotFoundMessage ? `（${lastNotFoundMessage.slice(0, 100)}）` : ""}`,
+  );
+}
+
 export async function requestGeminiTimeAnalysis(
   record: TimeAnalysisRecord,
   apiKey: string,
   model = DEFAULT_GEMINI_MODEL,
 ): Promise<TimeAnalysisRecord> {
-  const trimmedKey = apiKey.trim();
-  if (!trimmedKey) throw new Error("請先填入你的 Gemini API Key。");
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: buildGeminiTimeAnalysisPrompt(record) }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.4,
-        responseMimeType: "application/json",
-      },
-    }),
+  const { text } = await callGeminiGenerateContent({
+    prompt: buildGeminiTimeAnalysisPrompt(record),
+    apiKey,
+    model,
+    temperature: 0.4,
+    responseMimeType: "application/json",
   });
-
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => "");
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
-      throw new Error("Gemini API Key 無效或未授權，請確認 Google AI Studio 金鑰設定。");
-    }
-    if (response.status === 429) {
-      throw new Error("Gemini API 暫時達到頻率或免費額度上限，請稍後再試。");
-    }
-    throw new Error(`Gemini 呼叫失敗（HTTP ${response.status}）${errorBody ? `：${errorBody.slice(0, 120)}` : ""}`);
-  }
-
-  const data = (await response.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("\n").trim() ?? "";
-  if (!text) throw new Error("Gemini 未回傳分析文字，請稍後重試。");
-
   return applyGeminiTimeAnalysisResponse(record, text, "gemini_api");
 }

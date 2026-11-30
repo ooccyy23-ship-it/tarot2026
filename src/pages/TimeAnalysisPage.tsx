@@ -7,7 +7,7 @@ import { tarotRecordStorageErrorMessage } from "../features/records/storage/taro
 import {
   applyGeminiTimeAnalysisResponse,
   buildGeminiTimeAnalysisPrompt,
-  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_OPTIONS,
   loadGeminiApiKey,
   loadGeminiModel,
   requestGeminiTimeAnalysis,
@@ -337,8 +337,12 @@ export function TimeAnalysisPage() {
             <label>
               <span>模型選擇</span>
               <select value={geminiModel} onChange={(event) => setGeminiModel(event.target.value)}>
-                <option value={DEFAULT_GEMINI_MODEL}>gemini-2.5-flash（快速、推薦）</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro（深度分析）</option>
+                {GEMINI_MODEL_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+                {!GEMINI_MODEL_OPTIONS.some((opt) => opt.value === geminiModel) ? (
+                  <option value={geminiModel}>{geminiModel}（自動偵測可用）</option>
+                ) : null}
               </select>
             </label>
           </div>

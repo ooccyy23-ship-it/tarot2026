@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseTimeAnalysisText } from "./parseTimeAnalysis";
 import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_STORAGE_KEY,
   applyGeminiTimeAnalysisResponse,
   buildGeminiTimeAnalysisPrompt,
+  callGeminiGenerateContent,
+  loadGeminiModel,
 } from "./geminiTimeAnalysis";
 
 const SAMPLE = `一、T模型｜近期新緣時間觀測 
@@ -56,5 +60,39 @@ describe("geminiTimeAnalysis", () => {
     const updated = applyGeminiTimeAnalysisResponse(record, "這是從專屬 Gem 複製貼回的客觀文字總結。", "gemini_paste");
     expect(updated.overallSummary).toBe("這是從專屬 Gem 複製貼回的客觀文字總結。");
     expect(updated.analysisSource).toBe("gemini_paste");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("auto-migrates retired gemini-2.5-pro in localStorage to default active model", () => {
+    const fakeStorage = {
+      getItem: (key: string) => (key === GEMINI_MODEL_STORAGE_KEY ? "gemini-2.5-pro" : null),
+    };
+    expect(loadGeminiModel(fakeStorage)).toBe(DEFAULT_GEMINI_MODEL);
+  });
+
+  it("falls back automatically when a Gemini model returns HTTP 404", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response('{"error":{"code":404,"message":"not found"}}', { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "自動備援模型回覆成功" }] } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const result = await callGeminiGenerateContent({
+      prompt: "test prompt",
+      apiKey: "AIza-test",
+      model: "gemini-2.5-flash",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.text).toBe("自動備援模型回覆成功");
+    expect(result.model).toBe("gemini-3.5-flash-lite");
   });
 });
