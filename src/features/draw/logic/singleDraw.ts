@@ -168,8 +168,7 @@ export function buildSingleBatchCopyText(items: SingleSessionHistoryItem[]): str
     "",
     ...items.map((item) => {
       const orientation = item.card.orientationResult?.orientation === "upright" ? "正位" : "逆位";
-      const seedSuffix = item.seedHex ? `｜#${item.seedHex}` : "";
-      return `${item.order}. [${item.drawTime}] 序號${item.card.formattedSequence}｜${item.card.mapping.cardName}${orientation}（${getWeekdayLabel(item.weekday)}${seedSuffix}）`;
+      return `${item.order}. [${item.drawTime}] 序號${item.card.formattedSequence}｜${item.card.mapping.cardName}${orientation}`;
     }),
   ];
   return lines.join("\n");

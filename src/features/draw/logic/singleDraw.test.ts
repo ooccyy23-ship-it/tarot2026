@@ -115,8 +115,10 @@ describe("single-card time sequence", () => {
         card: lockedCard,
       },
     ]);
-    expect(batchText).toContain("共 1 張");
-    expect(batchText).toContain("[23:35:19]");
-    expect(batchText).toContain(`#${seq.seedHex}`);
+    expect(batchText).toBe(
+      `塔羅連續單抽結果（共 1 張｜2026/11/30）\n\n1. [23:35:19] 序號${card.formattedSequence}｜${card.mapping.cardName}正位`,
+    );
+    expect(batchText).not.toContain("星期一");
+    expect(batchText).not.toContain("#");
   });
 });
