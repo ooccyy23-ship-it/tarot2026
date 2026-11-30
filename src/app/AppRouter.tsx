@@ -85,7 +85,7 @@ export function AppRouter() {
       page = <DrawToolPage />;
       break;
     case "/open-observation":
-      page = <TarotRecordImportPage initialTab="open_observation" />;
+      page = <DrawToolPage />;
       break;
     default:
       page = <DashboardPage />;

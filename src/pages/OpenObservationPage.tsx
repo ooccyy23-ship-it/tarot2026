@@ -1,5 +1,5 @@
-import { TarotRecordImportPage } from "./TarotRecordImportPage";
+import DrawToolPage from "../App";
 
 export function OpenObservationPage() {
-  return <TarotRecordImportPage initialTab="open_observation" />;
+  return <DrawToolPage />;
 }

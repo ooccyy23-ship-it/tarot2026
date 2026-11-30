@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createObservationId, formatObservationDate } from "../features/draw/logic/observationMetadata";
+import {
+  OPEN_OBSERVATION_NOTE_MAX_CHARS,
+  OPEN_OBSERVATION_NOTE_MIN_CHARS,
+  countOpenObservationNoteChars,
+  isWithinOpenObservationLength,
+} from "../features/records/logic/geminiOpenObservation";
+import { createOpenObservationCode } from "../features/records/logic/openObservation";
 import { getWeekdayLabel } from "../logic/weekday";
 import type { DrawCard, WeekdayKey } from "../types/tarot";
 import { getCardSuitKey, TarotCardSuitMarker } from "./ui/TarotCardSuitMarker";
@@ -11,7 +18,11 @@ type FinalResultsProps = {
   cards: DrawCard[];
   onCopy: () => Promise<boolean>;
   onImport?: () => void;
-  onSaveOpenObservation?: () => void;
+  onSaveOpenObservation?: (note: string) => void | Promise<void>;
+  onGenerateOpenObservationNote?: (apiKeyOverride?: string) => Promise<string | null>;
+  hasGeminiApiKey?: boolean;
+  onSaveGeminiApiKey?: (apiKey: string) => void;
+  generatingOpenObservationNote?: boolean;
   savingOpenObservation?: boolean;
   openObservationSavedGroupId?: string | null;
   openObservationSavedCode?: string | null;
@@ -28,6 +39,10 @@ export function FinalResults({
   onCopy,
   onImport,
   onSaveOpenObservation,
+  onGenerateOpenObservationNote,
+  hasGeminiApiKey = false,
+  onSaveGeminiApiKey,
+  generatingOpenObservationNote = false,
   savingOpenObservation = false,
   openObservationSavedGroupId = null,
   openObservationSavedCode = null,
@@ -37,12 +52,25 @@ export function FinalResults({
 }: FinalResultsProps) {
   const [copied, setCopied] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [openObsPanelOpen, setOpenObsPanelOpen] = useState(false);
+  const [openObsNote, setOpenObsNote] = useState("");
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
   const resetTimer = useRef<number | null>(null);
   const observationId = createObservationId(observationDate, drawTime);
+  const dateKey = `${observationDate.getFullYear()}-${String(observationDate.getMonth() + 1).padStart(2, "0")}-${String(observationDate.getDate()).padStart(2, "0")}`;
+  const previewOpenObsCode = createOpenObservationCode(dateKey, drawTime);
 
   useEffect(() => () => {
     if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
   }, []);
+
+  // Collapse drawer automatically once saved
+  useEffect(() => {
+    if (openObservationSavedGroupId) {
+      setOpenObsPanelOpen(false);
+    }
+  }, [openObservationSavedGroupId]);
 
   const handleCopy = async () => {
     if (copying) return;
@@ -58,6 +86,26 @@ export function FinalResults({
     }
   };
 
+  const handleTriggerGemini = async () => {
+    if (!onGenerateOpenObservationNote || generatingOpenObservationNote) return;
+    if (!hasGeminiApiKey && !apiKeyDraft.trim()) {
+      setShowKeyInput(true);
+      return;
+    }
+    const effectiveKey = apiKeyDraft.trim() || undefined;
+    if (effectiveKey && onSaveGeminiApiKey) {
+      onSaveGeminiApiKey(effectiveKey);
+      setApiKeyDraft("");
+      setShowKeyInput(false);
+    }
+    const generated = await onGenerateOpenObservationNote(effectiveKey);
+    if (generated) {
+      setOpenObsNote(generated);
+    }
+  };
+
+  const noteCharCount = countOpenObservationNoteChars(openObsNote);
+  const noteLengthValid = isWithinOpenObservationLength(openObsNote);
   const hasDestinationRow = Boolean(onImport || onSaveOpenObservation || onSendToTimeAnalysis);
 
   return (
@@ -122,35 +170,156 @@ export function FinalResults({
             {onImport ? <button className="secondary-button" type="button" onClick={onImport}>匯入抽牌紀錄</button> : null}
             {onSaveOpenObservation ? (
               <button
-                className={`secondary-button${openObservationSavedGroupId ? " is-saved" : ""}`}
+                className={`secondary-button${openObservationSavedGroupId ? " is-saved" : openObsPanelOpen ? " is-active-drawer" : ""}`}
                 type="button"
                 disabled={savingOpenObservation || Boolean(openObservationSavedGroupId)}
-                onClick={onSaveOpenObservation}
+                aria-expanded={openObsPanelOpen}
+                onClick={() => setOpenObsPanelOpen((prev) => !prev)}
               >
                 {savingOpenObservation
                   ? "儲存無題觀測中…"
                   : openObservationSavedGroupId
                     ? "已存為無題觀測 ✓"
-                    : "直接存為無題觀測"}
+                    : openObsPanelOpen
+                      ? "收合無題觀測面板"
+                      : "儲存為無題觀測"}
               </button>
             ) : null}
             {onSendToTimeAnalysis ? <button className="secondary-button" type="button" onClick={onSendToTimeAnalysis}>帶入時間分析</button> : null}
           </div>
         ) : null}
+
+        {openObsPanelOpen && onSaveOpenObservation && !openObservationSavedGroupId ? (
+          <div className="final-open-obs-drawer" aria-label="無題觀測備註與儲存">
+            <div className="final-open-obs-drawer-head">
+              <div>
+                <p className="eyebrow">Open Observation · {previewOpenObsCode}</p>
+                <h3>無題觀測備註與儲存</h3>
+              </div>
+              <span
+                className={`final-open-obs-char-badge${
+                  noteCharCount === 0
+                    ? ""
+                    : noteLengthValid
+                      ? " is-valid"
+                      : " is-warning"
+                }`}
+              >
+                {noteCharCount === 0
+                  ? `建議 ${OPEN_OBSERVATION_NOTE_MIN_CHARS}～${OPEN_OBSERVATION_NOTE_MAX_CHARS} 字`
+                  : noteLengthValid
+                    ? `${noteCharCount} 字 · 符合 80～100 字`
+                    : `${noteCharCount} 字（規範 ${OPEN_OBSERVATION_NOTE_MIN_CHARS}～${OPEN_OBSERVATION_NOTE_MAX_CHARS} 字）`}
+              </span>
+            </div>
+
+            {onGenerateOpenObservationNote ? (
+              <div className="final-open-obs-ai-bar">
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={generatingOpenObservationNote || savingOpenObservation}
+                  onClick={() => void handleTriggerGemini()}
+                >
+                  {generatingOpenObservationNote
+                    ? "Gemini 解讀中…"
+                    : openObsNote.trim()
+                      ? "✦ 重新讓 Gemini 解讀（80～100 字）"
+                      : "✦ Gemini 自動解讀（80～100 字）"}
+                </button>
+                {hasGeminiApiKey && !showKeyInput ? (
+                  <button
+                    className="ghost-button compact-button"
+                    type="button"
+                    onClick={() => setShowKeyInput(true)}
+                  >
+                    更換金鑰
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {showKeyInput ? (
+              <div className="final-open-obs-key-row">
+                <input
+                  className="text-input draw-input"
+                  type="password"
+                  placeholder="貼上 Gemini API Key（與時間分析共用，僅存本機瀏覽器）"
+                  value={apiKeyDraft}
+                  onChange={(event) => setApiKeyDraft(event.target.value)}
+                />
+                <button
+                  className="secondary-button compact-button"
+                  type="button"
+                  disabled={!apiKeyDraft.trim()}
+                  onClick={() => {
+                    if (apiKeyDraft.trim() && onSaveGeminiApiKey) {
+                      onSaveGeminiApiKey(apiKeyDraft.trim());
+                      setApiKeyDraft("");
+                      setShowKeyInput(false);
+                    }
+                  }}
+                >
+                  儲存金鑰
+                </button>
+              </div>
+            ) : null}
+
+            <label className="final-open-obs-note-field">
+              <span>觀測備註（確認內容後按儲存，可微調或留空）</span>
+              <textarea
+                rows={3}
+                value={openObsNote}
+                disabled={generatingOpenObservationNote || savingOpenObservation}
+                placeholder="點上方「Gemini 自動解讀（80～100 字）」產生客觀牌面摘要，檢視滿意後直接按儲存。"
+                onChange={(event) => setOpenObsNote(event.target.value)}
+              />
+            </label>
+
+            {openObservationError ? (
+              <p className="status-message error" role="alert">
+                {openObservationError}
+              </p>
+            ) : null}
+
+            <div className="final-open-obs-drawer-actions">
+              <button
+                className="primary-button"
+                type="button"
+                disabled={savingOpenObservation || generatingOpenObservationNote}
+                onClick={() => void onSaveOpenObservation(openObsNote.trim())}
+              >
+                {savingOpenObservation ? "正在儲存無題觀測…" : "確認儲存無題觀測"}
+              </button>
+              <button
+                className="ghost-button"
+                type="button"
+                disabled={savingOpenObservation}
+                onClick={() => setOpenObsPanelOpen(false)}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {openObservationSavedGroupId ? (
           <div className="final-open-obs-banner" role="status" aria-live="polite">
-            <span>
-              無題觀測 <strong>{openObservationSavedCode ?? openObservationSavedGroupId}</strong> 已直接寫入雲端資料庫。
-            </span>
+            <div className="final-open-obs-banner-copy">
+              <span>
+                無題觀測 <strong>{openObservationSavedCode ?? openObservationSavedGroupId}</strong> 已寫入雲端資料庫。
+              </span>
+              {openObsNote.trim() ? <small className="final-open-obs-saved-note">備註：{openObsNote.trim()}</small> : null}
+            </div>
             <a
               className="ghost-button compact-button button-link"
               href={`#/records/detail?groupId=${encodeURIComponent(openObservationSavedGroupId)}`}
             >
-              查看並補備註
+              查看這筆觀測
             </a>
           </div>
         ) : null}
-        {openObservationError ? (
+        {!openObsPanelOpen && openObservationError ? (
           <p className="status-message error" role="alert">
             {openObservationError}
           </p>

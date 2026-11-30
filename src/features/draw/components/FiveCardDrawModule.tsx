@@ -27,7 +27,9 @@ import { recordRngAuditEvent } from "../storage/rngAuditStorage";
 import { createDrawResultImportDraft } from "../../records/logic/drawResultImport";
 import { saveTarotImportDraft } from "../../records/storage/tarotImportDraftStorage";
 import { buildOpenObservationGroup, createOpenObservationCode, validateOpenObservation } from "../../records/logic/openObservation";
+import { requestGeminiOpenObservationNote } from "../../records/logic/geminiOpenObservation";
 import { tarotRecordStorageErrorMessage } from "../../records/storage/tarotRecordError";
+import { loadGeminiApiKey, loadGeminiModel, saveGeminiApiKey } from "../../timeAnalysis/logic/geminiTimeAnalysis";
 import { saveTimeAnalysisPrefill } from "../../timeAnalysis/storage/timeAnalysisDraftStorage";
 
 type Props = {
@@ -82,6 +84,8 @@ export function FiveCardDrawModule({
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [savingOpenObservation, setSavingOpenObservation] = useState(false);
+  const [generatingOpenObservationNote, setGeneratingOpenObservationNote] = useState(false);
+  const [hasGeminiApiKey, setHasGeminiApiKey] = useState(() => Boolean(loadGeminiApiKey()));
   const [openObservationSavedGroupId, setOpenObservationSavedGroupId] = useState<string | null>(null);
   const [openObservationSavedCode, setOpenObservationSavedCode] = useState<string | null>(null);
   const [openObservationError, setOpenObservationError] = useState<string | null>(null);
@@ -501,7 +505,52 @@ export function FiveCardDrawModule({
     window.location.hash = "/import";
   };
 
-  const handleOpenObservation = async () => {
+  const handleGenerateOpenObservationNote = async (apiKeyOverride?: string): Promise<string | null> => {
+    if (!allCoinsCompleted || !observationDate || generatingOpenObservationNote) return null;
+    if (!online) {
+      setOpenObservationError("目前網路已中斷，無法連線至 Gemini，請恢復連線後再試。");
+      return null;
+    }
+    const apiKey = apiKeyOverride?.trim() || loadGeminiApiKey();
+    if (!apiKey) {
+      setOpenObservationError("請先輸入 Gemini API Key（與時間分析頁共用）。");
+      return null;
+    }
+    const date = `${observationDate.getFullYear()}-${String(observationDate.getMonth() + 1).padStart(2, "0")}-${String(observationDate.getDate()).padStart(2, "0")}`;
+    setGeneratingOpenObservationNote(true);
+    setOpenObservationError(null);
+    try {
+      const summary = await requestGeminiOpenObservationNote(
+        {
+          observationDate: date,
+          drawTime: timeInput,
+          weekdayLabel: getWeekdayLabel(weekday),
+          cards: cards.map((card, index) => ({
+            position: index + 1,
+            cardName: card.mapping.cardName,
+            orientationLabel: card.orientationResult?.orientation === "reversed" ? "逆位" : "正位",
+          })),
+        },
+        apiKey,
+        loadGeminiModel(),
+      );
+      showTemporarySuccess("Gemini 無題摘要已生成，確認後按儲存即可。");
+      return summary;
+    } catch (reason) {
+      setOpenObservationError(reason instanceof Error ? reason.message : "Gemini 解讀失敗，請稍後重試。");
+      return null;
+    } finally {
+      setGeneratingOpenObservationNote(false);
+    }
+  };
+
+  const handleSaveGeminiKey = (nextKey: string) => {
+    saveGeminiApiKey(nextKey);
+    setHasGeminiApiKey(Boolean(nextKey.trim()));
+    setOpenObservationError(null);
+  };
+
+  const handleOpenObservation = async (noteText = "") => {
     if (!allCoinsCompleted || !observationDate || savingOpenObservation || openObservationSavedGroupId) return;
     if (!online) {
       setOpenObservationError("目前網路已中斷，無法儲存至雲端。請恢復連線後重試。");
@@ -514,7 +563,7 @@ export function FiveCardDrawModule({
       drawTime: timeInput,
       weekdayLabel: getWeekdayLabel(weekday),
       drawMethod: formulaMode === "fair_datetime" ? "公平日期時間五序號抽牌" : "時間五序號抽牌",
-      note: "",
+      note: noteText.trim(),
       cards: cards.map((card, index) => ({
         position: index + 1,
         serialNumber: card.sequenceValue,
@@ -534,7 +583,7 @@ export function FiveCardDrawModule({
       const saved = await getTarotRecordService().saveGroup(buildOpenObservationGroup(openInput));
       setOpenObservationSavedGroupId(saved.groupId);
       setOpenObservationSavedCode(createOpenObservationCode(date, timeInput));
-      showTemporarySuccess("已直接儲存為無題觀測。");
+      showTemporarySuccess("已儲存為無題觀測。");
     } catch (reason) {
       setOpenObservationError(tarotRecordStorageErrorMessage(reason));
     } finally {
@@ -664,7 +713,11 @@ export function FiveCardDrawModule({
           cards={cards}
           onCopy={handleCopy}
           onImport={handleImportRecord}
-          onSaveOpenObservation={() => void handleOpenObservation()}
+          onSaveOpenObservation={(note) => void handleOpenObservation(note)}
+          onGenerateOpenObservationNote={handleGenerateOpenObservationNote}
+          hasGeminiApiKey={hasGeminiApiKey}
+          onSaveGeminiApiKey={handleSaveGeminiKey}
+          generatingOpenObservationNote={generatingOpenObservationNote}
           savingOpenObservation={savingOpenObservation}
           openObservationSavedGroupId={openObservationSavedGroupId}
           openObservationSavedCode={openObservationSavedCode}

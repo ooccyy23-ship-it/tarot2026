@@ -19,7 +19,7 @@ const navigation: Array<{ route: AppRoute; label: string }> = [
 const routeTitles: Record<string, string> = {
   "/": "首頁總覽",
   "/draw": "抽牌工具",
-  "/open-observation": "無題觀測補登",
+  "/open-observation": "抽牌工具",
   "/import": "紀錄匯入",
   "/records": "抽牌資料庫",
   "/records/detail": "紀錄詳情",
@@ -71,7 +71,7 @@ export function AppLayout({ currentRoute, children }: { currentRoute: string; ch
           <nav className="top-nav" aria-label="主要導覽">
             {navigation.map((item) => {
               const isActive = activeRoute === item.route
-                || (item.route === "/import" && activeRoute === "/open-observation")
+                || (item.route === "/draw" && activeRoute === "/open-observation")
                 || (item.route === "/analytics" && activeRoute.startsWith("/analytics/"))
                 || (item.route === "/records" && activeRoute.startsWith("/records/"));
               const showDueBadge = item.route === "/time-analysis" && dueTimeWindows > 0;
