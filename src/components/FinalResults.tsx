@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createObservationId, formatObservationDate } from "../features/draw/logic/observationMetadata";
 import { getWeekdayLabel } from "../logic/weekday";
 import type { DrawCard, WeekdayKey } from "../types/tarot";
+import { getCardSuitKey, TarotCardSuitMarker } from "./ui/TarotCardSuitMarker";
 
 type FinalResultsProps = {
   drawTime: string;
@@ -59,22 +60,35 @@ export function FinalResults({
       </div>
 
       <div className="final-results">
-        {cards.map((card) => (
-          <article key={card.sequenceKey} className="final-card">
-            <div className="final-card-header">
-              <h3>第{card.order}張</h3>
-              <span className="final-card-chip">
-                {card.orientationResult?.orientation === "upright" ? "正位" : "逆位"}
-              </span>
-            </div>
-            <strong className="final-card-name">{card.mapping.cardName}</strong>
-            <div className="final-card-meta">
-              <span>序號 {card.formattedSequence}</span>
-              <span>牌號 {card.mapping.cardNumber}</span>
-              <span>硬幣 {card.orientationResult?.coinSide === "heads" ? "正面" : "反面"}</span>
-            </div>
-          </article>
-        ))}
+        {cards.map((card, index) => {
+          const suit = getCardSuitKey(card.mapping.cardName);
+          const orientation = card.orientationResult?.orientation === "upright" ? "upright" : "reversed";
+          return (
+            <article
+              key={card.sequenceKey}
+              className={`final-card is-suit-${suit} is-${orientation}`}
+              style={{ "--card-index": index } as CSSProperties}
+            >
+              <div className="final-card-header">
+                <h3>第{card.order}張</h3>
+                <span className={`final-card-chip is-${orientation}`}>
+                  {orientation === "upright" ? "正位" : "逆位"}
+                </span>
+              </div>
+              <div className="final-card-suit-row">
+                <TarotCardSuitMarker cardName={card.mapping.cardName} suit={suit} showLabel />
+              </div>
+              <strong className={`final-card-name${suit === "major" ? " is-major-name" : ""}`}>
+                {card.mapping.cardName}
+              </strong>
+              <div className="final-card-meta">
+                <span>序號 {card.formattedSequence}</span>
+                <span>牌號 {card.mapping.cardNumber}</span>
+                <span>硬幣 {card.orientationResult?.coinSide === "heads" ? "正面" : "反面"}</span>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
       <div className="copy-preview final-copy-preview">

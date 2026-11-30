@@ -56,6 +56,13 @@ export function ArchiveEraBar({
               onClick={() => onSelectEra(option.id)}
               title={option.description}
             >
+              {option.id === "active" ? (
+                <i className="archive-era-dot is-live" aria-hidden="true" />
+              ) : option.id === "all" ? (
+                <span className="archive-era-glyph is-all" aria-hidden="true">◈</span>
+              ) : (
+                <span className="archive-era-glyph is-archive" aria-hidden="true">◷</span>
+              )}
               <span className="archive-era-pill-label">{option.shortLabel}</span>
               {typeof option.groupCount === "number" ? (
                 <small className="archive-era-pill-count">{option.groupCount} 組</small>

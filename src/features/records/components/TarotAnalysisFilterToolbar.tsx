@@ -12,6 +12,8 @@ type TarotAnalysisFilterToolbarProps = {
   groupCount: number;
   recordType: TarotRecordType | "";
   importSource?: TarotRecordImportSourceFilter;
+  eraLabel?: string;
+  isHistoricalEra?: boolean;
   onDateFromChange: (value: string) => void;
   onDateToChange: (value: string) => void;
   onRecordTypeChange: (value: TarotRecordType | "") => void;
@@ -33,6 +35,8 @@ export function TarotAnalysisFilterToolbar({
   groupCount,
   recordType,
   importSource = "",
+  eraLabel,
+  isHistoricalEra = false,
   onDateFromChange,
   onDateToChange,
   onRecordTypeChange,
@@ -93,6 +97,17 @@ export function TarotAnalysisFilterToolbar({
         style={style}
         aria-label="統計分析篩選工具列"
       >
+        {eraLabel ? (
+          <div className={`analytics-filter-era-pill${isHistoricalEra ? " is-historical" : " is-active-era"}`} title={`目前檢視紀元：${eraLabel}`}>
+            {isHistoricalEra ? (
+              <span className="archive-era-glyph is-archive" aria-hidden="true">◷</span>
+            ) : (
+              <i className="archive-era-dot is-live" aria-hidden="true" />
+            )}
+            <strong>{eraLabel}</strong>
+          </div>
+        ) : null}
+
         <div className="analytics-filter-control">
           <span>統計範圍</span>
           <button

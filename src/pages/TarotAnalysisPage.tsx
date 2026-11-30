@@ -90,6 +90,8 @@ export function TarotAnalysisPage() {
             groupCount={analysis.filteredScope.groupCount}
             recordType={analysis.recordType}
             importSource={analysis.importSource}
+            eraLabel={analysis.archive.hasMultipleEras ? analysis.archive.currentEraOption?.shortLabel : undefined}
+            isHistoricalEra={analysis.archive.currentEraOption?.isHistorical}
             onDateFromChange={analysis.updateDateFrom}
             onDateToChange={analysis.updateDateTo}
             onRecordTypeChange={analysis.updateRecordType}

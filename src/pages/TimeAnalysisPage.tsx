@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { getCardSuitKey, TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { buildRecordDetailHash } from "../features/records/logic/tarotRecordNavigation";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import {
@@ -761,7 +762,12 @@ export function TimeAnalysisPage() {
                           ) : null}
 
                           <div className="time-window-card-title">
-                            <strong>{item.normalizedCardName}</strong>
+                            <span className="time-window-card-name">
+                              <TarotCardSuitMarker cardName={item.normalizedCardName} />
+                              <strong className={getCardSuitKey(item.normalizedCardName) === "major" ? "is-major-name" : ""}>
+                                {item.normalizedCardName}
+                              </strong>
+                            </span>
                             <span className={`records-orientation-badge is-${item.orientation}`}>
                               {item.orientationLabel}
                             </span>
@@ -822,7 +828,7 @@ export function TimeAnalysisPage() {
                         <span className="time-reserve-badge">備用牌（未納入 T 模型窗口分析）</span>
                         {record.reserveCards.map((card) => (
                           <span className="time-reserve-item" key={card.order}>
-                            {card.order}. {card.normalizedCardName} {card.orientationLabel}
+                            {card.order}. <TarotCardSuitMarker cardName={card.normalizedCardName} /> {card.normalizedCardName} {card.orientationLabel}
                           </span>
                         ))}
                       </div>

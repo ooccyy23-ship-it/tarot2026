@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
+import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { findArchivedGroupRecords } from "../features/archive/storage/archiveService";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
@@ -110,10 +111,15 @@ export function TarotRecordDetailPage() {
           </div>
           <div className={`records-detail-list ${isOpenObservation ? "open-observation-detail-list" : ""}`}>
             {records.map((record) => (
-              <article key={record.id}>
+              <article key={record.id} className={`is-suit-${record.suit}`}>
                 <span>{isOpenObservation ? `位置 ${String(record.position ?? record.questionOrder).padStart(2, "0")}` : `第 ${record.questionOrder} 題`}</span>
                 {isOpenObservation ? null : <strong>{record.questionText}</strong>}
-                <p>{record.sequence ? `序號 ${String(record.sequence).padStart(2, "0")}｜` : ""}{record.cardName}{record.orientationLabel}</p>
+                <p className="records-detail-card-line">
+                  <TarotCardSuitMarker cardName={record.normalizedCardName} suit={record.suit} />
+                  <span>{record.sequence ? `序號 ${String(record.sequence).padStart(2, "0")}｜` : ""}</span>
+                  <b className={record.arcanaType === "major" ? "is-major-name" : ""}>{record.cardName}</b>
+                  <span className={`records-orientation-badge is-${record.orientation}`}>{record.orientationLabel}</span>
+                </p>
                 {record.interpretation ? (
                   <p className="records-detail-interpretation">{record.interpretation}</p>
                 ) : null}

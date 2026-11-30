@@ -17,9 +17,28 @@ const navigation: Array<{ route: AppRoute; label: string }> = [
   { route: "/time-analysis", label: "時間分析" },
 ];
 
+const routeTitles: Record<string, string> = {
+  "/": "首頁總覽",
+  "/draw": "抽牌工具",
+  "/open-observation": "無題觀測",
+  "/import": "紀錄匯入",
+  "/records": "抽牌資料庫",
+  "/records/detail": "紀錄詳情",
+  "/analytics": "統計分析",
+  "/analytics/daily": "每日統計",
+  "/cooccurrence": "共現分析",
+  "/trends": "趨勢分析",
+  "/time-analysis": "時間分析",
+};
+
 export function AppLayout({ currentRoute, children }: { currentRoute: string; children: ReactNode }) {
   const activeRoute = currentRoute;
   const [dueTimeWindows, setDueTimeWindows] = useState<number>(() => readStoredDueTimeAnalysisCount());
+
+  useEffect(() => {
+    const pageTitle = routeTitles[activeRoute] ?? "塔羅研究系統";
+    document.title = `${pageTitle}｜Tarot 2026`;
+  }, [activeRoute]);
 
   useEffect(() => {
     const handleDueEvent = (event: Event) => {

@@ -13,6 +13,7 @@ import { formatDateForDisplay } from "../parser/observationDateTime";
 import { tarotRecordStorageErrorMessage } from "../storage/tarotRecordError";
 import { getTarotRecordService } from "../storage/tarotRecordService";
 import type { ParsedTarotRecord } from "../types/tarotRecord";
+import { getCardSuitKey, TarotCardSuitMarker } from "../../../components/ui/TarotCardSuitMarker";
 import { ImportSourceBadge } from "./ImportSourceBadge";
 import { RecordTypeBadge } from "./RecordTypeBadge";
 
@@ -203,13 +204,17 @@ export default function DashboardLiveSummary() {
             </a>
           </div>
           <div className="dashboard-latest-cards" aria-label="最近一次五張牌結果">
-            {latest.cards.map((card) => (
-              <span className={`dashboard-latest-pill is-${card.orientation}`} key={`${latest.groupId}-${card.position}`}>
-                <small>{String(card.position).padStart(2, "0")}</small>
-                {card.cardName}
-                <em>{card.orientationLabel}</em>
-              </span>
-            ))}
+            {latest.cards.map((card) => {
+              const suit = getCardSuitKey(card.cardName);
+              return (
+                <span className={`dashboard-latest-pill is-${card.orientation} is-suit-${suit}`} key={`${latest.groupId}-${card.position}`}>
+                  <small>{String(card.position).padStart(2, "0")}</small>
+                  <TarotCardSuitMarker cardName={card.cardName} suit={suit} />
+                  {card.cardName}
+                  <em>{card.orientationLabel}</em>
+                </span>
+              );
+            })}
           </div>
         </div>
       ) : null}

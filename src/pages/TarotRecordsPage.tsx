@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
+import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { tarotCardNames } from "../data/tarotCardCatalog";
@@ -559,8 +560,9 @@ export function TarotRecordsPage() {
                                 </select>
                               </div>
                             ) : (
-                              <div className="records-card-result-value">
-                                <strong>{record.cardName}</strong>
+                              <div className={`records-card-result-value is-suit-${record.suit}`}>
+                                <TarotCardSuitMarker cardName={record.normalizedCardName} suit={record.suit} />
+                                <strong className={record.arcanaType === "major" ? "is-major-name" : ""}>{record.cardName}</strong>
                                 <span className={`records-orientation-badge is-${record.orientation}`}>{record.orientationLabel}</span>
                               </div>
                             )}
