@@ -11,10 +11,19 @@ import type {
 } from "../types/tarotRecord";
 import { TarotRecordRepository } from "./tarotRecordRepository";
 
+function recordsSignature(records: ParsedTarotRecord[]): string {
+  if (records.length === 0) return "0";
+  const head = records[0];
+  const tail = records[records.length - 1];
+  return `${records.length}|${head.id}|${head.updatedAt ?? head.createdAt}|${tail.id}`;
+}
+
 export class TarotRecordService {
   private cachedRecords: ParsedTarotRecord[] | null = null;
   private cachedUid: string | null = null;
   private inFlightRecords: Promise<ParsedTarotRecord[]> | null = null;
+  private backgroundSyncStarted = false;
+  private readonly listeners = new Set<(records: ParsedTarotRecord[]) => void>();
 
   constructor(
     private readonly auth: Auth,
@@ -32,9 +41,19 @@ export class TarotRecordService {
     return uid;
   }
 
+  private notifyListeners(records: ParsedTarotRecord[]): void {
+    this.listeners.forEach((listener) => listener(records));
+  }
+
+  subscribeRecordsChange(listener: (records: ParsedTarotRecord[]) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
   invalidateCache(): void {
     this.cachedRecords = null;
     this.inFlightRecords = null;
+    this.backgroundSyncStarted = false;
   }
 
   async saveGroup(group: ParsedTarotGroup): Promise<ParsedTarotGroup> {
@@ -54,17 +73,45 @@ export class TarotRecordService {
     return this.repository.getRecord(recordId);
   }
 
-  listRecords(options?: { forceRefresh?: boolean }): Promise<ParsedTarotRecord[]> {
+  private triggerBackgroundServerRefresh(): void {
+    if (this.backgroundSyncStarted) return;
+    this.backgroundSyncStarted = true;
+    const prevSignature = this.cachedRecords ? recordsSignature(this.cachedRecords) : "";
+    void this.repository.listRecords()
+      .then((fresh) => {
+        const nextSignature = recordsSignature(fresh);
+        this.cachedRecords = fresh;
+        if (nextSignature !== prevSignature) {
+          this.notifyListeners(fresh);
+        }
+      })
+      .catch(() => {
+        // Offline or transient network error — keep cached records smoothly.
+      });
+  }
+
+  async listRecords(options?: { forceRefresh?: boolean }): Promise<ParsedTarotRecord[]> {
     this.assertAuthorized();
     if (!options?.forceRefresh && this.cachedRecords) {
-      return Promise.resolve(this.cachedRecords);
+      return this.cachedRecords;
     }
     if (!options?.forceRefresh && this.inFlightRecords) {
       return this.inFlightRecords;
     }
+
+    if (!options?.forceRefresh && typeof this.repository.listRecordsFromCache === "function") {
+      const localCached = await this.repository.listRecordsFromCache();
+      if (localCached.length > 0) {
+        this.cachedRecords = localCached;
+        this.triggerBackgroundServerRefresh();
+        return localCached;
+      }
+    }
+
     const request = this.repository.listRecords()
       .then((records) => {
         this.cachedRecords = records;
+        this.backgroundSyncStarted = true;
         return records;
       })
       .finally(() => {
@@ -93,6 +140,7 @@ export class TarotRecordService {
     const updated = await this.repository.updateRecord(recordId, fields);
     if (this.cachedRecords) {
       this.cachedRecords = this.cachedRecords.map((item) => (item.id === recordId ? updated : item));
+      this.notifyListeners(this.cachedRecords);
     }
     return updated;
   }
@@ -105,6 +153,7 @@ export class TarotRecordService {
       this.cachedRecords = this.cachedRecords.map((item) => (
         item.groupId === groupId ? { ...item, note: trimmed } : item
       ));
+      this.notifyListeners(this.cachedRecords);
     }
   }
 
@@ -113,6 +162,7 @@ export class TarotRecordService {
     await this.repository.deleteRecord(recordId);
     if (this.cachedRecords) {
       this.cachedRecords = this.cachedRecords.filter((item) => item.id !== recordId);
+      this.notifyListeners(this.cachedRecords);
     }
   }
 
@@ -121,6 +171,7 @@ export class TarotRecordService {
     const deleted = await this.repository.deleteGroup(groupId);
     if (this.cachedRecords) {
       this.cachedRecords = this.cachedRecords.filter((item) => item.groupId !== groupId);
+      this.notifyListeners(this.cachedRecords);
     }
     return deleted;
   }

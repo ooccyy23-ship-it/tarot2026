@@ -14,10 +14,19 @@ export function useTarotAnalysisRecords() {
   const calculatedAt = useMemo(() => new Date(), []);
 
   useEffect(() => {
-    getTarotRecordService().listRecords()
-      .then(setRawRecords)
-      .catch((reason) => setError(tarotRecordStorageErrorMessage(reason)))
-      .finally(() => setLoading(false));
+    const service = getTarotRecordService();
+    let active = true;
+    service.listRecords()
+      .then((items) => { if (active) setRawRecords(items); })
+      .catch((reason) => { if (active) setError(tarotRecordStorageErrorMessage(reason)); })
+      .finally(() => { if (active) setLoading(false); });
+    const unsubscribe = service.subscribeRecordsChange((fresh) => {
+      if (active) setRawRecords(fresh);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const archive = useArchiveEra(rawRecords);

@@ -48,11 +48,15 @@ export default function DashboardLiveSummary() {
         if (active) setLoading(false);
       });
 
+    const unsubRecords = getTarotRecordService().subscribeRecordsChange((fresh) => {
+      if (active) setRawRecords(fresh);
+    });
     const unsub = subscribeArchiveSettings(() => {
       setArchiveSettings(getCachedArchiveSettings());
     });
     return () => {
       active = false;
+      unsubRecords();
       unsub();
     };
   }, []);

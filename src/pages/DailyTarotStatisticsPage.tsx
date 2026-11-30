@@ -28,10 +28,19 @@ export function DailyTarotStatisticsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getTarotRecordService().listRecords()
-      .then(setRawRecords)
-      .catch((reason) => setError(tarotRecordStorageErrorMessage(reason)))
-      .finally(() => setLoading(false));
+    const service = getTarotRecordService();
+    let active = true;
+    service.listRecords()
+      .then((items) => { if (active) setRawRecords(items); })
+      .catch((reason) => { if (active) setError(tarotRecordStorageErrorMessage(reason)); })
+      .finally(() => { if (active) setLoading(false); });
+    const unsub = service.subscribeRecordsChange((fresh) => {
+      if (active) setRawRecords(fresh);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const archive = useArchiveEra(rawRecords);

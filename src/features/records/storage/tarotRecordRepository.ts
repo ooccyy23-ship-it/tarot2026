@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDocFromServer,
+  getDocsFromCache,
   getDocsFromServer,
   limit,
   orderBy,
@@ -216,6 +217,18 @@ export class TarotRecordRepository {
   async getRecord(recordId: string): Promise<ParsedTarotRecord | null> {
     const snapshot = await getDocFromServer(this.recordRef(recordId));
     return snapshot.exists() ? toRecord(snapshot.data(), snapshot.id) : null;
+  }
+
+  async listRecordsFromCache(): Promise<ParsedTarotRecord[]> {
+    try {
+      const snapshot = await getDocsFromCache(query(
+        collection(this.database, RECORD_COLLECTION),
+        orderBy("observationDateTime", "desc"),
+      ));
+      return snapshot.docs.map((item) => toRecord(item.data(), item.id));
+    } catch {
+      return [];
+    }
   }
 
   async listRecords(): Promise<ParsedTarotRecord[]> {

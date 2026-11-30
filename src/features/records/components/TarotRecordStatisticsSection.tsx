@@ -4,6 +4,7 @@ import { TarotDrawTimeDistributionCard } from "./TarotDrawTimeDistributionCard";
 import { TarotOrientationAuditCard } from "./TarotOrientationAuditCard";
 import { createTarotRecordsCsv, tarotRecordsCsvFilename } from "../logic/tarotRecordCsv";
 import { createTarotBackupPayload, downloadTarotBackupJson } from "../logic/tarotRecordBackup";
+import { recordCompletedBackup } from "../storage/backupReminderStorage";
 import { loadRngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../../draw/storage/rngAuditCloudSync";
 import { listTimeAnalyses } from "../../timeAnalysis/storage/timeAnalysisService";
@@ -117,6 +118,7 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
         timeAnalyses: timeAnalysisResult.items,
       });
       downloadTarotBackupJson(payload);
+      recordCompletedBackup(payload.summary.groupCount);
       setExportMessage(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組／${payload.summary.recordCount} 張／${payload.summary.timeAnalysisCount} 筆時間分析）。`);
       window.setTimeout(() => setExportMessage(""), 2500);
     } catch {

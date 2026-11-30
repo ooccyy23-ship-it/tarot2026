@@ -3287,3 +3287,56 @@ input[type="time"] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ==========================================================================
+   iOS PWA Standalone Safe-Area Insets & Backup Reminder / Verifier
+   ========================================================================== */
+@supports (padding-top: env(safe-area-inset-top)) {
+  .site-header {
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+
+  .page-container {
+    padding-bottom: max(56px, calc(36px + env(safe-area-inset-bottom)));
+  }
+}
+
+.backup-reminder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border: 1px solid rgba(219, 185, 119, 0.36);
+  border-radius: 14px;
+  background: rgba(219, 185, 119, 0.09);
+}
+
+.backup-reminder-bar strong {
+  display: block;
+  color: var(--accent-hover);
+  font-size: 0.86rem;
+}
+
+.backup-reminder-bar p {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.79rem;
+  line-height: 1.5;
+}
+
+.backup-reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backup-verify-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #101627;
+}

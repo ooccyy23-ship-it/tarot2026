@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDocFromServer,
+  getDocsFromCache,
   getDocsFromServer,
   serverTimestamp,
   setDoc,
@@ -477,7 +478,12 @@ export async function fetchImportedArchiveRecords(archiveId: string): Promise<Pa
   const promise = (async () => {
     try {
       const db = getFirestoreDatabase();
-      const snapshot = await getDocsFromServer(archiveChunksCollectionRef(db, uid, archiveId));
+      const colRef = archiveChunksCollectionRef(db, uid, archiveId);
+      // Immutable historical archive sets: read from IndexedDB persistent cache first to save reads & load instantly.
+      let snapshot = await getDocsFromCache(colRef).catch(() => null);
+      if (!snapshot || snapshot.empty) {
+        snapshot = await getDocsFromServer(colRef);
+      }
       const chunkDocs = snapshot.docs
         .map((docSnap) => docSnap.data())
         .sort((a, b) => Number(a.chunkIndex ?? 0) - Number(b.chunkIndex ?? 0));

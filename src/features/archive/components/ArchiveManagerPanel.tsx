@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { inspectTarotBackupJson, type BackupInspectionResult } from "../../records/logic/inspectBackupJson";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 import { countActiveEraRecords, countLegacyRecords } from "../logic/eraFilter";
 import { parseHistoricalArchiveCsv, parseHistoricalArchiveMatrix } from "../logic/parseHistoricalArchive";
@@ -63,6 +64,8 @@ export function ArchiveManagerPanel({
   const [pastedCsv, setPastedCsv] = useState("");
   const [parsedPreview, setParsedPreview] = useState<ParsedHistoricalArchiveResult | null>(null);
   const [importLabel, setImportLabel] = useState("");
+  const [backupCheckFileName, setBackupCheckFileName] = useState("");
+  const [backupInspection, setBackupInspection] = useState<BackupInspectionResult | null>(null);
 
   const activeStartDate = useMemo(() => nextDayIso(cutoffDate), [cutoffDate]);
   const legacyPreview = useMemo(
@@ -200,6 +203,17 @@ export function ArchiveManagerPanel({
       setLocalError(reason instanceof Error ? reason.message : "刪除歷史封存集失敗。");
     } finally {
       setBusyAction("");
+    }
+  };
+
+  const handleInspectBackupFile = async (file: File | null) => {
+    if (!file) return;
+    setBackupCheckFileName(file.name);
+    try {
+      const text = await file.text();
+      setBackupInspection(inspectTarotBackupJson(text));
+    } catch {
+      setBackupInspection(inspectTarotBackupJson(""));
     }
   };
 
@@ -431,6 +445,50 @@ export function ArchiveManagerPanel({
           </div>
         </div>
       ) : null}
+
+      <div className="backup-verify-card">
+        <div className="archive-manager-card-head">
+          <span className="status-chip pending">本機離線驗檔 · 不上傳雲端</span>
+          <h3>三、JSON 備份檔完整性檢核</h3>
+        </div>
+        <p className="archive-manager-desc">
+          選擇過去下載的 <code>tarot-backup-YYYYMMDD.json</code>，系統會直接在瀏覽器本機檢查格式版本、題組與單牌筆數、時間分析、歷史封存集與 RNG 稽核摘要是否完整無損。
+        </p>
+        <div className="archive-upload-box">
+          <input
+            type="file"
+            accept=".json,application/json"
+            onChange={(event) => void handleInspectBackupFile(event.target.files?.[0] ?? null)}
+          />
+          {backupCheckFileName ? <small>檢核檔案：{backupCheckFileName}</small> : <small>僅於本機讀取驗證，不會覆蓋或上傳任何資料。</small>}
+        </div>
+        {backupInspection ? (
+          backupInspection.valid ? (
+            <div className="archive-import-preview">
+              <div className="archive-import-preview-meta">
+                <strong>備份檔結構完整 ✓</strong>
+                <span>schemaVersion v{backupInspection.schemaVersion}</span>
+              </div>
+              <p>
+                匯出時間：<strong>{backupInspection.exportedAt ? new Date(backupInspection.exportedAt).toLocaleString("zh-TW", { hour12: false }) : "未標記"}</strong>
+                {" · "}日期範圍：<strong>{backupInspection.dateFrom ? `${backupInspection.dateFrom.replace(/-/g, "/")} – ${backupInspection.dateTo.replace(/-/g, "/")}` : "—"}</strong>
+              </p>
+              <p>
+                正式紀錄：<strong>{backupInspection.groupCount} 組</strong>（題組 {backupInspection.questionedGroupCount}／無題 {backupInspection.openObservationGroupCount}）／ <strong>{backupInspection.recordCount} 張牌</strong>
+                {" · "}時間分析：<strong>{backupInspection.timeAnalysisCount} 筆</strong>
+                {backupInspection.importedArchiveSetCount > 0 ? ` · 歷史封存集：${backupInspection.importedArchiveSetCount} 份（${backupInspection.importedArchiveRecordCount} 張牌）` : ""}
+              </p>
+              {backupInspection.warnings.length > 0 ? (
+                <ul className="archive-warning-list">
+                  {backupInspection.warnings.map((warn) => <li key={warn}>{warn}</li>)}
+                </ul>
+              ) : null}
+            </div>
+          ) : (
+            <p className="status-message error" role="alert">{backupInspection.errors.join(" ")}</p>
+          )
+        ) : null}
+      </div>
     </section>
   );
 }

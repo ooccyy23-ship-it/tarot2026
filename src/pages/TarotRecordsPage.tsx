@@ -26,6 +26,12 @@ import { formatDateForDisplay } from "../features/records/parser/observationDate
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
 import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/records/logic/tarotRecordBackup";
+import {
+  evaluateBackupReminder,
+  loadBackupReminderState,
+  recordCompletedBackup,
+  snoozeBackupReminder,
+} from "../features/records/storage/backupReminderStorage";
 import { loadRngAuditSummary } from "../features/draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../features/draw/storage/rngAuditCloudSync";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
@@ -60,6 +66,7 @@ export function TarotRecordsPage() {
   const [rawRecords, setRawRecords] = useState<ParsedTarotRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
   const [exportingBackup, setExportingBackup] = useState(false);
+  const [backupReminderState, setBackupReminderState] = useState(() => loadBackupReminderState());
   const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
   const [busyRecordId, setBusyRecordId] = useState("");
   const initialFilters = hasUrlFilters ? initialQuery.filters : initialView?.filters ?? initialQuery.filters;
@@ -74,17 +81,24 @@ export function TarotRecordsPage() {
   const [editFields, setEditFields] = useState<TarotRecordEditableFields | null>(null);
 
   useEffect(() => {
+    const service = getTarotRecordService();
     let active = true;
     setLoadingRecords(true);
     setError("");
-    void getTarotRecordService().listRecords().then((items) => {
+    void service.listRecords().then((items) => {
       if (active) setRawRecords(items);
     }).catch((reason) => {
       if (active) setError(tarotRecordStorageErrorMessage(reason));
     }).finally(() => {
       if (active) setLoadingRecords(false);
     });
-    return () => { active = false; };
+    const unsub = service.subscribeRecordsChange((fresh) => {
+      if (active) setRawRecords(fresh);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const archive = useArchiveEra(rawRecords);
@@ -207,6 +221,7 @@ export function TarotRecordsPage() {
         importedArchiveRecords,
       });
       downloadTarotBackupJson(payload);
+      setBackupReminderState(recordCompletedBackup(payload.summary.groupCount));
       setNotice(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.timeAnalysisCount} 筆時間分析${payload.summary.importedArchiveSetCount ? `、${payload.summary.importedArchiveSetCount} 份歷史封存集` : ""}）。`);
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
@@ -275,6 +290,15 @@ export function TarotRecordsPage() {
     }
   };
 
+  const totalRawGroupCount = useMemo(
+    () => new Set(rawRecords.map((record) => record.groupId)).size,
+    [rawRecords],
+  );
+  const backupReminder = useMemo(
+    () => evaluateBackupReminder(totalRawGroupCount, backupReminderState),
+    [backupReminderState, totalRawGroupCount],
+  );
+
   const isPlanBFreshEmpty = !loadingRecords
     && !archive.loadingArchiveData
     && archive.settings.cutoffEnabled
@@ -313,6 +337,32 @@ export function TarotRecordsPage() {
 
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}
+
+      {!loadingRecords && backupReminder.shouldRemind ? (
+        <div className="backup-reminder-bar" role="status">
+          <div>
+            <strong>定期備份提醒</strong>
+            <p>{backupReminder.message}</p>
+          </div>
+          <div className="backup-reminder-actions">
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              disabled={exportingBackup}
+              onClick={() => void exportFullBackup()}
+            >
+              {exportingBackup ? "備份匯出中…" : "立即下載 JSON 備份"}
+            </button>
+            <button
+              type="button"
+              className="ghost-button compact-button"
+              onClick={() => setBackupReminderState(snoozeBackupReminder())}
+            >
+              7 天後再提醒
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {archiveManagerOpen ? (
         <ArchiveManagerPanel

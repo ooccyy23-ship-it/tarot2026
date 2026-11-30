@@ -1,0 +1,26 @@
+{
+  "name": "Tarot Validation System",
+  "short_name": "Tarot 2026",
+  "description": "私人塔羅抽牌、多紀元封存與研究資料分析系統",
+  "start_url": "/tarot2026/",
+  "scope": "/tarot2026/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b101d",
+  "theme_color": "#0c111e",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
