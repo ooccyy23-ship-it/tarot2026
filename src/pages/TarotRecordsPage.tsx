@@ -187,7 +187,7 @@ export function TarotRecordsPage() {
       const service = getTarotRecordService();
       const [allGroups, allRecords, cloudFetch] = await Promise.all([
         service.listGroups(),
-        service.listRecords(),
+        service.listRecords({ forceRefresh: true }),
         fetchCloudRngAuditSummary(),
       ]);
       const timeAnalysisResult = await listTimeAnalyses(allRecords).catch(() => ({

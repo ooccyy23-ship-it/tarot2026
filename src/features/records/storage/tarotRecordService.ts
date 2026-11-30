@@ -12,20 +12,36 @@ import type {
 import { TarotRecordRepository } from "./tarotRecordRepository";
 
 export class TarotRecordService {
+  private cachedRecords: ParsedTarotRecord[] | null = null;
+  private cachedUid: string | null = null;
+  private inFlightRecords: Promise<ParsedTarotRecord[]> | null = null;
+
   constructor(
     private readonly auth: Auth,
     private readonly repository: TarotRecordRepository,
   ) {}
 
-  private assertAuthorized(): void {
+  private assertAuthorized(): string {
     const uid = this.auth.currentUser?.uid;
     if (!uid) throw new Error("請先登入才能存取抽牌紀錄。");
     if (!isAllowedUid(uid, getAllowedUid())) throw new Error("此帳號沒有抽牌紀錄使用權限。");
+    if (this.cachedUid && this.cachedUid !== uid) {
+      this.invalidateCache();
+    }
+    this.cachedUid = uid;
+    return uid;
   }
 
-  saveGroup(group: ParsedTarotGroup): Promise<ParsedTarotGroup> {
+  invalidateCache(): void {
+    this.cachedRecords = null;
+    this.inFlightRecords = null;
+  }
+
+  async saveGroup(group: ParsedTarotGroup): Promise<ParsedTarotGroup> {
     this.assertAuthorized();
-    return this.repository.saveGroup(group);
+    const saved = await this.repository.saveGroup(group);
+    this.invalidateCache();
+    return saved;
   }
 
   findDuplicateGroup(group: ParsedTarotGroup): Promise<TarotRecordDuplicate | null> {
@@ -38,13 +54,32 @@ export class TarotRecordService {
     return this.repository.getRecord(recordId);
   }
 
-  listRecords(): Promise<ParsedTarotRecord[]> {
+  listRecords(options?: { forceRefresh?: boolean }): Promise<ParsedTarotRecord[]> {
     this.assertAuthorized();
-    return this.repository.listRecords();
+    if (!options?.forceRefresh && this.cachedRecords) {
+      return Promise.resolve(this.cachedRecords);
+    }
+    if (!options?.forceRefresh && this.inFlightRecords) {
+      return this.inFlightRecords;
+    }
+    const request = this.repository.listRecords()
+      .then((records) => {
+        this.cachedRecords = records;
+        return records;
+      })
+      .finally(() => {
+        this.inFlightRecords = null;
+      });
+    this.inFlightRecords = request;
+    return request;
   }
 
   listRecordsByGroup(groupId: string): Promise<ParsedTarotRecord[]> {
     this.assertAuthorized();
+    if (this.cachedRecords) {
+      const matched = this.cachedRecords.filter((item) => item.groupId === groupId);
+      if (matched.length > 0) return Promise.resolve(matched);
+    }
     return this.repository.listRecordsByGroup(groupId);
   }
 
@@ -53,24 +88,41 @@ export class TarotRecordService {
     return this.repository.listGroups();
   }
 
-  updateRecord(recordId: string, fields: TarotRecordEditableFields): Promise<ParsedTarotRecord> {
+  async updateRecord(recordId: string, fields: TarotRecordEditableFields): Promise<ParsedTarotRecord> {
     this.assertAuthorized();
-    return this.repository.updateRecord(recordId, fields);
+    const updated = await this.repository.updateRecord(recordId, fields);
+    if (this.cachedRecords) {
+      this.cachedRecords = this.cachedRecords.map((item) => (item.id === recordId ? updated : item));
+    }
+    return updated;
   }
 
-  updateOpenObservationNote(groupId: string, note: string): Promise<void> {
+  async updateOpenObservationNote(groupId: string, note: string): Promise<void> {
     this.assertAuthorized();
-    return this.repository.updateOpenObservationNote(groupId, note);
+    await this.repository.updateOpenObservationNote(groupId, note);
+    if (this.cachedRecords) {
+      const trimmed = note.trim();
+      this.cachedRecords = this.cachedRecords.map((item) => (
+        item.groupId === groupId ? { ...item, note: trimmed } : item
+      ));
+    }
   }
 
-  deleteRecord(recordId: string): Promise<void> {
+  async deleteRecord(recordId: string): Promise<void> {
     this.assertAuthorized();
-    return this.repository.deleteRecord(recordId);
+    await this.repository.deleteRecord(recordId);
+    if (this.cachedRecords) {
+      this.cachedRecords = this.cachedRecords.filter((item) => item.id !== recordId);
+    }
   }
 
-  deleteGroup(groupId: string): Promise<number> {
+  async deleteGroup(groupId: string): Promise<number> {
     this.assertAuthorized();
-    return this.repository.deleteGroup(groupId);
+    const deleted = await this.repository.deleteGroup(groupId);
+    if (this.cachedRecords) {
+      this.cachedRecords = this.cachedRecords.filter((item) => item.groupId !== groupId);
+    }
+    return deleted;
   }
 }
 

@@ -35,9 +35,16 @@ const CHUNK_SIZE = 80;
 export type ArchiveCloudStatus = "synced" | "rules_required" | "unavailable";
 
 const memoryChunkCache = new Map<string, ParsedTarotRecord[]>();
+const inFlightChunkFetches = new Map<string, Promise<ParsedTarotRecord[]>>();
 let cachedSettings: ArchiveSettings | null = null;
+let hasFetchedCloudSettings = false;
+let inFlightSettingsFetch: Promise<{ settings: ArchiveSettings; cloudStatus: ArchiveCloudStatus }> | null = null;
 let cachedCloudStatus: ArchiveCloudStatus = "synced";
 let currentSelectedEra: ArchiveEraSelection = readInitialSelectedEra();
+
+export function getAllCachedImportedArchiveRecords(): Record<string, ParsedTarotRecord[]> {
+  return Object.fromEntries(memoryChunkCache.entries());
+}
 
 const settingsListeners = new Set<() => void>();
 const eraListeners = new Set<() => void>();
@@ -226,10 +233,17 @@ function serializeArchiveSettingsForCloud(settings: ArchiveSettings): Record<str
   });
 }
 
-export async function fetchArchiveSettings(): Promise<{
+export async function fetchArchiveSettings(options?: { force?: boolean }): Promise<{
   settings: ArchiveSettings;
   cloudStatus: ArchiveCloudStatus;
 }> {
+  if (!options?.force && hasFetchedCloudSettings && cachedSettings) {
+    return { settings: cachedSettings, cloudStatus: cachedCloudStatus };
+  }
+  if (!options?.force && inFlightSettingsFetch) {
+    return inFlightSettingsFetch;
+  }
+
   const uid = getAuthorizedUid();
   if (!uid) {
     const fallback = getCachedArchiveSettings();
@@ -237,23 +251,30 @@ export async function fetchArchiveSettings(): Promise<{
     return { settings: fallback, cloudStatus: "unavailable" };
   }
 
-  try {
-    const db = getFirestoreDatabase();
-    const snapshot = await getDocFromServer(settingsDocRef(db, uid));
-    const settings = snapshot.exists()
-      ? parseArchiveSettingsDoc(snapshot.data())
-      : (loadLocalArchiveSettings() ?? createDefaultArchiveSettings());
-    cachedSettings = settings;
-    cachedCloudStatus = "synced";
-    saveLocalArchiveSettings(settings);
-    notifySettingsListeners();
-    return { settings, cloudStatus: "synced" };
-  } catch (reason) {
-    const fallback = getCachedArchiveSettings();
-    cachedCloudStatus = isPermissionDeniedError(reason) ? "rules_required" : "unavailable";
-    notifySettingsListeners();
-    return { settings: fallback, cloudStatus: cachedCloudStatus };
-  }
+  inFlightSettingsFetch = (async () => {
+    try {
+      const db = getFirestoreDatabase();
+      const snapshot = await getDocFromServer(settingsDocRef(db, uid));
+      const settings = snapshot.exists()
+        ? parseArchiveSettingsDoc(snapshot.data())
+        : (loadLocalArchiveSettings() ?? createDefaultArchiveSettings());
+      cachedSettings = settings;
+      hasFetchedCloudSettings = true;
+      cachedCloudStatus = "synced";
+      saveLocalArchiveSettings(settings);
+      notifySettingsListeners();
+      return { settings, cloudStatus: "synced" as const };
+    } catch (reason) {
+      const fallback = getCachedArchiveSettings();
+      cachedCloudStatus = isPermissionDeniedError(reason) ? "rules_required" : "unavailable";
+      notifySettingsListeners();
+      return { settings: fallback, cloudStatus: cachedCloudStatus };
+    } finally {
+      inFlightSettingsFetch = null;
+    }
+  })();
+
+  return inFlightSettingsFetch;
 }
 
 export async function saveArchiveSettings(next: ArchiveSettings): Promise<{
@@ -447,31 +468,43 @@ export async function fetchImportedArchiveRecords(archiveId: string): Promise<Pa
   const cached = memoryChunkCache.get(archiveId);
   if (cached) return cached;
 
+  const existingFetch = inFlightChunkFetches.get(archiveId);
+  if (existingFetch) return existingFetch;
+
   const uid = getAuthorizedUid();
   if (!uid) return [];
 
-  const db = getFirestoreDatabase();
-  const snapshot = await getDocsFromServer(archiveChunksCollectionRef(db, uid, archiveId));
-  const chunkDocs = snapshot.docs
-    .map((docSnap) => docSnap.data())
-    .sort((a, b) => Number(a.chunkIndex ?? 0) - Number(b.chunkIndex ?? 0));
+  const promise = (async () => {
+    try {
+      const db = getFirestoreDatabase();
+      const snapshot = await getDocsFromServer(archiveChunksCollectionRef(db, uid, archiveId));
+      const chunkDocs = snapshot.docs
+        .map((docSnap) => docSnap.data())
+        .sort((a, b) => Number(a.chunkIndex ?? 0) - Number(b.chunkIndex ?? 0));
 
-  const records: ParsedTarotRecord[] = [];
-  for (const chunk of chunkDocs) {
-    if (Array.isArray(chunk.records)) {
-      for (const item of chunk.records) {
-        if (item && typeof item === "object") {
-          records.push({
-            ...(item as ParsedTarotRecord),
-            archiveSetId: archiveId,
-          });
+      const records: ParsedTarotRecord[] = [];
+      for (const chunk of chunkDocs) {
+        if (Array.isArray(chunk.records)) {
+          for (const item of chunk.records) {
+            if (item && typeof item === "object") {
+              records.push({
+                ...(item as ParsedTarotRecord),
+                archiveSetId: archiveId,
+              });
+            }
+          }
         }
       }
-    }
-  }
 
-  memoryChunkCache.set(archiveId, records);
-  return records;
+      memoryChunkCache.set(archiveId, records);
+      return records;
+    } finally {
+      inFlightChunkFetches.delete(archiveId);
+    }
+  })();
+
+  inFlightChunkFetches.set(archiveId, promise);
+  return promise;
 }
 
 export async function fetchAllImportedArchiveRecords(

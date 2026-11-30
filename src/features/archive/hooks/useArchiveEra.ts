@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 import { buildArchiveEraOptions, normalizeSelectedEra, resolveEraRecords } from "../logic/eraFilter";
 import {
   fetchAllImportedArchiveRecords,
   fetchArchiveSettings,
   fetchImportedArchiveRecords,
+  getAllCachedImportedArchiveRecords,
   getCachedArchiveCloudStatus,
   getCachedArchiveSettings,
   getSelectedArchiveEra,
@@ -19,9 +20,12 @@ export function useArchiveEra(firestoreRecords: ParsedTarotRecord[]) {
   const [settings, setSettings] = useState<ArchiveSettings>(() => getCachedArchiveSettings());
   const [cloudStatus, setCloudStatus] = useState<ArchiveCloudStatus>(() => getCachedArchiveCloudStatus());
   const [selectedEraRaw, setSelectedEraRaw] = useState<ArchiveEraSelection>(() => getSelectedArchiveEra());
-  const [importedBySetId, setImportedBySetId] = useState<Record<string, ParsedTarotRecord[]>>({});
+  const [importedBySetId, setImportedBySetId] = useState<Record<string, ParsedTarotRecord[]>>(
+    () => getAllCachedImportedArchiveRecords(),
+  );
   const [loadingArchiveData, setLoadingArchiveData] = useState(false);
   const [archiveError, setArchiveError] = useState("");
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -49,45 +53,65 @@ export function useArchiveEra(firestoreRecords: ParsedTarotRecord[]) {
     [selectedEraRaw, settings],
   );
 
+  const archivedSetIdsKey = useMemo(
+    () => settings.archivedSets.map((meta) => meta.id).join("|"),
+    [settings.archivedSets],
+  );
+
   useEffect(() => {
+    const reqId = ++requestIdRef.current;
     const setId = extractArchiveSetId(selectedEra);
+    const cachedMap = getAllCachedImportedArchiveRecords();
+
     if (setId) {
-      if (importedBySetId[setId]) return;
-      let active = true;
+      if (cachedMap[setId]) {
+        setImportedBySetId((prev) => (prev[setId] === cachedMap[setId] ? prev : { ...prev, [setId]: cachedMap[setId] }));
+        setLoadingArchiveData(false);
+        return;
+      }
       setLoadingArchiveData(true);
       setArchiveError("");
       void fetchImportedArchiveRecords(setId)
         .then((items) => {
-          if (active) setImportedBySetId((prev) => ({ ...prev, [setId]: items }));
+          if (requestIdRef.current !== reqId) return;
+          setImportedBySetId((prev) => ({ ...prev, [setId]: items }));
         })
         .catch((reason) => {
-          if (active) setArchiveError(reason instanceof Error ? reason.message : "無法載入歷史封存紀錄。");
+          if (requestIdRef.current !== reqId) return;
+          setArchiveError(reason instanceof Error ? reason.message : "無法載入歷史封存紀錄。");
         })
         .finally(() => {
-          if (active) setLoadingArchiveData(false);
+          if (requestIdRef.current === reqId) setLoadingArchiveData(false);
         });
-      return () => { active = false; };
+      return;
     }
 
     if (selectedEra === "all" && settings.archivedSets.length > 0) {
-      const missing = settings.archivedSets.filter((meta) => !importedBySetId[meta.id]);
-      if (missing.length === 0) return;
-      let active = true;
+      const missing = settings.archivedSets.filter((meta) => !cachedMap[meta.id]);
+      if (missing.length === 0) {
+        setImportedBySetId((prev) => ({ ...prev, ...cachedMap }));
+        setLoadingArchiveData(false);
+        return;
+      }
       setLoadingArchiveData(true);
       setArchiveError("");
       void fetchAllImportedArchiveRecords(missing)
         .then((loaded) => {
-          if (active) setImportedBySetId((prev) => ({ ...prev, ...loaded }));
+          if (requestIdRef.current !== reqId) return;
+          setImportedBySetId((prev) => ({ ...prev, ...cachedMap, ...loaded }));
         })
         .catch((reason) => {
-          if (active) setArchiveError(reason instanceof Error ? reason.message : "無法載入部分歷史封存紀錄。");
+          if (requestIdRef.current !== reqId) return;
+          setArchiveError(reason instanceof Error ? reason.message : "無法載入部分歷史封存紀錄。");
         })
         .finally(() => {
-          if (active) setLoadingArchiveData(false);
+          if (requestIdRef.current === reqId) setLoadingArchiveData(false);
         });
-      return () => { active = false; };
+      return;
     }
-  }, [importedBySetId, selectedEra, settings.archivedSets]);
+
+    setLoadingArchiveData(false);
+  }, [archivedSetIdsKey, selectedEra]);
 
   const eraOptions = useMemo(
     () => buildArchiveEraOptions(settings, firestoreRecords),
