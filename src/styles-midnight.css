@@ -3015,3 +3015,275 @@ input[type="time"] {
     font-size: 0.62rem;
   }
 }
+
+/* ==========================================================================
+   Cross-Era Side-by-Side Comparison Section
+   ========================================================================== */
+.cross-era-panel {
+  display: grid;
+  gap: 18px;
+  border-color: rgba(219, 185, 119, 0.28);
+}
+
+.cross-era-heading {
+  align-items: flex-start;
+}
+
+.cross-era-body {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cross-era-block {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cross-era-block-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--accent-hover);
+}
+
+.cross-era-block-head small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.cross-era-table,
+.cross-era-construct-table {
+  min-width: 680px !important;
+}
+
+.cross-era-table th,
+.cross-era-construct-table th {
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.cross-era-col-title {
+  color: var(--accent-hover);
+}
+
+.cross-era-sub {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.cross-era-uniformity-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.cross-era-uniformity-pill.is-uniform {
+  background: rgba(127, 212, 168, 0.16);
+  color: #9ae4bc;
+}
+
+.cross-era-uniformity-pill.is-mild_skew {
+  background: rgba(240, 185, 120, 0.18);
+  color: #f7cf97;
+}
+
+.cross-era-uniformity-pill.is-skewed {
+  background: rgba(240, 142, 136, 0.18);
+  color: #fab8b3;
+}
+
+.cross-era-uniformity-pill.is-insufficient {
+  background: rgba(168, 178, 201, 0.14);
+  color: var(--text-secondary);
+}
+
+.cross-era-empty-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.cross-era-core-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.cross-era-core-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(219, 185, 119, 0.28);
+  border-radius: 14px;
+  background: #101627;
+}
+
+.cross-era-core-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cross-era-core-head strong {
+  font-family: "Noto Serif TC", Georgia, serif;
+  font-size: 1rem;
+  color: #f6efe2;
+}
+
+.cross-era-core-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  font-size: 0.76rem;
+}
+
+.cross-era-core-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.cross-era-core-list b {
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cross-era-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.cross-era-top-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #101627;
+}
+
+.cross-era-top-card header {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cross-era-top-card h4 {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--accent-hover);
+}
+
+.cross-era-top-card header small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.cross-era-top-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.cross-era-top-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.cross-era-top-list b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.cross-era-top-list em {
+  font-style: normal;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cross-era-construct-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.cross-era-construct-label i {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.cross-era-bar-cell {
+  display: grid;
+  gap: 4px;
+  min-width: 90px;
+}
+
+.cross-era-bar-cell span {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.cross-era-mini-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.cross-era-mini-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.cross-era-delta {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.cross-era-delta.is-up {
+  color: #9ae4bc;
+}
+
+.cross-era-delta.is-down {
+  color: #fab8b3;
+}
+
+@media (max-width: 720px) {
+  .cross-era-core-grid,
+  .cross-era-top-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

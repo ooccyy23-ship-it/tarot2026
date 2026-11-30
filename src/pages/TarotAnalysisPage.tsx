@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { ArchiveEraBar } from "../features/archive/components/ArchiveEraBar";
+import { CrossEraComparisonSection } from "../features/archive/components/CrossEraComparisonSection";
 import { TarotTimeTrendSection } from "../features/records/components/TarotTimeTrendSection";
 import { TarotRecordStatisticsSection } from "../features/records/components/TarotRecordStatisticsSection";
 import { TarotAnalysisFilterToolbar } from "../features/records/components/TarotAnalysisFilterToolbar";
@@ -43,6 +44,13 @@ export function TarotAnalysisPage() {
         loadingArchiveData={analysis.archive.loadingArchiveData}
         archiveError={analysis.archive.archiveError}
       />
+
+      {!analysis.loading && !analysis.error ? (
+        <CrossEraComparisonSection
+          firestoreRecords={analysis.rawRecords}
+          settings={analysis.archive.settings}
+        />
+      ) : null}
 
       {analysis.loading ? (
         <section className="panel records-placeholder" aria-live="polite">
