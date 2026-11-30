@@ -145,18 +145,15 @@ export function buildSingleCopyText(
   options?: { dateKey?: string; seedHex?: string; formulaMode?: DrawFormulaMode },
 ): string {
   const orientation = card.orientationResult?.orientation === "upright" ? "正位" : "逆位";
+  const weekdayText = getWeekdayLabel(weekday);
   const lines = ["塔羅單抽結果"];
   if (options?.dateKey) {
-    lines.push(`抽牌日期：${options.dateKey.replace(/-/g, "/")}`);
+    lines.push(`抽牌日期：${options.dateKey.replace(/-/g, "/")} (${weekdayText})`);
+  } else {
+    lines.push(`對照表：${weekdayText}`);
   }
   lines.push(`抽牌時間：${drawTime}`);
-  lines.push(`對照表：${getWeekdayLabel(weekday)}`);
-  if (options?.formulaMode === "fair_datetime") {
-    lines.push(`公式模式：Plan B（鎖定秒數${options.seedHex ? `｜#${options.seedHex}` : ""}）`);
-  }
-  lines.push(`序號：${card.formattedSequence}`);
-  lines.push(`牌卡：${card.mapping.cardName}`);
-  lines.push(`正逆位：${orientation}`);
+  lines.push(`序號：${card.formattedSequence}｜${card.mapping.cardName}${orientation}`);
   return lines.join("\n");
 }
 

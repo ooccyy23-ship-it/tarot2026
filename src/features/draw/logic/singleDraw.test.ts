@@ -99,9 +99,11 @@ describe("single-card time sequence", () => {
       seedHex: seq.seedHex,
       formulaMode: "fair_datetime",
     });
-    expect(singleText).toContain("抽牌日期：2026/11/30");
-    expect(singleText).toContain("抽牌時間：23:35:19");
-    expect(singleText).toContain(`#${seq.seedHex}`);
+    expect(singleText).toBe(
+      `塔羅單抽結果\n抽牌日期：2026/11/30 (星期一)\n抽牌時間：23:35:19\n序號：${card.formattedSequence}｜${card.mapping.cardName}正位`,
+    );
+    expect(singleText).not.toContain("#");
+    expect(singleText).not.toContain("公式模式");
 
     const batchText = buildSingleBatchCopyText([
       {
