@@ -123,6 +123,12 @@ export function DrawSettings({
                 disabled={disabled}
                 ref={inputRef}
                 onChange={(event) => onTimeInputChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !disabled) {
+                    event.preventDefault();
+                    onSubmit();
+                  }
+                }}
               />
               <small>輸入 4 個數字後會自動顯示為 HH:MM。</small>
             </label>

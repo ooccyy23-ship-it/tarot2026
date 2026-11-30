@@ -11,6 +11,7 @@ type FinalResultsProps = {
   onCopy: () => Promise<boolean>;
   onImport?: () => void;
   onSaveOpenObservation?: () => void;
+  onSendToTimeAnalysis?: () => void;
   onRestart?: () => void;
 };
 
@@ -22,6 +23,7 @@ export function FinalResults({
   onCopy,
   onImport,
   onSaveOpenObservation,
+  onSendToTimeAnalysis,
   onRestart,
 }: FinalResultsProps) {
   const [copied, setCopied] = useState(false);
@@ -46,6 +48,8 @@ export function FinalResults({
       setCopying(false);
     }
   };
+
+  const hasDestinationRow = Boolean(onImport || onSaveOpenObservation || onSendToTimeAnalysis);
 
   return (
     <section className="panel draw-panel final-results-panel">
@@ -80,16 +84,23 @@ export function FinalResults({
         <p>星期對照：{getWeekdayLabel(weekday)}</p>
       </div>
 
-      <div className="actions-row final-actions-row">
-        <button className="primary-button" type="button" disabled={copying} onClick={() => void handleCopy()}>
-          {copying ? "複製中…" : copied ? "已複製完整結果" : "複製完整結果"}
-        </button>
-        {onImport ? <button className="secondary-button" type="button" onClick={onImport}>匯入抽牌紀錄</button> : null}
-        {onSaveOpenObservation ? <button className="secondary-button" type="button" onClick={onSaveOpenObservation}>儲存為無題觀測</button> : null}
-        {onRestart ? (
-          <button className="ghost-button" type="button" onClick={onRestart}>
-            重新開始
+      <div className="final-actions-stack">
+        <div className={`actions-row final-actions-row${onRestart ? "" : " is-single"}`}>
+          <button className="primary-button" type="button" disabled={copying} onClick={() => void handleCopy()}>
+            {copying ? "複製中…" : copied ? "已複製完整結果" : "複製完整結果"}
           </button>
+          {onRestart ? (
+            <button className="ghost-button" type="button" onClick={onRestart}>
+              重新開始
+            </button>
+          ) : null}
+        </div>
+        {hasDestinationRow ? (
+          <div className="final-destination-row" role="group" aria-label="帶入紀錄與分析">
+            {onImport ? <button className="secondary-button" type="button" onClick={onImport}>匯入抽牌紀錄</button> : null}
+            {onSaveOpenObservation ? <button className="secondary-button" type="button" onClick={onSaveOpenObservation}>儲存為無題觀測</button> : null}
+            {onSendToTimeAnalysis ? <button className="secondary-button" type="button" onClick={onSendToTimeAnalysis}>帶入時間分析</button> : null}
+          </div>
         ) : null}
       </div>
     </section>

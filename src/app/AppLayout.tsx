@@ -1,5 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AuthStatus } from "../features/auth/components/AuthStatus";
+import {
+  DUE_TIME_ANALYSIS_EVENT,
+  readStoredDueTimeAnalysisCount,
+} from "../features/timeAnalysis/storage/timeAnalysisBadgeStore";
 import type { AppRoute } from "./AppRouter";
 
 const navigation: Array<{ route: AppRoute; label: string }> = [
@@ -15,6 +19,26 @@ const navigation: Array<{ route: AppRoute; label: string }> = [
 
 export function AppLayout({ currentRoute, children }: { currentRoute: string; children: ReactNode }) {
   const activeRoute = currentRoute;
+  const [dueTimeWindows, setDueTimeWindows] = useState<number>(() => readStoredDueTimeAnalysisCount());
+
+  useEffect(() => {
+    const handleDueEvent = (event: Event) => {
+      const custom = event as CustomEvent<number>;
+      if (typeof custom.detail === "number") {
+        setDueTimeWindows(custom.detail);
+      } else {
+        setDueTimeWindows(readStoredDueTimeAnalysisCount());
+      }
+    };
+    const handleStorage = () => setDueTimeWindows(readStoredDueTimeAnalysisCount());
+    window.addEventListener(DUE_TIME_ANALYSIS_EVENT, handleDueEvent);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(DUE_TIME_ANALYSIS_EVENT, handleDueEvent);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
   return (
     <div className="site-shell">
       <header className="site-header">
@@ -27,16 +51,28 @@ export function AppLayout({ currentRoute, children }: { currentRoute: string; ch
         </a>
         <div className="header-controls">
           <nav className="top-nav" aria-label="主要導覽">
-            {navigation.map((item) => (
-              <a
-                key={item.route}
-                className={activeRoute === item.route || (item.route === "/analytics" && activeRoute.startsWith("/analytics/")) || (item.route === "/records" && activeRoute.startsWith("/records/")) ? "is-active" : ""}
-                href={`#${item.route}`}
-                aria-current={activeRoute === item.route || (item.route === "/analytics" && activeRoute.startsWith("/analytics/")) || (item.route === "/records" && activeRoute.startsWith("/records/")) ? "page" : undefined}
-              >
-                {item.label}
-              </a>
-            ))}
+            {navigation.map((item) => {
+              const isActive = activeRoute === item.route
+                || (item.route === "/analytics" && activeRoute.startsWith("/analytics/"))
+                || (item.route === "/records" && activeRoute.startsWith("/records/"));
+              const showDueBadge = item.route === "/time-analysis" && dueTimeWindows > 0;
+              return (
+                <a
+                  key={item.route}
+                  className={isActive ? "is-active" : ""}
+                  href={`#${item.route}`}
+                  aria-current={isActive ? "page" : undefined}
+                  title={showDueBadge ? `有 ${dueTimeWindows} 個時間窗口已到期等待檢核` : undefined}
+                >
+                  <span>{item.label}</span>
+                  {showDueBadge ? (
+                    <span className="nav-due-badge" aria-label={`${dueTimeWindows} 個待檢核窗口`}>
+                      {dueTimeWindows > 9 ? "9+" : dueTimeWindows}
+                    </span>
+                  ) : null}
+                </a>
+              );
+            })}
           </nav>
           <AuthStatus />
         </div>

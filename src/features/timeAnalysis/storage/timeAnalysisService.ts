@@ -17,12 +17,29 @@ import {
   buildTarotGroupFromTimeAnalysis,
   extractTimeAnalysesFromTarotRecords,
 } from "../logic/parseTimeAnalysis";
+import { calculateTimeAnalysisOverview } from "../logic/timeAnalysisCalculations";
+import {
+  publishDueTimeAnalysisCount,
+  readStoredDueTimeAnalysisCount,
+} from "./timeAnalysisBadgeStore";
 import {
   TIME_ANALYSIS_RULE_VERSION,
   type TimeAnalysisRecord,
 } from "../types/timeAnalysis";
 
 const LOCAL_CACHE_KEY = "tarot2026:time-analyses-cache:v1";
+
+function updateCachedDueCount(items: TimeAnalysisRecord[]): number {
+  const count = calculateTimeAnalysisOverview(items).dueWindows;
+  publishDueTimeAnalysisCount(count);
+  return count;
+}
+
+export function getCachedDueTimeAnalysisCount(): number {
+  const stored = readStoredDueTimeAnalysisCount();
+  if (stored > 0) return stored;
+  return calculateTimeAnalysisOverview(loadLocalCache()).dueWindows;
+}
 
 export type TimeAnalysisLoadResult = {
   items: TimeAnalysisRecord[];
@@ -178,7 +195,12 @@ export async function listTimeAnalyses(existingTarotRecords?: ParsedTarotRecord[
   const sorted = [...merged.values()].sort((a, b) =>
     b.observationDateTime.localeCompare(a.observationDateTime),
   );
+  updateCachedDueCount(sorted);
   return { items: sorted, cloudStatus };
+}
+
+export function syncDueTimeAnalysisCountFromItems(items: TimeAnalysisRecord[]): number {
+  return updateCachedDueCount(items);
 }
 
 export async function saveImportedTimeAnalysis(

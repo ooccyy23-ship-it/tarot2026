@@ -27,6 +27,7 @@ import { recordRngAuditEvent } from "../storage/rngAuditStorage";
 import { createDrawResultImportDraft } from "../../records/logic/drawResultImport";
 import { saveTarotImportDraft } from "../../records/storage/tarotImportDraftStorage";
 import { saveOpenObservationPrefill } from "../../records/storage/openObservationDraftStorage";
+import { saveTimeAnalysisPrefill } from "../../timeAnalysis/storage/timeAnalysisDraftStorage";
 
 type Props = {
   fixedTime?: string;
@@ -507,6 +508,24 @@ export function FiveCardDrawModule({
     window.location.hash = "/open-observation";
   };
 
+  const handleSendToTimeAnalysis = () => {
+    if (!allCoinsCompleted || !observationDate) return;
+    const date = `${observationDate.getFullYear()}-${String(observationDate.getMonth() + 1).padStart(2, "0")}-${String(observationDate.getDate()).padStart(2, "0")}`;
+    saveTimeAnalysisPrefill({
+      source: "draw_result",
+      observationDate: date,
+      drawTime: timeInput,
+      weekdayLabel: getWeekdayLabel(weekday),
+      formulaMode,
+      cards: cards.map((card, index) => ({
+        position: index + 1,
+        cardName: card.mapping.cardName,
+        orientationLabel: card.orientationResult?.orientation === "reversed" ? "逆位" : "正位",
+      })),
+    });
+    window.location.hash = "/time-analysis";
+  };
+
   return (
     <div className="draw-module">
       {recoveryResult.status !== "none" ? <DrawDraftRecoveryPanel result={recoveryResult} onRestore={recoveryResult.status === "invalid" ? undefined : handleRestoreDraft} onDiscard={handleDiscardDraft} /> : null}
@@ -612,6 +631,7 @@ export function FiveCardDrawModule({
           onCopy={handleCopy}
           onImport={handleImportRecord}
           onSaveOpenObservation={handleOpenObservation}
+          onSendToTimeAnalysis={handleSendToTimeAnalysis}
           onRestart={lockAfterComplete ? undefined : handleRestart}
         /></div>
       ) : null}

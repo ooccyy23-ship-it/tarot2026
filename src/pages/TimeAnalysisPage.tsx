@@ -13,6 +13,11 @@ import {
   saveGeminiApiKey,
   saveGeminiModel,
 } from "../features/timeAnalysis/logic/geminiTimeAnalysis";
+import {
+  buildTimeAnalysisDraftText,
+  TIME_ANALYSIS_DRAFT_PRESETS,
+  type TimeAnalysisDraftPresetId,
+} from "../features/timeAnalysis/logic/buildTimeAnalysisDraft";
 import { parseTimeAnalysisText } from "../features/timeAnalysis/logic/parseTimeAnalysis";
 import {
   calculateTimeAnalysisOverview,
@@ -20,10 +25,16 @@ import {
   isOutcomeDateWithinWindow,
 } from "../features/timeAnalysis/logic/timeAnalysisCalculations";
 import {
+  clearTimeAnalysisPrefill,
+  loadTimeAnalysisPrefill,
+  type TimeAnalysisDrawPrefill,
+} from "../features/timeAnalysis/storage/timeAnalysisDraftStorage";
+import {
   deleteTimeAnalysis,
   listTimeAnalyses,
   persistTimeAnalysisMetadata,
   saveImportedTimeAnalysis,
+  syncDueTimeAnalysisCountFromItems,
 } from "../features/timeAnalysis/storage/timeAnalysisService";
 import {
   TIME_OUTCOME_LABELS,
@@ -65,8 +76,13 @@ export function TimeAnalysisPage() {
   const [notice, setNotice] = useState("");
 
   // Import Block state
+  const [drawPrefill, setDrawPrefill] = useState<TimeAnalysisDrawPrefill | null>(() => loadTimeAnalysisPrefill());
+  const [draftPreset, setDraftPreset] = useState<TimeAnalysisDraftPresetId>("three_30d_plus_2_reserve");
   const [importOpen, setImportOpen] = useState(true);
-  const [rawInput, setRawInput] = useState("");
+  const [rawInput, setRawInput] = useState(() => {
+    const prefill = loadTimeAnalysisPrefill();
+    return prefill ? buildTimeAnalysisDraftText(prefill, "three_30d_plus_2_reserve") : "";
+  });
   const [savingImport, setSavingImport] = useState(false);
 
   // Filter state
@@ -104,6 +120,25 @@ export function TimeAnalysisPage() {
 
   const overview = useMemo(() => calculateTimeAnalysisOverview(items), [items]);
 
+  useEffect(() => {
+    if (!loading) {
+      syncDueTimeAnalysisCountFromItems(items);
+    }
+  }, [items, loading]);
+
+  const handleSelectDraftPreset = (presetId: TimeAnalysisDraftPresetId) => {
+    setDraftPreset(presetId);
+    if (drawPrefill) {
+      setRawInput(buildTimeAnalysisDraftText(drawPrefill, presetId));
+      setError("");
+    }
+  };
+
+  const handleDismissDrawPrefill = () => {
+    clearTimeAnalysisPrefill();
+    setDrawPrefill(null);
+  };
+
   const filteredItems = useMemo(() => {
     if (filterMode === "all") return items;
     return items.filter((record) => {
@@ -127,6 +162,10 @@ export function TimeAnalysisPage() {
       ]);
       setCloudStatus(result.cloudStatus);
       setRawInput("");
+      if (drawPrefill) {
+        clearTimeAnalysisPrefill();
+        setDrawPrefill(null);
+      }
       setNotice(
         result.reusedExistingTarotGroup
           ? `已儲存時間分析卡並關聯既有紀錄（${result.saved.groupId}，未重複計入統計）。`
@@ -337,7 +376,35 @@ export function TimeAnalysisPage() {
         </div>
 
         {importOpen ? (
-          <div className="time-import-grid">
+          <>
+            {drawPrefill ? (
+              <div className="time-prefill-bar" role="status">
+                <div className="time-prefill-bar-head">
+                  <div>
+                    <strong>已自動帶入抽牌結果（{drawPrefill.observationDate.replace(/-/g, "/")} {drawPrefill.drawTime}）</strong>
+                    <p>可切換下方常用 T 模型模板，確認標題與窗口區間後一鍵儲存並納入統計。</p>
+                  </div>
+                  <button type="button" className="ghost-button compact-button" onClick={handleDismissDrawPrefill}>
+                    隱藏模板列
+                  </button>
+                </div>
+                <div className="time-prefill-presets" role="group" aria-label="T 模型預設模板">
+                  {TIME_ANALYSIS_DRAFT_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`time-filter-pill${draftPreset === preset.id ? " is-active" : ""}`}
+                      aria-pressed={draftPreset === preset.id}
+                      title={preset.description}
+                      onClick={() => handleSelectDraftPreset(preset.id)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="time-import-grid">
             <div className="time-import-editor">
               <label htmlFor="time-analysis-raw-input">
                 <span>貼上 T 模型觀測文字（支援跨年省略年份窗口與備用牌隔離，儲存後自動加入全站統計）</span>
@@ -444,6 +511,7 @@ export function TimeAnalysisPage() {
               )}
             </aside>
           </div>
+          </>
         ) : null}
       </section>
 
@@ -451,6 +519,22 @@ export function TimeAnalysisPage() {
           BLOCK 2: 分析資訊卡
          ================================================================= */}
       <section className="time-cards-section" aria-labelledby="time-cards-title">
+        {overview.dueWindows > 0 && filterMode !== "due" ? (
+          <div className="time-due-alert-bar" role="status">
+            <div>
+              <strong>有 {overview.dueWindows} 個時間窗口已期滿，尚未填寫現實結果（C / M / R / N / U）</strong>
+              <p>回填實際結果後，頂部導覽列的待檢核提醒會自動清除。</p>
+            </div>
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => setFilterMode("due")}
+            >
+              只看待檢核窗口
+            </button>
+          </div>
+        ) : null}
+
         <div className="time-cards-toolbar">
           <div>
             <p className="eyebrow">Block 02 · Analysis Cards</p>
@@ -459,8 +543,8 @@ export function TimeAnalysisPage() {
           <div className="time-filter-pills" role="group" aria-label="篩選時間分析卡">
             {([
               ["all", `全部 (${items.length})`],
-              ["active", "進行中"],
-              ["due", "待期滿結案"],
+              ["active", `進行中 (${overview.activeWindows})`],
+              ["due", `待期滿結案 (${overview.dueWindows})`],
               ["conditional", "條件型"],
             ] as const).map(([key, label]) => (
               <button

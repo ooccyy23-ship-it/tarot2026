@@ -37,6 +37,9 @@ export default function DashboardLiveSummary() {
         if (!active) return;
         setRawRecords(items);
         setArchiveSettings(archiveResult.settings);
+        void import("../../timeAnalysis/storage/timeAnalysisService")
+          .then((mod) => mod.listTimeAnalyses(items))
+          .catch(() => {});
       })
       .catch((reason) => {
         if (active) setError(tarotRecordStorageErrorMessage(reason));
