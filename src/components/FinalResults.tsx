@@ -12,6 +12,10 @@ type FinalResultsProps = {
   onCopy: () => Promise<boolean>;
   onImport?: () => void;
   onSaveOpenObservation?: () => void;
+  savingOpenObservation?: boolean;
+  openObservationSavedGroupId?: string | null;
+  openObservationSavedCode?: string | null;
+  openObservationError?: string | null;
   onSendToTimeAnalysis?: () => void;
   onRestart?: () => void;
 };
@@ -24,6 +28,10 @@ export function FinalResults({
   onCopy,
   onImport,
   onSaveOpenObservation,
+  savingOpenObservation = false,
+  openObservationSavedGroupId = null,
+  openObservationSavedCode = null,
+  openObservationError = null,
   onSendToTimeAnalysis,
   onRestart,
 }: FinalResultsProps) {
@@ -112,9 +120,40 @@ export function FinalResults({
         {hasDestinationRow ? (
           <div className="final-destination-row" role="group" aria-label="帶入紀錄與分析">
             {onImport ? <button className="secondary-button" type="button" onClick={onImport}>匯入抽牌紀錄</button> : null}
-            {onSaveOpenObservation ? <button className="secondary-button" type="button" onClick={onSaveOpenObservation}>儲存為無題觀測</button> : null}
+            {onSaveOpenObservation ? (
+              <button
+                className={`secondary-button${openObservationSavedGroupId ? " is-saved" : ""}`}
+                type="button"
+                disabled={savingOpenObservation || Boolean(openObservationSavedGroupId)}
+                onClick={onSaveOpenObservation}
+              >
+                {savingOpenObservation
+                  ? "儲存無題觀測中…"
+                  : openObservationSavedGroupId
+                    ? "已存為無題觀測 ✓"
+                    : "直接存為無題觀測"}
+              </button>
+            ) : null}
             {onSendToTimeAnalysis ? <button className="secondary-button" type="button" onClick={onSendToTimeAnalysis}>帶入時間分析</button> : null}
           </div>
+        ) : null}
+        {openObservationSavedGroupId ? (
+          <div className="final-open-obs-banner" role="status" aria-live="polite">
+            <span>
+              無題觀測 <strong>{openObservationSavedCode ?? openObservationSavedGroupId}</strong> 已直接寫入雲端資料庫。
+            </span>
+            <a
+              className="ghost-button compact-button button-link"
+              href={`#/records/detail?groupId=${encodeURIComponent(openObservationSavedGroupId)}`}
+            >
+              查看並補備註
+            </a>
+          </div>
+        ) : null}
+        {openObservationError ? (
+          <p className="status-message error" role="alert">
+            {openObservationError}
+          </p>
         ) : null}
       </div>
     </section>

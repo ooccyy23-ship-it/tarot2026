@@ -3836,3 +3836,48 @@ input[type="time"] {
     margin-left: 0;
   }
 }
+
+/* Integrated Open Observation Tab & One-Click Save Banner */
+.import-mode-bar {
+  margin-bottom: 18px;
+}
+
+.open-observation-form-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 18px;
+}
+
+.open-observation-form-header h2 {
+  margin: 4px 0 6px;
+}
+
+.final-destination-row .secondary-button.is-saved {
+  border-color: rgba(126, 204, 158, 0.45);
+  background: rgba(126, 204, 158, 0.14);
+  color: #b7ebd0;
+}
+
+.final-open-obs-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(126, 204, 158, 0.34);
+  background: rgba(24, 52, 42, 0.46);
+  color: #d6f5e4;
+  font-size: 0.86rem;
+}
+
+.final-open-obs-banner strong {
+  color: #f3e4bd;
+  font-variant-numeric: tabular-nums;
+}

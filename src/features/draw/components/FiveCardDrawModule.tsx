@@ -26,7 +26,8 @@ import {
 import { recordRngAuditEvent } from "../storage/rngAuditStorage";
 import { createDrawResultImportDraft } from "../../records/logic/drawResultImport";
 import { saveTarotImportDraft } from "../../records/storage/tarotImportDraftStorage";
-import { saveOpenObservationPrefill } from "../../records/storage/openObservationDraftStorage";
+import { buildOpenObservationGroup, createOpenObservationCode, validateOpenObservation } from "../../records/logic/openObservation";
+import { tarotRecordStorageErrorMessage } from "../../records/storage/tarotRecordError";
 import { saveTimeAnalysisPrefill } from "../../timeAnalysis/storage/timeAnalysisDraftStorage";
 
 type Props = {
@@ -80,6 +81,10 @@ export function FiveCardDrawModule({
   const [operationStatus, setOperationStatus] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [savingOpenObservation, setSavingOpenObservation] = useState(false);
+  const [openObservationSavedGroupId, setOpenObservationSavedGroupId] = useState<string | null>(null);
+  const [openObservationSavedCode, setOpenObservationSavedCode] = useState<string | null>(null);
+  const [openObservationError, setOpenObservationError] = useState<string | null>(null);
   const [recoveryResult, setRecoveryResult] = useState<DrawDraftLoadResult>({ status: "none" });
   const [recoveryResolved, setRecoveryResolved] = useState(false);
   const completionSent = useRef(false);
@@ -240,6 +245,10 @@ export function FiveCardDrawModule({
   const persistCompletion = useCallback(async (result: DrawResult) => {
     if (!onComplete || completionSaving || completionSent.current) return;
     setCompletionError(null);
+    setSavingOpenObservation(false);
+    setOpenObservationSavedGroupId(null);
+    setOpenObservationSavedCode(null);
+    setOpenObservationError(null);
     if (!online) {
       setCompletionError("目前網路已中斷，抽牌結果尚未儲存；本機進度會保留，請恢復連線後重新嘗試。");
       return;
@@ -283,6 +292,10 @@ export function FiveCardDrawModule({
     setObservationDate(null);
     setCompletionSaving(false);
     setCompletionError(null);
+    setSavingOpenObservation(false);
+    setOpenObservationSavedGroupId(null);
+    setOpenObservationSavedCode(null);
+    setOpenObservationError(null);
     setSettingsCollapsed(false);
     setSequenceCollapsed(false);
     setCoinCollapsed(false);
@@ -488,11 +501,15 @@ export function FiveCardDrawModule({
     window.location.hash = "/import";
   };
 
-  const handleOpenObservation = () => {
-    if (!allCoinsCompleted || !observationDate) return;
+  const handleOpenObservation = async () => {
+    if (!allCoinsCompleted || !observationDate || savingOpenObservation || openObservationSavedGroupId) return;
+    if (!online) {
+      setOpenObservationError("目前網路已中斷，無法儲存至雲端。請恢復連線後重試。");
+      return;
+    }
     const date = `${observationDate.getFullYear()}-${String(observationDate.getMonth() + 1).padStart(2, "0")}-${String(observationDate.getDate()).padStart(2, "0")}`;
-    saveOpenObservationPrefill({
-      source: "draw_result",
+    const openInput = {
+      source: "draw_result" as const,
       observationDate: date,
       drawTime: timeInput,
       weekdayLabel: getWeekdayLabel(weekday),
@@ -502,10 +519,27 @@ export function FiveCardDrawModule({
         position: index + 1,
         serialNumber: card.sequenceValue,
         cardName: card.mapping.cardName,
-        orientation: card.orientationResult?.orientation ?? "",
+        orientation: card.orientationResult?.orientation ?? ("" as const),
       })),
-    });
-    window.location.hash = "/open-observation";
+    };
+    const validationErrors = validateOpenObservation(openInput);
+    if (validationErrors.length > 0) {
+      setOpenObservationError(validationErrors[0]);
+      return;
+    }
+    setSavingOpenObservation(true);
+    setOpenObservationError(null);
+    try {
+      const { getTarotRecordService } = await import("../../records/storage/tarotRecordService");
+      const saved = await getTarotRecordService().saveGroup(buildOpenObservationGroup(openInput));
+      setOpenObservationSavedGroupId(saved.groupId);
+      setOpenObservationSavedCode(createOpenObservationCode(date, timeInput));
+      showTemporarySuccess("已直接儲存為無題觀測。");
+    } catch (reason) {
+      setOpenObservationError(tarotRecordStorageErrorMessage(reason));
+    } finally {
+      setSavingOpenObservation(false);
+    }
   };
 
   const handleSendToTimeAnalysis = () => {
@@ -630,7 +664,11 @@ export function FiveCardDrawModule({
           cards={cards}
           onCopy={handleCopy}
           onImport={handleImportRecord}
-          onSaveOpenObservation={handleOpenObservation}
+          onSaveOpenObservation={() => void handleOpenObservation()}
+          savingOpenObservation={savingOpenObservation}
+          openObservationSavedGroupId={openObservationSavedGroupId}
+          openObservationSavedCode={openObservationSavedCode}
+          openObservationError={openObservationError}
           onSendToTimeAnalysis={handleSendToTimeAnalysis}
           onRestart={lockAfterComplete ? undefined : handleRestart}
         /></div>

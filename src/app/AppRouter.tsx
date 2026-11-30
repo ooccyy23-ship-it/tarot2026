@@ -10,7 +10,6 @@ const DailyTarotStatisticsPage = lazy(() => import("../pages/DailyTarotStatistic
 const TarotRecordImportPage = lazy(() => import("../pages/TarotRecordImportPage").then((module) => ({ default: module.TarotRecordImportPage })));
 const TarotRecordsPage = lazy(() => import("../pages/TarotRecordsPage").then((module) => ({ default: module.TarotRecordsPage })));
 const TarotRecordDetailPage = lazy(() => import("../pages/TarotRecordDetailPage").then((module) => ({ default: module.TarotRecordDetailPage })));
-const OpenObservationPage = lazy(() => import("../pages/OpenObservationPage").then((module) => ({ default: module.OpenObservationPage })));
 const TarotTrendAnalysisPage = lazy(() => import("../pages/TarotTrendAnalysisPage").then((module) => ({ default: module.TarotTrendAnalysisPage })));
 const TimeAnalysisPage = lazy(() => import("../pages/TimeAnalysisPage").then((module) => ({ default: module.TimeAnalysisPage })));
 
@@ -86,7 +85,7 @@ export function AppRouter() {
       page = <DrawToolPage />;
       break;
     case "/open-observation":
-      page = <OpenObservationPage />;
+      page = <TarotRecordImportPage initialTab="open_observation" />;
       break;
     default:
       page = <DashboardPage />;

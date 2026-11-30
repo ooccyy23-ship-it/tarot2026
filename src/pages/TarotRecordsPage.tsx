@@ -314,7 +314,7 @@ export function TarotRecordsPage() {
         description="搜尋、篩選與維護已儲存的題組觀測與無題觀測，並管理各時期歷史封存資料。"
         actions={(
           <>
-            <a className="primary-button button-link" href="#/open-observation">新增無題觀測</a>
+            <a className="primary-button button-link" href="#/import?tab=open">新增無題觀測</a>
             <button
               className="secondary-button"
               type="button"
