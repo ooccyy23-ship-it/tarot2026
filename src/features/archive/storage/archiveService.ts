@@ -27,10 +27,12 @@ import {
   type ArchiveSettings,
   type ImportedArchiveSetMeta,
   type ParsedHistoricalArchiveResult,
+  type SelectableArchiveEraId,
 } from "../types/archive";
 
 const ARCHIVE_SETTINGS_LOCAL_KEY = "tarot2026:archive-settings:v1";
 const SELECTED_ERA_SESSION_KEY = "tarot2026:selected-era:v1";
+const SELECTED_ERAS_SESSION_KEY = "tarot2026:selected-eras:v2";
 const CHUNK_SIZE = 80;
 
 export type ArchiveCloudStatus = "synced" | "rules_required" | "unavailable";
@@ -41,7 +43,7 @@ let cachedSettings: ArchiveSettings | null = null;
 let hasFetchedCloudSettings = false;
 let inFlightSettingsFetch: Promise<{ settings: ArchiveSettings; cloudStatus: ArchiveCloudStatus }> | null = null;
 let cachedCloudStatus: ArchiveCloudStatus = "synced";
-let currentSelectedEra: ArchiveEraSelection = readInitialSelectedEra();
+let currentSelectedEras: SelectableArchiveEraId[] = readInitialSelectedEras();
 
 export function getAllCachedImportedArchiveRecords(): Record<string, ParsedTarotRecord[]> {
   return Object.fromEntries(memoryChunkCache.entries());
@@ -58,34 +60,82 @@ function notifyEraListeners() {
   eraListeners.forEach((listener) => listener());
 }
 
-function readInitialSelectedEra(): ArchiveEraSelection {
-  if (typeof window === "undefined") return "active";
+function isSelectableEraId(value: unknown): value is SelectableArchiveEraId {
+  return value === "active"
+    || value === "legacy_firestore"
+    || (typeof value === "string" && value.startsWith("archiveSet:") && value.length > "archiveSet:".length);
+}
+
+function readInitialSelectedEras(): SelectableArchiveEraId[] {
+  if (typeof window === "undefined") return ["active"];
   try {
-    const raw = window.sessionStorage.getItem(SELECTED_ERA_SESSION_KEY);
-    if (raw === "active" || raw === "legacy_firestore" || raw === "all" || (raw && raw.startsWith("archiveSet:"))) {
-      return raw as ArchiveEraSelection;
+    const rawList = window.sessionStorage.getItem(SELECTED_ERAS_SESSION_KEY);
+    if (rawList) {
+      const parsed = JSON.parse(rawList);
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter(isSelectableEraId);
+        if (cleaned.length > 0) return [...new Set(cleaned)];
+      }
+    }
+    const legacyRaw = window.sessionStorage.getItem(SELECTED_ERA_SESSION_KEY);
+    if (isSelectableEraId(legacyRaw)) {
+      return [legacyRaw];
     }
   } catch {
     // Ignore sessionStorage unavailability.
   }
-  return "active";
+  return ["active"];
 }
 
-export function getSelectedArchiveEra(): ArchiveEraSelection {
-  return currentSelectedEra;
+export function getSelectedArchiveEras(): SelectableArchiveEraId[] {
+  return currentSelectedEras;
 }
 
-export function setSelectedArchiveEra(next: ArchiveEraSelection): void {
-  if (currentSelectedEra === next) return;
-  currentSelectedEra = next;
+export function setSelectedArchiveEras(next: SelectableArchiveEraId[]): void {
+  const deduped = [...new Set(next.filter(isSelectableEraId))];
+  const normalized: SelectableArchiveEraId[] = deduped.length > 0 ? deduped : ["active"];
+  if (
+    normalized.length === currentSelectedEras.length
+    && normalized.every((id, index) => id === currentSelectedEras[index])
+  ) {
+    return;
+  }
+  currentSelectedEras = normalized;
   try {
     if (typeof window !== "undefined") {
-      window.sessionStorage.setItem(SELECTED_ERA_SESSION_KEY, next);
+      window.sessionStorage.setItem(SELECTED_ERAS_SESSION_KEY, JSON.stringify(normalized));
     }
   } catch {
     // Ignore sessionStorage errors.
   }
   notifyEraListeners();
+}
+
+export function toggleSelectedArchiveEra(eraId: SelectableArchiveEraId): void {
+  if (currentSelectedEras.includes(eraId)) {
+    if (currentSelectedEras.length <= 1) return; // Always keep at least 1 era selected
+    setSelectedArchiveEras(currentSelectedEras.filter((item) => item !== eraId));
+  } else {
+    setSelectedArchiveEras([...currentSelectedEras, eraId]);
+  }
+}
+
+export function getSelectedArchiveEra(): ArchiveEraSelection {
+  return currentSelectedEras.length > 1 ? "all" : (currentSelectedEras[0] ?? "active");
+}
+
+export function setSelectedArchiveEra(next: ArchiveEraSelection): void {
+  if (next === "all") {
+    const settings = getCachedArchiveSettings();
+    const allIds: SelectableArchiveEraId[] = ["active"];
+    if (settings.cutoffEnabled) allIds.push("legacy_firestore");
+    for (const meta of settings.archivedSets) {
+      allIds.push(`archiveSet:${meta.id}`);
+    }
+    setSelectedArchiveEras(allIds);
+    return;
+  }
+  setSelectedArchiveEras([next]);
 }
 
 export function subscribeSelectedEra(listener: () => void): () => void {

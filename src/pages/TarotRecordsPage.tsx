@@ -36,8 +36,8 @@ import {
 import { loadRngAuditSummary } from "../features/draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../features/draw/storage/rngAuditCloudSync";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
-import { ArchiveEraBar } from "../features/archive/components/ArchiveEraBar";
 import { ArchiveManagerPanel } from "../features/archive/components/ArchiveManagerPanel";
+import { EraFilterDropdown } from "../features/archive/components/EraFilterDropdown";
 import { useArchiveEra } from "../features/archive/hooks/useArchiveEra";
 import { fetchAllImportedArchiveRecords } from "../features/archive/storage/archiveService";
 import type {
@@ -104,13 +104,13 @@ export function TarotRecordsPage() {
 
   const archive = useArchiveEra(rawRecords);
   const records = archive.eraRecords;
-  const isReadOnlyEra = archive.currentEraOption?.isReadOnly === true;
+  const isReadOnlyEra = archive.selectionSummary.isReadOnlySelection;
 
   useEffect(() => {
     setPage(1);
     setEditingId("");
     setEditFields(null);
-  }, [archive.selectedEra]);
+  }, [archive.selectedErasKey]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -303,7 +303,7 @@ export function TarotRecordsPage() {
   const isPlanBFreshEmpty = !loadingRecords
     && !archive.loadingArchiveData
     && archive.settings.cutoffEnabled
-    && archive.selectedEra === "active"
+    && archive.isOnlyActiveEra
     && records.length === 0;
 
   return (
@@ -377,17 +377,30 @@ export function TarotRecordsPage() {
         />
       ) : null}
 
-      <ArchiveEraBar
-        options={archive.eraOptions}
-        selectedEra={archive.selectedEra}
-        onSelectEra={archive.setSelectedEra}
-        loadingArchiveData={archive.loadingArchiveData}
-        archiveError={archive.archiveError}
-        onOpenManager={() => setArchiveManagerOpen((open) => !open)}
-      />
+      {archive.hasMultipleEras ? (
+        <div className="era-standalone-bar" aria-label="資料紀元篩選">
+          <EraFilterDropdown
+            options={archive.eraOptions}
+            selectedEras={archive.selectedEras}
+            summary={archive.selectionSummary}
+            onToggleEra={archive.toggleEra}
+            onSelectSingleEra={archive.selectSingleEra}
+            onSelectAllEras={archive.selectAllEras}
+            loadingArchiveData={archive.loadingArchiveData}
+            archiveError={archive.archiveError}
+            onOpenManager={() => setArchiveManagerOpen((open) => !open)}
+            variant="standalone"
+          />
+          {archive.selectionSummary.isMerged ? (
+            <span className="era-standalone-merged-note" title={archive.selectionSummary.fullTitle}>
+              合併檢視：{archive.selectionSummary.fullTitle}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <section className="ui-stat-grid" aria-label="抽牌資料摘要">
-        <StatCard label="牌卡紀錄" value={records.length} hint={archive.currentEraOption?.shortLabel ?? "已儲存的單張牌"} />
+        <StatCard label="牌卡紀錄" value={records.length} hint={archive.selectionSummary.pillLabel || "已儲存的單張牌"} />
         <StatCard label="觀測單位" value={groupOptions.length} hint="每筆正式觀測包含 5 張牌" />
         <StatCard
           label="最近一筆"
@@ -401,7 +414,11 @@ export function TarotRecordsPage() {
           <div>
             <p className="eyebrow">Records</p>
             <h2 id="records-table-title">
-              {archive.currentEraOption?.isHistorical ? `歷史封存紀錄｜${archive.currentEraOption.shortLabel}` : "已儲存紀錄"}
+              {archive.selectionSummary.isMerged
+                ? `多紀元合併紀錄｜${archive.selectionSummary.pillLabel}`
+                : archive.selectionSummary.isHistoricalOnly
+                  ? `歷史封存紀錄｜${archive.selectionSummary.pillLabel}`
+                  : "已儲存紀錄"}
             </h2>
           </div>
           <span className="status-chip pending">{filteredSummary.appearances} 張牌 · {filteredSummary.groups} 筆觀測</span>
@@ -463,15 +480,15 @@ export function TarotRecordsPage() {
           </div>
         ) : isPlanBFreshEmpty ? (
           <EmptyState
-            title={`Plan B 公平紀元已歸零就緒（${archive.settings.activeEraStartDate.replace(/-/g, "/")} 起）`}
-            description="目前尚無本期的新抽牌紀錄。所有舊公式紀錄與早期檔案均已完整封存，可點擊上方「檢視紀元」隨時回顧。"
+            title={`本期塔羅觀測資料已歸零就緒（${archive.settings.activeEraStartDate.replace(/-/g, "/")} 起）`}
+            description="目前尚無本期的新抽牌紀錄。所有舊公式紀錄與歷史封存檔均已完整保留，可透過上方「檢視紀元」下拉選單隨時回顧或合併檢視。"
             action={(
               <div className="archive-empty-actions">
-                <a className="primary-button button-link" href="#/draw">前往 Plan B 抽牌</a>
+                <a className="primary-button button-link" href="#/draw">前往抽牌工具</a>
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => archive.setSelectedEra("legacy_firestore")}
+                  onClick={() => archive.selectSingleEra("legacy_firestore")}
                 >
                   回顧封存舊公式資料
                 </button>

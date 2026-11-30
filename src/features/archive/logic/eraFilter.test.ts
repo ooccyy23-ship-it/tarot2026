@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 import { createDefaultArchiveSettings, type ArchiveSettings } from "../types/archive";
-import { buildArchiveEraOptions, filterFirestoreRecordsByEra, resolveEraRecords } from "./eraFilter";
+import {
+  buildArchiveEraOptions,
+  filterFirestoreRecordsByEra,
+  formatDisplayEraLabel,
+  normalizeSelectedEras,
+  resolveEraRecords,
+  resolveMultiEraRecords,
+  summarizeSelectedEras,
+} from "./eraFilter";
 
 function makeRecord(id: string, groupId: string, observationDate: string, archiveSetId?: string): ParsedTarotRecord {
   return {
@@ -42,6 +50,7 @@ describe("eraFilter", () => {
     cutoffEnabled: true,
     legacyCutoffDate: "2026-11-30",
     activeEraStartDate: "2026-12-01",
+    activeEraLabel: "本期｜Plan B 公平時期（2026/12/01 起）",
     archivedSets: [
       {
         id: "arc-p1",
@@ -57,7 +66,7 @@ describe("eraFilter", () => {
     ],
   };
 
-  it("cuts off <= 2026-11-30 into legacy_firestore and >= 2026-12-01 into active Plan B era", () => {
+  it("cuts off <= 2026-11-30 into legacy_firestore and >= 2026-12-01 into active era", () => {
     const active = filterFirestoreRecordsByEra(firestoreRecords, enabledSettings, "active");
     const legacy = filterFirestoreRecordsByEra(firestoreRecords, enabledSettings, "legacy_firestore");
 
@@ -65,7 +74,13 @@ describe("eraFilter", () => {
     expect(legacy.map((r) => r.observationDate)).toEqual(["2026-07-24", "2026-11-30"]);
   });
 
-  it("resolves imported archive set and merged all-era records cleanly", () => {
+  it("normalizes legacy active and period-1 era display names", () => {
+    expect(formatDisplayEraLabel("本期｜Plan B 公平時期（2026/12/01 起）", "active")).toBe("本期塔羅觀測資料");
+    expect(formatDisplayEraLabel("本期 Plan B（12/01 起）", "active")).toBe("本期塔羅觀測資料");
+    expect(formatDisplayEraLabel("封存第 1 期｜2026/02–03 早期解讀時期", "imported")).toBe("封存第 1 期｜2026/02–03 舊公式時期");
+  });
+
+  it("resolves imported archive set, arbitrary multi-era subsets, and all-era records cleanly", () => {
     const p1 = resolveEraRecords({
       firestoreRecords,
       importedRecordsBySetId: { "arc-p1": importedRecords },
@@ -73,6 +88,15 @@ describe("eraFilter", () => {
       era: "archiveSet:arc-p1",
     });
     expect(p1.map((r) => r.id)).toEqual(["a1"]);
+
+    // Arbitrary checkbox combination: 本期塔羅觀測資料 + 封存第 1 期舊公式
+    const activePlusP1 = resolveMultiEraRecords({
+      firestoreRecords,
+      importedRecordsBySetId: { "arc-p1": importedRecords },
+      settings: enabledSettings,
+      selectedEras: ["active", "archiveSet:arc-p1"],
+    });
+    expect(activePlusP1.map((r) => r.id).sort()).toEqual(["a1", "r3", "r4"]);
 
     const merged = resolveEraRecords({
       firestoreRecords,
@@ -83,13 +107,36 @@ describe("eraFilter", () => {
     expect(merged).toHaveLength(5);
   });
 
-  it("builds 4 era options when cutoff is enabled and 1 archive set is imported", () => {
+  it("builds selectable checkbox era options without a rigid all pseudo-option", () => {
     const options = buildArchiveEraOptions(enabledSettings, firestoreRecords);
-    expect(options.map((o) => o.id)).toEqual(["active", "legacy_firestore", "archiveSet:arc-p1", "all"]);
+    expect(options.map((o) => o.id)).toEqual(["active", "legacy_firestore", "archiveSet:arc-p1"]);
+    expect(options[0].label).toBe("本期塔羅觀測資料");
     expect(options[0].recordCount).toBe(2);
     expect(options[1].recordCount).toBe(2);
     expect(options[1].shortLabel).toBe(enabledSettings.legacyEraLabel);
+    expect(options[2].label).toBe("封存第 1 期｜2026/02–03 舊公式時期");
     expect(options[2].isReadOnly).toBe(true);
-    expect(options[3].recordCount).toBe(5);
+  });
+
+  it("normalizes and summarizes multi-era checkbox selections", () => {
+    const options = buildArchiveEraOptions(enabledSettings, firestoreRecords);
+    expect(normalizeSelectedEras(["active", "archiveSet:missing", "active"], enabledSettings)).toEqual(["active"]);
+
+    const onlyActive = summarizeSelectedEras(options, ["active"]);
+    expect(onlyActive.isOnlyActive).toBe(true);
+    expect(onlyActive.isMerged).toBe(false);
+    expect(onlyActive.pillLabel).toBe("本期塔羅觀測資料");
+
+    const customMerge = summarizeSelectedEras(options, ["active", "archiveSet:arc-p1"]);
+    expect(customMerge.isMerged).toBe(true);
+    expect(customMerge.isAllSelected).toBe(false);
+    expect(customMerge.pillLabel).toBe("已合併 2 個紀元");
+    expect(customMerge.totalGroupCount).toBe(3);
+    expect(customMerge.fullTitle).toBe("本期塔羅觀測資料 ＋ 封存第 1 期｜2026/02–03 舊公式時期");
+
+    const allMerge = summarizeSelectedEras(options, ["active", "legacy_firestore", "archiveSet:arc-p1"]);
+    expect(allMerge.isAllSelected).toBe(true);
+    expect(allMerge.pillLabel).toBe("全部紀元合併（3 期）");
+    expect(allMerge.totalGroupCount).toBe(5);
   });
 });

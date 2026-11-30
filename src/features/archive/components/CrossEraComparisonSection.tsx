@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 import { buildCrossEraComparison, type EraDatasetInput, type UniformityStatus } from "../logic/crossEraComparison";
-import { filterFirestoreRecordsByEra } from "../logic/eraFilter";
+import { filterFirestoreRecordsByEra, formatDisplayEraLabel } from "../logic/eraFilter";
 import {
   fetchAllImportedArchiveRecords,
   getAllCachedImportedArchiveRecords,
@@ -74,32 +74,35 @@ export function CrossEraComparisonSection({
     // Chronological order: imported archived sets (oldest first) -> legacy Firestore -> active Plan B
     const sortedSets = [...settings.archivedSets].sort((a, b) => a.dateFrom.localeCompare(b.dateFrom));
     for (const meta of sortedSets) {
+      const displayLabel = formatDisplayEraLabel(meta.label);
       list.push({
         id: `archiveSet:${meta.id}`,
-        label: meta.label,
-        shortLabel: meta.label,
+        label: displayLabel,
+        shortLabel: displayLabel,
         records: importedBySetId[meta.id] ?? [],
       });
     }
 
     if (settings.cutoffEnabled) {
+      const legacyDisplay = formatDisplayEraLabel(settings.legacyEraLabel);
+      const activeDisplay = formatDisplayEraLabel(settings.activeEraLabel, "active");
       list.push({
         id: "legacy_firestore",
-        label: settings.legacyEraLabel,
-        shortLabel: settings.legacyEraLabel,
+        label: legacyDisplay,
+        shortLabel: legacyDisplay,
         records: filterFirestoreRecordsByEra(firestoreRecords, settings, "legacy_firestore"),
       });
       list.push({
         id: "active",
-        label: settings.activeEraLabel,
-        shortLabel: `本期 Plan B（${settings.activeEraStartDate.slice(5).replace("-", "/")} 起）`,
+        label: activeDisplay,
+        shortLabel: activeDisplay,
         records: filterFirestoreRecordsByEra(firestoreRecords, settings, "active"),
       });
     } else {
       list.push({
         id: "active",
-        label: "目前雲端紀錄",
-        shortLabel: "目前雲端紀錄",
+        label: "本期塔羅觀測資料",
+        shortLabel: "本期塔羅觀測資料",
         records: firestoreRecords,
       });
     }
@@ -119,7 +122,7 @@ export function CrossEraComparisonSection({
         <div>
           <p className="eyebrow">Cross-Era Comparison</p>
           <h2 id="cross-era-title">跨紀元並排對照</h2>
-          <p>並排比較各期（封存第 1 期、第 2 期舊公式、本期 Plan B）的均勻度檢定、花色結構、真正跨期核心高頻牌與十大構念走勢。</p>
+          <p>並排比較各期（封存第 1 期舊公式、第 2 期舊公式、本期塔羅觀測資料等）的均勻度檢定、花色結構、真正跨期核心高頻牌與十大構念走勢。</p>
         </div>
         <button
           type="button"

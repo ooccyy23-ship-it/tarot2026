@@ -112,7 +112,7 @@ export default function DashboardLiveSummary() {
             </h2>
             <p>
               {archiveSettings.cutoffEnabled
-                ? `自 ${archiveSettings.activeEraStartDate.replace(/-/g, "/")} 起的新抽牌將計入本期統計；先前舊公式資料（${legacyStats?.groupCount ?? 0} 組）與早期解讀檔皆已封存供隨時回顧。`
+                ? `自 ${archiveSettings.activeEraStartDate.replace(/-/g, "/")} 起的新抽牌將計入本期塔羅觀測資料；先前舊公式資料（${legacyStats?.groupCount ?? 0} 組）與第 1 期舊公式檔皆已封存供隨時回顧或合併分析。`
                 : "完成一次五抽並匯入，首頁就會自動顯示累計規模、近七日統計與本週構念摘要。"}
             </p>
           </div>
@@ -222,7 +222,7 @@ export default function DashboardLiveSummary() {
       {archivedEraCount > 0 ? (
         <div className="dashboard-archive-footer">
           <span>
-            另有 <strong>{archivedEraCount}</strong> 個歷史封存紀元（獨立保存，不計入本期 Plan B 統計）
+            另有 <strong>{archivedEraCount}</strong> 個歷史封存紀元（獨立保存，可於分析頁勾選合併檢視）
           </span>
           <a
             className="ghost-button compact-button button-link"

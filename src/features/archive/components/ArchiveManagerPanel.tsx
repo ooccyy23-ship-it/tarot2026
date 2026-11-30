@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { inspectTarotBackupJson, type BackupInspectionResult } from "../../records/logic/inspectBackupJson";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
-import { countActiveEraRecords, countLegacyRecords } from "../logic/eraFilter";
+import { countActiveEraRecords, countLegacyRecords, formatDisplayEraLabel } from "../logic/eraFilter";
 import { parseHistoricalArchiveCsv, parseHistoricalArchiveMatrix } from "../logic/parseHistoricalArchive";
 import { readXlsxFirstSheetRows } from "../logic/readXlsxRows";
 import {
@@ -14,6 +14,7 @@ import {
   type ArchiveCloudStatus,
 } from "../storage/archiveService";
 import {
+  DEFAULT_ACTIVE_ERA_LABEL,
   DEFAULT_IMPORTED_ERA_LABEL,
   DEFAULT_LEGACY_CUTOFF_DATE,
   type ArchiveSettings,
@@ -85,7 +86,7 @@ export function ArchiveManagerPanel({
       const result = await activatePlanBCutoff({
         cutoffDate,
         activeStartDate,
-        activeEraLabel: `本期｜Plan B 公平時期（${activeStartDate.replace(/-/g, "/")} 起）`,
+        activeEraLabel: DEFAULT_ACTIVE_ERA_LABEL,
         legacyEraLabel: legacyLabel.trim() || `封存第 2 期｜${cutoffDate.replace(/-/g, "/")} 前舊公式時期`,
         resetRngAudit,
       });
@@ -223,7 +224,7 @@ export function ArchiveManagerPanel({
         <div>
           <p className="eyebrow">Era Archive &amp; Reset</p>
           <h2 id="archive-manager-title">資料封存、Plan B 歸零與歷史檔案匯入</h2>
-          <p>所有舊資料皆以「非破壞性切點」封存，不會刪除任何紀錄；歷史檔僅寫入您的私人雲端帳號，不納入本期 Plan B 統計。</p>
+          <p>所有舊資料皆以「非破壞性切點」封存，不會刪除任何紀錄；歷史檔僅寫入您的私人雲端帳號，預設不納入本期塔羅觀測資料，可隨時於分析頁勾選合併檢視。</p>
         </div>
         <button type="button" className="ghost-button compact-button" onClick={onClose}>
           收合面板
@@ -256,7 +257,7 @@ export function ArchiveManagerPanel({
               <strong>{legacyPreview.groupCount} 組 · {legacyPreview.recordCount} 張牌</strong>
             </div>
             <div>
-              <span>保留於本期 Plan B（≥ {activeStartDate.replace(/-/g, "/")}）</span>
+              <span>保留於本期塔羅觀測資料（≥ {activeStartDate.replace(/-/g, "/")}）</span>
               <strong>{activePreview.groupCount} 組 · {activePreview.recordCount} 張牌</strong>
             </div>
           </div>
@@ -409,10 +410,12 @@ export function ArchiveManagerPanel({
         <div className="archive-sets-list">
           <h3>已匯入的私人歷史封存集</h3>
           <div className="archive-sets-grid">
-            {settings.archivedSets.map((setMeta) => (
+            {settings.archivedSets.map((setMeta) => {
+              const displayLabel = formatDisplayEraLabel(setMeta.label);
+              return (
               <article key={setMeta.id} className="archive-set-item">
                 <div>
-                  <strong>{setMeta.label}</strong>
+                  <strong>{displayLabel}</strong>
                   <p>
                     {setMeta.dateFrom.replace(/-/g, "/")} – {setMeta.dateTo.replace(/-/g, "/")}
                     {" · "}
@@ -435,13 +438,14 @@ export function ArchiveManagerPanel({
                     type="button"
                     className="danger-button compact-button"
                     disabled={Boolean(busyAction)}
-                    onClick={() => void handleDeleteArchiveSet(setMeta.id, setMeta.label)}
+                    onClick={() => void handleDeleteArchiveSet(setMeta.id, displayLabel)}
                   >
                     刪除
                   </button>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         </div>
       ) : null}

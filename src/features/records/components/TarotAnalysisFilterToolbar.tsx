@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { EraFilterDropdown, type EraFilterDropdownProps } from "../../archive/components/EraFilterDropdown";
 import type { TarotRecordImportSourceFilter, TarotRecordType } from "../types/tarotRecord";
 
 type OpenPanel = "scope" | "date" | null;
@@ -12,8 +13,7 @@ type TarotAnalysisFilterToolbarProps = {
   groupCount: number;
   recordType: TarotRecordType | "";
   importSource?: TarotRecordImportSourceFilter;
-  eraLabel?: string;
-  isHistoricalEra?: boolean;
+  eraDropdown?: Omit<EraFilterDropdownProps, "variant">;
   onDateFromChange: (value: string) => void;
   onDateToChange: (value: string) => void;
   onRecordTypeChange: (value: TarotRecordType | "") => void;
@@ -35,8 +35,7 @@ export function TarotAnalysisFilterToolbar({
   groupCount,
   recordType,
   importSource = "",
-  eraLabel,
-  isHistoricalEra = false,
+  eraDropdown,
   onDateFromChange,
   onDateToChange,
   onRecordTypeChange,
@@ -86,7 +85,8 @@ export function TarotAnalysisFilterToolbar({
   }, [openPanel]);
 
   const style = { "--analytics-sticky-top": `${headerHeight}px` } as CSSProperties;
-  const dateLabel = `${compactDate(dateFrom)}–${compactDate(dateTo)}`;
+  const hasDateBounds = Boolean(dateFrom || dateTo || minimumDate || maximumDate);
+  const dateLabel = hasDateBounds ? `${compactDate(dateFrom)}–${compactDate(dateTo)}` : "尚無日期";
 
   return (
     <>
@@ -97,15 +97,8 @@ export function TarotAnalysisFilterToolbar({
         style={style}
         aria-label="統計分析篩選工具列"
       >
-        {eraLabel ? (
-          <div className={`analytics-filter-era-pill${isHistoricalEra ? " is-historical" : " is-active-era"}`} title={`目前檢視紀元：${eraLabel}`}>
-            {isHistoricalEra ? (
-              <span className="archive-era-glyph is-archive" aria-hidden="true">◷</span>
-            ) : (
-              <i className="archive-era-dot is-live" aria-hidden="true" />
-            )}
-            <strong>{eraLabel}</strong>
-          </div>
+        {eraDropdown ? (
+          <EraFilterDropdown {...eraDropdown} variant="toolbar" />
         ) : null}
 
         <div className="analytics-filter-control">
@@ -133,6 +126,7 @@ export function TarotAnalysisFilterToolbar({
           <span>日期範圍</span>
           <button
             type="button"
+            disabled={!hasDateBounds}
             aria-expanded={openPanel === "date"}
             aria-controls="analytics-date-picker"
             onClick={() => setOpenPanel((current) => current === "date" ? null : "date")}

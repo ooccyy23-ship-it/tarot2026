@@ -1,25 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
-import { buildArchiveEraOptions, normalizeSelectedEra, resolveEraRecords } from "../logic/eraFilter";
+import {
+  buildArchiveEraOptions,
+  normalizeSelectedEras,
+  resolveMultiEraRecords,
+  summarizeSelectedEras,
+} from "../logic/eraFilter";
 import {
   fetchAllImportedArchiveRecords,
   fetchArchiveSettings,
-  fetchImportedArchiveRecords,
   getAllCachedImportedArchiveRecords,
   getCachedArchiveCloudStatus,
   getCachedArchiveSettings,
-  getSelectedArchiveEra,
+  getSelectedArchiveEras,
   setSelectedArchiveEra,
+  setSelectedArchiveEras,
   subscribeArchiveSettings,
   subscribeSelectedEra,
+  toggleSelectedArchiveEra,
   type ArchiveCloudStatus,
 } from "../storage/archiveService";
-import { extractArchiveSetId, type ArchiveEraSelection, type ArchiveSettings } from "../types/archive";
+import {
+  extractArchiveSetId,
+  type ArchiveEraSelection,
+  type ArchiveSettings,
+  type SelectableArchiveEraId,
+} from "../types/archive";
 
 export function useArchiveEra(firestoreRecords: ParsedTarotRecord[]) {
   const [settings, setSettings] = useState<ArchiveSettings>(() => getCachedArchiveSettings());
   const [cloudStatus, setCloudStatus] = useState<ArchiveCloudStatus>(() => getCachedArchiveCloudStatus());
-  const [selectedEraRaw, setSelectedEraRaw] = useState<ArchiveEraSelection>(() => getSelectedArchiveEra());
+  const [selectedErasRaw, setSelectedErasRaw] = useState<SelectableArchiveEraId[]>(() => getSelectedArchiveEras());
   const [importedBySetId, setImportedBySetId] = useState<Record<string, ParsedTarotRecord[]>>(
     () => getAllCachedImportedArchiveRecords(),
   );
@@ -39,7 +50,7 @@ export function useArchiveEra(firestoreRecords: ParsedTarotRecord[]) {
       setCloudStatus(getCachedArchiveCloudStatus());
     });
     const unsubEra = subscribeSelectedEra(() => {
-      setSelectedEraRaw(getSelectedArchiveEra());
+      setSelectedErasRaw(getSelectedArchiveEras());
     });
     return () => {
       active = false;
@@ -48,95 +59,108 @@ export function useArchiveEra(firestoreRecords: ParsedTarotRecord[]) {
     };
   }, []);
 
-  const selectedEra = useMemo(
-    () => normalizeSelectedEra(selectedEraRaw, settings),
-    [selectedEraRaw, settings],
+  const selectedEras = useMemo(
+    () => normalizeSelectedEras(selectedErasRaw, settings),
+    [selectedErasRaw, settings],
   );
+
+  const selectedErasKey = useMemo(() => selectedEras.join("|"), [selectedEras]);
 
   const archivedSetIdsKey = useMemo(
     () => settings.archivedSets.map((meta) => meta.id).join("|"),
     [settings.archivedSets],
   );
 
+  // Fetch any checked imported archive sets that are not yet cached in memory
   useEffect(() => {
     const reqId = ++requestIdRef.current;
-    const setId = extractArchiveSetId(selectedEra);
+    const requestedSetIds = selectedEras
+      .map((era) => extractArchiveSetId(era))
+      .filter((id): id is string => Boolean(id));
+
+    if (requestedSetIds.length === 0) {
+      setLoadingArchiveData(false);
+      return;
+    }
+
     const cachedMap = getAllCachedImportedArchiveRecords();
+    const missingMetas = requestedSetIds
+      .filter((id) => !cachedMap[id])
+      .map((id) => settings.archivedSets.find((meta) => meta.id === id))
+      .filter((meta): meta is NonNullable<typeof meta> => Boolean(meta));
 
-    if (setId) {
-      if (cachedMap[setId]) {
-        setImportedBySetId((prev) => (prev[setId] === cachedMap[setId] ? prev : { ...prev, [setId]: cachedMap[setId] }));
-        setLoadingArchiveData(false);
-        return;
-      }
-      setLoadingArchiveData(true);
-      setArchiveError("");
-      void fetchImportedArchiveRecords(setId)
-        .then((items) => {
-          if (requestIdRef.current !== reqId) return;
-          setImportedBySetId((prev) => ({ ...prev, [setId]: items }));
-        })
-        .catch((reason) => {
-          if (requestIdRef.current !== reqId) return;
-          setArchiveError(reason instanceof Error ? reason.message : "無法載入歷史封存紀錄。");
-        })
-        .finally(() => {
-          if (requestIdRef.current === reqId) setLoadingArchiveData(false);
-        });
+    if (missingMetas.length === 0) {
+      setImportedBySetId((prev) => {
+        const needsUpdate = requestedSetIds.some((id) => prev[id] !== cachedMap[id]);
+        if (!needsUpdate) return prev;
+        const next = { ...prev };
+        for (const id of requestedSetIds) next[id] = cachedMap[id];
+        return next;
+      });
+      setLoadingArchiveData(false);
       return;
     }
 
-    if (selectedEra === "all" && settings.archivedSets.length > 0) {
-      const missing = settings.archivedSets.filter((meta) => !cachedMap[meta.id]);
-      if (missing.length === 0) {
-        setImportedBySetId((prev) => ({ ...prev, ...cachedMap }));
-        setLoadingArchiveData(false);
-        return;
-      }
-      setLoadingArchiveData(true);
-      setArchiveError("");
-      void fetchAllImportedArchiveRecords(missing)
-        .then((loaded) => {
-          if (requestIdRef.current !== reqId) return;
-          setImportedBySetId((prev) => ({ ...prev, ...cachedMap, ...loaded }));
-        })
-        .catch((reason) => {
-          if (requestIdRef.current !== reqId) return;
-          setArchiveError(reason instanceof Error ? reason.message : "無法載入部分歷史封存紀錄。");
-        })
-        .finally(() => {
-          if (requestIdRef.current === reqId) setLoadingArchiveData(false);
-        });
-      return;
-    }
-
-    setLoadingArchiveData(false);
-  }, [archivedSetIdsKey, selectedEra]);
+    setLoadingArchiveData(true);
+    setArchiveError("");
+    void fetchAllImportedArchiveRecords(missingMetas)
+      .then((loaded) => {
+        if (requestIdRef.current !== reqId) return;
+        setImportedBySetId((prev) => ({ ...prev, ...cachedMap, ...loaded }));
+      })
+      .catch((reason) => {
+        if (requestIdRef.current !== reqId) return;
+        setArchiveError(reason instanceof Error ? reason.message : "無法載入歷史封存紀錄。");
+      })
+      .finally(() => {
+        if (requestIdRef.current === reqId) setLoadingArchiveData(false);
+      });
+  }, [archivedSetIdsKey, selectedEras, settings.archivedSets]);
 
   const eraOptions = useMemo(
     () => buildArchiveEraOptions(settings, firestoreRecords),
     [firestoreRecords, settings],
   );
 
-  const currentEraOption = useMemo(
-    () => eraOptions.find((item) => item.id === selectedEra) ?? eraOptions[0],
-    [eraOptions, selectedEra],
+  const selectionSummary = useMemo(
+    () => summarizeSelectedEras(eraOptions, selectedEras),
+    [eraOptions, selectedEras],
   );
 
-  const eraRecords = useMemo(() => resolveEraRecords({
+  const currentEraOption = selectionSummary.selectedOptions[0] ?? eraOptions[0];
+  const selectedEra: ArchiveEraSelection = selectedEras.length > 1 ? "all" : (selectedEras[0] ?? "active");
+
+  const selectAllEras = useCallback(() => {
+    const allIds = eraOptions.map((opt) => opt.id as SelectableArchiveEraId);
+    setSelectedArchiveEras(allIds);
+  }, [eraOptions]);
+
+  const selectSingleEra = useCallback((eraId: SelectableArchiveEraId) => {
+    setSelectedArchiveEras([eraId]);
+  }, []);
+
+  const eraRecords = useMemo(() => resolveMultiEraRecords({
     firestoreRecords,
     importedRecordsBySetId: importedBySetId,
     settings,
-    era: selectedEra,
-  }), [firestoreRecords, importedBySetId, selectedEra, settings]);
+    selectedEras,
+  }), [firestoreRecords, importedBySetId, selectedEras, settings]);
 
   return {
     settings,
     cloudStatus,
     selectedEra,
+    selectedEras,
+    selectedErasKey,
     setSelectedEra: setSelectedArchiveEra,
+    setSelectedEras: setSelectedArchiveEras,
+    toggleEra: toggleSelectedArchiveEra,
+    selectSingleEra,
+    selectAllEras,
     eraOptions,
     currentEraOption,
+    selectionSummary,
+    isOnlyActiveEra: selectionSummary.isOnlyActive,
     eraRecords,
     loadingArchiveData,
     archiveError,

@@ -39,7 +39,7 @@ export function useTarotAnalysisRecords() {
         ? { ...current, dateFrom: "", dateTo: "" }
         : current
     ));
-  }, [archive.selectedEra]);
+  }, [archive.selectedErasKey]);
 
   const sourceScope = useMemo(() => analyticsScopeSummary(records, calculatedAt), [calculatedAt, records]);
   const filteredRecords = useMemo(() => filterTarotRecords(records, filters), [filters, records]);
@@ -66,6 +66,7 @@ export function useTarotAnalysisRecords() {
     rawRecords,
     filteredRecords,
     comparisonRecords,
+    initialLoading: loading,
     loading: loading || archive.loadingArchiveData,
     error: error || archive.archiveError,
     archive,

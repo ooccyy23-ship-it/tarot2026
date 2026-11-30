@@ -2,15 +2,18 @@ import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 
 export const DEFAULT_LEGACY_CUTOFF_DATE = "2026-11-30";
 export const DEFAULT_ACTIVE_ERA_START_DATE = "2026-12-01";
-export const DEFAULT_ACTIVE_ERA_LABEL = "本期｜Plan B 公平時期（2026/12/01 起）";
+export const DEFAULT_ACTIVE_ERA_LABEL = "本期塔羅觀測資料";
 export const DEFAULT_LEGACY_ERA_LABEL = "封存第 2 期｜2026/07–11 舊公式時期";
-export const DEFAULT_IMPORTED_ERA_LABEL = "封存第 1 期｜2026/02–03 早期解讀時期";
+export const DEFAULT_IMPORTED_ERA_LABEL = "封存第 1 期｜2026/02–03 舊公式時期";
 
-export type ArchiveEraSelection =
+export type SelectableArchiveEraId =
   | "active"
   | "legacy_firestore"
-  | "all"
   | `archiveSet:${string}`;
+
+export type ArchiveEraSelection =
+  | SelectableArchiveEraId
+  | "all";
 
 export type ImportedArchiveSetMeta = {
   id: string;

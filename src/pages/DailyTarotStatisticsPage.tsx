@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
-import { ArchiveEraBar } from "../features/archive/components/ArchiveEraBar";
+import { EraFilterDropdown } from "../features/archive/components/EraFilterDropdown";
 import { useArchiveEra } from "../features/archive/hooks/useArchiveEra";
 import {
   calculateDailyTarotStatistics,
@@ -48,7 +48,7 @@ export function DailyTarotStatisticsPage() {
 
   useEffect(() => {
     setExpandedDates(new Set());
-  }, [archive.selectedEra]);
+  }, [archive.selectedErasKey]);
 
   const allStatistics = useMemo(() => calculateDailyTarotStatistics(records), [records]);
   const statistics = useMemo(
@@ -74,32 +74,39 @@ export function DailyTarotStatisticsPage() {
         actions={<a className="secondary-button button-link" href="#/analytics">返回統計分析</a>}
       />
 
-      <ArchiveEraBar
-        options={archive.eraOptions}
-        selectedEra={archive.selectedEra}
-        onSelectEra={archive.setSelectedEra}
-        loadingArchiveData={archive.loadingArchiveData}
-        archiveError={archive.archiveError}
-      />
-
       <section className="panel records-daily-detail-panel">
         <div className="records-daily-detail-heading">
           <div>
             <p className="eyebrow">Date Range</p>
             <h2>每日統計明細</h2>
           </div>
-          <div className="records-daily-range" role="group" aria-label="統計時間範圍">
-            {ranges.map((item) => (
-              <button
-                className={range === item.value ? "is-active" : ""}
-                type="button"
-                key={item.value}
-                aria-pressed={range === item.value}
-                onClick={() => { setRange(item.value); setExpandedDates(new Set()); }}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="records-daily-controls">
+            {archive.hasMultipleEras ? (
+              <EraFilterDropdown
+                options={archive.eraOptions}
+                selectedEras={archive.selectedEras}
+                summary={archive.selectionSummary}
+                onToggleEra={archive.toggleEra}
+                onSelectSingleEra={archive.selectSingleEra}
+                onSelectAllEras={archive.selectAllEras}
+                loadingArchiveData={archive.loadingArchiveData}
+                archiveError={archive.archiveError}
+                variant="standalone"
+              />
+            ) : null}
+            <div className="records-daily-range" role="group" aria-label="統計時間範圍">
+              {ranges.map((item) => (
+                <button
+                  className={range === item.value ? "is-active" : ""}
+                  type="button"
+                  key={item.value}
+                  aria-pressed={range === item.value}
+                  onClick={() => { setRange(item.value); setExpandedDates(new Set()); }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

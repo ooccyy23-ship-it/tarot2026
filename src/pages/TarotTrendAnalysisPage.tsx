@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
-import { ArchiveEraBar } from "../features/archive/components/ArchiveEraBar";
 import { TarotAnalysisFilterToolbar } from "../features/records/components/TarotAnalysisFilterToolbar";
 import { useTarotAnalysisRecords } from "../features/records/hooks/useTarotAnalysisRecords";
 import { TREND_CONSTRUCT_IDS } from "../features/trends/constants/constructTaxonomy";
@@ -24,41 +23,65 @@ export function TarotTrendAnalysisPage() {
 
   const defaultSelectionKey = defaultSelection.join("|");
   useEffect(() => { setSelected(defaultSelection); }, [defaultSelectionKey]);
-  useEffect(() => { setDrilldown(null); }, [analysis.effectiveDateFrom, analysis.effectiveDateTo, analysis.recordType, analysis.archive.selectedEra]);
+  useEffect(() => { setDrilldown(null); }, [analysis.effectiveDateFrom, analysis.effectiveDateTo, analysis.recordType, analysis.archive.selectedErasKey]);
 
   const isPlanBFreshEmpty = analysis.archive.settings.cutoffEnabled
-    && analysis.archive.selectedEra === "active"
+    && analysis.archive.isOnlyActiveEra
     && analysis.records.length === 0;
+
+  const eraDropdown = analysis.archive.hasMultipleEras
+    ? {
+        options: analysis.archive.eraOptions,
+        selectedEras: analysis.archive.selectedEras,
+        summary: analysis.archive.selectionSummary,
+        onToggleEra: analysis.archive.toggleEra,
+        onSelectSingleEra: analysis.archive.selectSingleEra,
+        onSelectAllEras: analysis.archive.selectAllEras,
+        loadingArchiveData: analysis.archive.loadingArchiveData,
+        archiveError: analysis.archive.archiveError,
+      }
+    : undefined;
 
   return (
     <main className="content-page records-page records-analysis-page trend-analysis-page">
       <PageHeader eyebrow="Trend Analysis" title="趨勢分析" description="以固定七日週期觀察研究構念占比的時間變化，並保留從構念、牌卡到原始紀錄的追溯鏈。" />
       {analysis.error ? <p className="status-message error" role="alert">{analysis.error}</p> : null}
 
-      <ArchiveEraBar
-        options={analysis.archive.eraOptions}
-        selectedEra={analysis.archive.selectedEra}
-        onSelectEra={analysis.archive.setSelectedEra}
-        loadingArchiveData={analysis.archive.loadingArchiveData}
-        archiveError={analysis.archive.archiveError}
-      />
+      {!analysis.initialLoading && !analysis.error ? (
+        <TarotAnalysisFilterToolbar
+          dateFrom={analysis.effectiveDateFrom}
+          dateTo={analysis.effectiveDateTo}
+          minimumDate={analysis.sourceScope.dateFrom}
+          maximumDate={analysis.sourceScope.dateTo}
+          cardCount={analysis.filteredScope.cardCount}
+          groupCount={analysis.filteredScope.groupCount}
+          recordType={analysis.recordType}
+          importSource={analysis.importSource}
+          eraDropdown={eraDropdown}
+          onDateFromChange={analysis.updateDateFrom}
+          onDateToChange={analysis.updateDateTo}
+          onRecordTypeChange={analysis.updateRecordType}
+          onImportSourceChange={analysis.updateImportSource}
+          onReset={analysis.resetFilters}
+        />
+      ) : null}
 
       {analysis.loading ? <section className="panel records-placeholder"><strong>正在載入趨勢資料…</strong></section> : analysis.error ? null : analysis.records.length === 0 ? (
         <section className="panel">
           <EmptyState
             title={isPlanBFreshEmpty
-              ? `Plan B 公平紀元已歸零就緒（${analysis.archive.settings.activeEraStartDate.replace(/-/g, "/")} 起）`
+              ? `本期塔羅觀測資料已歸零就緒（${analysis.archive.settings.activeEraStartDate.replace(/-/g, "/")} 起）`
               : "尚無可分析的資料"}
             description={isPlanBFreshEmpty
-              ? "完成本期抽牌後即可建立 Plan B 七日趨勢；也可透過上方紀元切換器回顧歷史封存時期的構念走勢。"
+              ? "完成本期抽牌後即可建立七日趨勢；也可透過上方「檢視紀元」下拉選單勾選歷史封存時期或合併分析。"
               : "先儲存正式抽牌紀錄，即可建立七日趨勢分析。"}
             action={isPlanBFreshEmpty ? (
               <div className="archive-empty-actions">
-                <a className="primary-button button-link" href="#/draw">前往 Plan B 抽牌</a>
+                <a className="primary-button button-link" href="#/draw">前往抽牌工具</a>
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => analysis.archive.setSelectedEra("legacy_firestore")}
+                  onClick={() => analysis.archive.selectSingleEra("legacy_firestore")}
                 >
                   回顧封存舊公式趨勢
                 </button>
@@ -68,7 +91,6 @@ export function TarotTrendAnalysisPage() {
         </section>
       ) : (
         <>
-          <TarotAnalysisFilterToolbar dateFrom={analysis.effectiveDateFrom} dateTo={analysis.effectiveDateTo} minimumDate={analysis.sourceScope.dateFrom} maximumDate={analysis.sourceScope.dateTo} cardCount={analysis.filteredScope.cardCount} groupCount={analysis.filteredScope.groupCount} recordType={analysis.recordType} importSource={analysis.importSource} eraLabel={analysis.archive.hasMultipleEras ? analysis.archive.currentEraOption?.shortLabel : undefined} isHistoricalEra={analysis.archive.currentEraOption?.isHistorical} onDateFromChange={analysis.updateDateFrom} onDateToChange={analysis.updateDateTo} onRecordTypeChange={analysis.updateRecordType} onImportSourceChange={analysis.updateImportSource} onReset={analysis.resetFilters} />
           <section className="trend-method-note" aria-label="趨勢分析方法與映射覆蓋率"><span>週期策略：{CALENDAR_WEEK_MONDAY_STRATEGY.label}</span><span>映射覆蓋：{trend.coverage.mappedCatalogCards} / 78 張牌</span><span>目前資料：{trend.coverage.mappedRecordCards} 張有效構念牌，{trend.coverage.unassignedRecordCards} 張未分配</span></section>
           {trend.coverage.unassignedCatalogCards > 0 ? <p className="status-message warning" role="status">目前缺少完整 N Model 牌義資料；{trend.coverage.unassignedCatalogCards} 張牌保留為 UNASSIGNED，不納入構念占比分母。</p> : null}
           <TrendSummary summary={trend.summary} />
