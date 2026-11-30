@@ -27,7 +27,6 @@ type FinalResultsProps = {
   openObservationSavedGroupId?: string | null;
   openObservationSavedCode?: string | null;
   openObservationError?: string | null;
-  onSendToTimeAnalysis?: () => void;
   onRestart?: () => void;
 };
 
@@ -47,7 +46,6 @@ export function FinalResults({
   openObservationSavedGroupId = null,
   openObservationSavedCode = null,
   openObservationError = null,
-  onSendToTimeAnalysis,
   onRestart,
 }: FinalResultsProps) {
   const [copied, setCopied] = useState(false);
@@ -106,7 +104,7 @@ export function FinalResults({
 
   const noteCharCount = countOpenObservationNoteChars(openObsNote);
   const noteLengthValid = isWithinOpenObservationLength(openObsNote);
-  const hasDestinationRow = Boolean(onImport || onSaveOpenObservation || onSendToTimeAnalysis);
+  const hasDestinationRow = Boolean(onImport || onSaveOpenObservation);
 
   return (
     <section className="panel draw-panel final-results-panel">
@@ -185,7 +183,6 @@ export function FinalResults({
                       : "儲存為無題觀測"}
               </button>
             ) : null}
-            {onSendToTimeAnalysis ? <button className="secondary-button" type="button" onClick={onSendToTimeAnalysis}>帶入時間分析</button> : null}
           </div>
         ) : null}
 

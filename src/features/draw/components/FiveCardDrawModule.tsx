@@ -30,7 +30,6 @@ import { buildOpenObservationGroup, createOpenObservationCode, validateOpenObser
 import { requestGeminiOpenObservationNote } from "../../records/logic/geminiOpenObservation";
 import { tarotRecordStorageErrorMessage } from "../../records/storage/tarotRecordError";
 import { loadGeminiApiKey, loadGeminiModel, saveGeminiApiKey } from "../../timeAnalysis/logic/geminiTimeAnalysis";
-import { saveTimeAnalysisPrefill } from "../../timeAnalysis/storage/timeAnalysisDraftStorage";
 
 type Props = {
   fixedTime?: string;
@@ -591,23 +590,7 @@ export function FiveCardDrawModule({
     }
   };
 
-  const handleSendToTimeAnalysis = () => {
-    if (!allCoinsCompleted || !observationDate) return;
-    const date = `${observationDate.getFullYear()}-${String(observationDate.getMonth() + 1).padStart(2, "0")}-${String(observationDate.getDate()).padStart(2, "0")}`;
-    saveTimeAnalysisPrefill({
-      source: "draw_result",
-      observationDate: date,
-      drawTime: timeInput,
-      weekdayLabel: getWeekdayLabel(weekday),
-      formulaMode,
-      cards: cards.map((card, index) => ({
-        position: index + 1,
-        cardName: card.mapping.cardName,
-        orientationLabel: card.orientationResult?.orientation === "reversed" ? "逆位" : "正位",
-      })),
-    });
-    window.location.hash = "/time-analysis";
-  };
+
 
   return (
     <div className="draw-module">
@@ -722,7 +705,6 @@ export function FiveCardDrawModule({
           openObservationSavedGroupId={openObservationSavedGroupId}
           openObservationSavedCode={openObservationSavedCode}
           openObservationError={openObservationError}
-          onSendToTimeAnalysis={handleSendToTimeAnalysis}
           onRestart={lockAfterComplete ? undefined : handleRestart}
         /></div>
       ) : null}
