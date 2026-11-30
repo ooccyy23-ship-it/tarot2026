@@ -16,6 +16,7 @@ import { getTarotRecordService } from "../../records/storage/tarotRecordService"
 import {
   buildTarotGroupFromTimeAnalysis,
   extractTimeAnalysesFromTarotRecords,
+  parseWindowRange,
 } from "../logic/parseTimeAnalysis";
 import { calculateTimeAnalysisOverview } from "../logic/timeAnalysisCalculations";
 import {
@@ -110,7 +111,24 @@ function timestampToIso(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function hydrateWindowDates(windows: TimeAnalysisRecord["windows"]): TimeAnalysisRecord["windows"] {
+  return windows.map((item) => {
+    if (item.startDate && item.endDate) return item;
+    const parsed = parseWindowRange(item.questionText ?? "");
+    if (parsed.startDate && parsed.endDate) {
+      return {
+        ...item,
+        startDate: parsed.startDate,
+        endDate: parsed.endDate,
+        questionText: parsed.rest || item.questionText,
+      };
+    }
+    return item;
+  });
+}
+
 function fromCloudDoc(data: DocumentData, groupId: string): TimeAnalysisRecord {
+  const windows = hydrateWindowDates(Array.isArray(data.windows) ? data.windows : []);
   return {
     groupId,
     ruleVersion: TIME_ANALYSIS_RULE_VERSION,
@@ -119,7 +137,7 @@ function fromCloudDoc(data: DocumentData, groupId: string): TimeAnalysisRecord {
     observationDate: String(data.observationDate ?? ""),
     observationTime: String(data.observationTime ?? ""),
     observationDateTime: String(data.observationDateTime ?? ""),
-    windows: Array.isArray(data.windows) ? data.windows : [],
+    windows,
     reserveCards: Array.isArray(data.reserveCards) ? data.reserveCards : [],
     overallSummary: typeof data.overallSummary === "string" ? data.overallSummary : "",
     analysisSource: data.analysisSource ?? "system",
@@ -188,9 +206,9 @@ export async function listTimeAnalyses(existingTarotRecords?: ParsedTarotRecord[
 
   // Merge priority: cloud > local cache > auto-derived from tarotRecords
   const merged = new Map<string, TimeAnalysisRecord>();
-  for (const item of derivedFromDb) merged.set(item.groupId, item);
-  for (const item of localItems) merged.set(item.groupId, item);
-  for (const item of cloudItems) merged.set(item.groupId, item);
+  for (const item of derivedFromDb) merged.set(item.groupId, { ...item, windows: hydrateWindowDates(item.windows) });
+  for (const item of localItems) merged.set(item.groupId, { ...item, windows: hydrateWindowDates(item.windows) });
+  for (const item of cloudItems) merged.set(item.groupId, { ...item, windows: hydrateWindowDates(item.windows) });
 
   const sorted = [...merged.values()].sort((a, b) =>
     b.observationDateTime.localeCompare(a.observationDateTime),

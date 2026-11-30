@@ -187,7 +187,7 @@ function normalizeWindowYear(rawYear: number): number {
   return rawYear >= 100 && rawYear < 1000 ? rawYear + 1911 : rawYear;
 }
 
-function parseWindowRange(text: string): {
+export function parseWindowRange(text: string): {
   startDate?: string;
   endDate?: string;
   rest: string;

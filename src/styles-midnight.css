@@ -1750,9 +1750,43 @@ select option {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.time-window-grid.cols-4,
+.time-window-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .time-window-grid.cols-5 {
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.time-window-grid.cols-5 .time-window-subcard {
+  padding: 13px 12px;
+  gap: 8px;
+}
+
+.time-window-grid.cols-5 .time-window-top {
+  font-size: 0.7rem;
+}
+
+.time-window-grid.cols-5 .time-window-card-title strong {
+  font-size: 0.96rem;
+}
+
+.time-window-grid.cols-5 .time-window-notes {
+  padding: 8px 9px;
+  font-size: 0.72rem;
+}
+
+.time-window-grid.cols-5 .time-window-outcome label {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.time-window-grid.cols-5 .time-window-outcome select,
+.time-window-grid.cols-5 .time-window-outcome input {
+  width: 100%;
 }
 
 .time-window-subcard {
@@ -1957,6 +1991,11 @@ select option {
   .time-overview-grid,
   .time-window-grid.cols-3 {
     grid-template-columns: 1fr;
+  }
+
+  .time-window-grid.cols-4,
+  .time-window-grid.cols-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
