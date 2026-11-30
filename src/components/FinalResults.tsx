@@ -86,7 +86,6 @@ export function FinalResults({
         </button>
         {onImport ? <button className="secondary-button" type="button" onClick={onImport}>匯入抽牌紀錄</button> : null}
         {onSaveOpenObservation ? <button className="secondary-button" type="button" onClick={onSaveOpenObservation}>儲存為無題觀測</button> : null}
-        <a className="ghost-button button-link" href="#/records">查看抽牌資料庫</a>
         {onRestart ? (
           <button className="ghost-button" type="button" onClick={onRestart}>
             重新開始
