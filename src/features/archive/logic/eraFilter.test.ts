@@ -88,6 +88,7 @@ describe("eraFilter", () => {
     expect(options.map((o) => o.id)).toEqual(["active", "legacy_firestore", "archiveSet:arc-p1", "all"]);
     expect(options[0].recordCount).toBe(2);
     expect(options[1].recordCount).toBe(2);
+    expect(options[1].shortLabel).toBe(enabledSettings.legacyEraLabel);
     expect(options[2].isReadOnly).toBe(true);
     expect(options[3].recordCount).toBe(5);
   });

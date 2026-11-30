@@ -117,7 +117,7 @@ export function buildArchiveEraOptions(
     options.push({
       id: "legacy_firestore",
       label: settings.legacyEraLabel,
-      shortLabel: `封存舊公式（≤ ${settings.legacyCutoffDate.slice(5).replace("-", "/")}）`,
+      shortLabel: settings.legacyEraLabel,
       description: `封存於 ${settings.legacyCutoffDate.replace(/-/g, "/")}（含）以前的雲端舊公式紀錄，不納入本期 Plan B 統計。`,
       isHistorical: true,
       isReadOnly: false,
