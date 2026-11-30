@@ -1,3 +1,4 @@
+import type { ArchiveSettings } from "../../archive/types/archive";
 import type { RngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import type { TimeAnalysisRecord } from "../../timeAnalysis/types/timeAnalysis";
 import type { ParsedTarotRecord, TarotRecordGroupSummary } from "../types/tarotRecord";
@@ -13,6 +14,7 @@ export type TarotFullBackupPayload = {
     questionedGroupCount: number;
     openObservationGroupCount: number;
     timeAnalysisCount: number;
+    importedArchiveSetCount?: number;
     dateFrom: string;
     dateTo: string;
   };
@@ -20,6 +22,8 @@ export type TarotFullBackupPayload = {
     local: RngAuditSummary;
     cloud?: RngAuditSummary | null;
   };
+  archiveSettings?: ArchiveSettings;
+  importedArchiveRecords?: Record<string, ParsedTarotRecord[]>;
   groups: TarotRecordGroupSummary[];
   records: ParsedTarotRecord[];
   timeAnalyses: TimeAnalysisRecord[];
@@ -31,6 +35,8 @@ export function createTarotBackupPayload(input: {
   localRngAudit: RngAuditSummary;
   cloudRngAudit?: RngAuditSummary | null;
   timeAnalyses?: TimeAnalysisRecord[];
+  archiveSettings?: ArchiveSettings;
+  importedArchiveRecords?: Record<string, ParsedTarotRecord[]>;
   exportedAt?: Date;
 }): TarotFullBackupPayload {
   const sortedRecords = sortTarotRecordsNewest(input.records);
@@ -54,6 +60,7 @@ export function createTarotBackupPayload(input: {
       questionedGroupCount,
       openObservationGroupCount,
       timeAnalysisCount: sortedTimeAnalyses.length,
+      ...(input.archiveSettings ? { importedArchiveSetCount: input.archiveSettings.archivedSets.length } : {}),
       dateFrom: dates[0] ?? "",
       dateTo: dates[dates.length - 1] ?? "",
     },
@@ -61,6 +68,8 @@ export function createTarotBackupPayload(input: {
       local: input.localRngAudit,
       cloud: input.cloudRngAudit ?? null,
     },
+    ...(input.archiveSettings ? { archiveSettings: input.archiveSettings } : {}),
+    ...(input.importedArchiveRecords ? { importedArchiveRecords: input.importedArchiveRecords } : {}),
     groups: sortedGroups,
     records: sortedRecords,
     timeAnalyses: sortedTimeAnalyses,

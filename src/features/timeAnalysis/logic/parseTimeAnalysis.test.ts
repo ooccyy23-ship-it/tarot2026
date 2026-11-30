@@ -97,4 +97,20 @@ describe("parseTimeAnalysisText & calculations", () => {
     expect(isOutcomeDateWithinWindow("2026-12-15", "2026-11-21", "2026-12-20")).toBe(true);
     expect(isOutcomeDateWithinWindow("2026-12-21", "2026-11-21", "2026-12-20")).toBe(false);
   });
+
+  it("supports ROC calendar years (e.g. 116 -> 2027) in time windows", () => {
+    const rocSample = `一、T模型｜民國年時間窗口測試
+1.116/1/13－1/27｜15天？星幣8正位
+2.116/1/28－2/11｜15天？聖杯1逆位
+3.116/2/12－2/26｜15天？星幣10正位
+4.116/2/27－3/12｜14天？寶劍5正位
+5.綜合上述時間窗口的關鍵條件？太陽正位
+2026/11/30 01:16`;
+
+    const result = parseTimeAnalysisText(rocSample);
+    expect(result.issues.filter((i) => i.severity === "error")).toHaveLength(0);
+    expect(result.windowContinuity).toBe("continuous");
+    expect(result.record?.windows[0]).toMatchObject({ startDate: "2027-01-13", endDate: "2027-01-27" });
+    expect(result.record?.windows[3]).toMatchObject({ startDate: "2027-02-27", endDate: "2027-03-12" });
+  });
 });

@@ -34,7 +34,7 @@ const CARD_SUFFIX_PATTERN = new RegExp(
 const ORIENTATION_SUFFIX_PATTERN = /(正位|逆位)\s*$/;
 const ITEM_PREFIX_PATTERN = /^\s*(?:第\s*(\d+)\s*題|([0-9]+)\s*[.、．]|([①②③④⑤]))\s*(.*?)\s*$/;
 const RESERVE_PREFIX_PATTERN = /^備用牌\s*[:：｜|]?\s*(.+)$/;
-const WINDOW_DATE_PATTERN = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})\s*[－—–\-~～至]\s*(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})\s*[｜|：:]?\s*(.*)$/;
+const WINDOW_DATE_PATTERN = /^(\d{3,4})[/-](\d{1,2})[/-](\d{1,2})\s*[－—–\-~～至]\s*(?:(\d{3,4})[/-])?(\d{1,2})[/-](\d{1,2})\s*[｜|：:]?\s*(.*)$/;
 const STANDALONE_DATETIME_PATTERN = /^\d{2,4}\s*[/-]\s*\d{1,2}\s*[/-]\s*\d{1,2}(?:\s*[（(][^）)]*[）)])?\s+\d{1,2}:\d{2}$/;
 
 const CIRCLED_NUMBERS: Record<string, number> = {
@@ -183,6 +183,10 @@ function extractCardAndOrientation(text: string): {
   };
 }
 
+function normalizeWindowYear(rawYear: number): number {
+  return rawYear >= 100 && rawYear < 1000 ? rawYear + 1911 : rawYear;
+}
+
 function parseWindowRange(text: string): {
   startDate?: string;
   endDate?: string;
@@ -192,12 +196,12 @@ function parseWindowRange(text: string): {
   const match = WINDOW_DATE_PATTERN.exec(text.trim());
   if (!match) return { rest: text.trim() };
 
-  const startYear = Number(match[1]);
+  const startYear = normalizeWindowYear(Number(match[1]));
   const startMonth = Number(match[2]);
   const startDay = Number(match[3]);
   const endMonth = Number(match[5]);
   const endDay = Number(match[6]);
-  let endYear = match[4] ? Number(match[4]) : startYear;
+  let endYear = match[4] ? normalizeWindowYear(Number(match[4])) : startYear;
 
   if (!match[4] && (endMonth < startMonth || (endMonth === startMonth && endDay < startDay))) {
     endYear = startYear + 1;

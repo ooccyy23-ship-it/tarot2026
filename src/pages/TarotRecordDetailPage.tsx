@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
+import { findArchivedGroupRecords } from "../features/archive/storage/archiveService";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
@@ -30,20 +31,34 @@ export function TarotRecordDetailPage() {
 
   useEffect(() => {
     let active = true;
-    void getTarotRecordService().listRecordsByGroup(groupId).then((items) => {
-      if (active) {
-        const sorted = items.sort((a, b) => a.questionOrder - b.questionOrder);
-        setRecords(sorted);
-        setNote(sorted[0]?.note ?? "");
-      }
-    }).catch((reason) => { if (active) setError(tarotRecordStorageErrorMessage(reason)); }).finally(() => { if (active) setLoading(false); });
+    void getTarotRecordService()
+      .listRecordsByGroup(groupId)
+      .then(async (items) => {
+        if (items.length > 0) return items;
+        return findArchivedGroupRecords(groupId);
+      })
+      .then((items) => {
+        if (active) {
+          const sorted = [...items].sort((a, b) => a.questionOrder - b.questionOrder);
+          setRecords(sorted);
+          setNote(sorted[0]?.note ?? "");
+        }
+      })
+      .catch((reason) => {
+        if (active) setError(tarotRecordStorageErrorMessage(reason));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => { active = false; };
   }, [groupId]);
 
   const first = records[0];
   const isOpenObservation = first?.recordType === "open_observation";
+  const isArchivedReadOnly = Boolean(first?.archiveSetId);
+
   const saveNote = async () => {
-    if (!first || !isOpenObservation || savingNote) return;
+    if (!first || !isOpenObservation || isArchivedReadOnly || savingNote) return;
     setSavingNote(true);
     setError("");
     try {
@@ -57,14 +72,78 @@ export function TarotRecordDetailPage() {
       setSavingNote(false);
     }
   };
-  return <main className="content-page records-page records-detail-page">
-    <PageHeader eyebrow="Record Detail" title="抽牌紀錄詳情" description="查看已儲存且來源可追溯的完整五張牌結果。" actions={<a className="secondary-button button-link" href={returnHash}>返回原篩選結果</a>} />
-    {error ? <p className="status-message error" role="alert">{error}</p> : null}
-    {notice ? <p className="status-message success" role="status">{notice}</p> : null}
-    {loading ? <section className="panel"><p>正在讀取紀錄…</p></section> : !first ? <section className="panel records-placeholder"><strong>找不到這筆觀測紀錄</strong><p>該紀錄可能已被刪除，或網址中的觀測編號不正確。</p></section> : <section className="panel">
-      <div className="section-heading"><div><p className="eyebrow">{isOpenObservation ? first.observationCode ?? first.groupId : first.groupId}</p><h2>{isOpenObservation ? "無題隨機觀測" : first.groupTitle}</h2><p>{formatDateForDisplay(first.observationDate)}　{first.observationTime}{first.weekdayLabel ? `　${first.weekdayLabel}` : ""}</p>{isOpenObservation && first.drawMethod ? <p>抽牌方式：{first.drawMethod}</p> : null}</div><div className="records-detail-heading-meta"><RecordTypeBadge recordType={first.recordType} /><ImportSourceBadge importSource={first.importSource} /><span className="status-chip verified">{records.length} 張牌</span></div></div>
-      <div className={`records-detail-list ${isOpenObservation ? "open-observation-detail-list" : ""}`}>{records.map((record) => <article key={record.id}><span>{isOpenObservation ? `位置 ${String(record.position ?? record.questionOrder).padStart(2, "0")}` : `第 ${record.questionOrder} 題`}</span>{isOpenObservation ? null : <strong>{record.questionText}</strong>}<p>{record.sequence ? `序號 ${String(record.sequence).padStart(2, "0")}｜` : ""}{record.cardName}{record.orientationLabel}</p></article>)}</div>
-      {isOpenObservation ? <div className="open-observation-note-editor"><label htmlFor="open-observation-note"><span>觀測備註</span><textarea id="open-observation-note" value={note} placeholder="選填；備註不會被視為題目或納入題目分析。" onChange={(event) => { setNote(event.target.value); setNotice(""); }} /></label><button className="secondary-button" type="button" disabled={savingNote || note.trim() === (first.note ?? "")} onClick={() => void saveNote()}>{savingNote ? "正在儲存…" : "儲存備註"}</button><p className="field-hint">無題觀測建立後不能補題，也不能轉換成題組觀測。</p></div> : null}
-    </section>}
-  </main>;
+
+  return (
+    <main className="content-page records-page records-detail-page">
+      <PageHeader
+        eyebrow="Record Detail"
+        title="抽牌紀錄詳情"
+        description="查看已儲存且來源可追溯的完整五張牌結果。"
+        actions={<a className="secondary-button button-link" href={returnHash}>返回原篩選結果</a>}
+      />
+      {error ? <p className="status-message error" role="alert">{error}</p> : null}
+      {notice ? <p className="status-message success" role="status">{notice}</p> : null}
+      {loading ? (
+        <section className="panel"><p>正在讀取紀錄…</p></section>
+      ) : !first ? (
+        <section className="panel records-placeholder">
+          <strong>找不到這筆觀測紀錄</strong>
+          <p>該紀錄可能已被刪除，或網址中的觀測編號不正確。</p>
+        </section>
+      ) : (
+        <section className="panel">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">{isOpenObservation ? first.observationCode ?? first.groupId : first.groupId}</p>
+              <h2>{isOpenObservation ? "無題隨機觀測" : first.groupTitle}</h2>
+              <p>
+                {formatDateForDisplay(first.observationDate)}　{first.observationTime}
+                {first.weekdayLabel ? `　${first.weekdayLabel}` : ""}
+              </p>
+              {isOpenObservation && first.drawMethod ? <p>抽牌方式：{first.drawMethod}</p> : null}
+            </div>
+            <div className="records-detail-heading-meta">
+              <RecordTypeBadge recordType={first.recordType} />
+              {isArchivedReadOnly ? <span className="status-chip pending">歷史封存（唯讀）</span> : <ImportSourceBadge importSource={first.importSource} />}
+              <span className="status-chip verified">{records.length} 張牌</span>
+            </div>
+          </div>
+          <div className={`records-detail-list ${isOpenObservation ? "open-observation-detail-list" : ""}`}>
+            {records.map((record) => (
+              <article key={record.id}>
+                <span>{isOpenObservation ? `位置 ${String(record.position ?? record.questionOrder).padStart(2, "0")}` : `第 ${record.questionOrder} 題`}</span>
+                {isOpenObservation ? null : <strong>{record.questionText}</strong>}
+                <p>{record.sequence ? `序號 ${String(record.sequence).padStart(2, "0")}｜` : ""}{record.cardName}{record.orientationLabel}</p>
+                {record.interpretation ? (
+                  <p className="records-detail-interpretation">{record.interpretation}</p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+          {isOpenObservation && !isArchivedReadOnly ? (
+            <div className="open-observation-note-editor">
+              <label htmlFor="open-observation-note">
+                <span>觀測備註</span>
+                <textarea
+                  id="open-observation-note"
+                  value={note}
+                  placeholder="選填；備註不會被視為題目或納入題目分析。"
+                  onChange={(event) => { setNote(event.target.value); setNotice(""); }}
+                />
+              </label>
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={savingNote || note.trim() === (first.note ?? "")}
+                onClick={() => void saveNote()}
+              >
+                {savingNote ? "正在儲存…" : "儲存備註"}
+              </button>
+              <p className="field-hint">無題觀測建立後不能補題，也不能轉換成題組觀測。</p>
+            </div>
+          ) : null}
+        </section>
+      )}
+    </main>
+  );
 }

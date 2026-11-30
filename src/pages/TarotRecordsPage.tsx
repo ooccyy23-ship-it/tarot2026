@@ -29,6 +29,10 @@ import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/r
 import { loadRngAuditSummary } from "../features/draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../features/draw/storage/rngAuditCloudSync";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
+import { ArchiveEraBar } from "../features/archive/components/ArchiveEraBar";
+import { ArchiveManagerPanel } from "../features/archive/components/ArchiveManagerPanel";
+import { useArchiveEra } from "../features/archive/hooks/useArchiveEra";
+import { fetchAllImportedArchiveRecords } from "../features/archive/storage/archiveService";
 import type {
   ParsedTarotRecord,
   TarotArcanaType,
@@ -53,9 +57,10 @@ export function TarotRecordsPage() {
   const restoreHandled = useRef(false);
   const [notice, setNotice] = useState(initialQuery.invalidParameters.length ? "部分網址篩選條件無效，已安全忽略。" : "");
   const [error, setError] = useState("");
-  const [records, setRecords] = useState<ParsedTarotRecord[]>([]);
+  const [rawRecords, setRawRecords] = useState<ParsedTarotRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
   const [exportingBackup, setExportingBackup] = useState(false);
+  const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
   const [busyRecordId, setBusyRecordId] = useState("");
   const initialFilters = hasUrlFilters ? initialQuery.filters : initialView?.filters ?? initialQuery.filters;
   const containedCardNames = initialQuery.containsCardNames;
@@ -73,7 +78,7 @@ export function TarotRecordsPage() {
     setLoadingRecords(true);
     setError("");
     void getTarotRecordService().listRecords().then((items) => {
-      if (active) setRecords(items);
+      if (active) setRawRecords(items);
     }).catch((reason) => {
       if (active) setError(tarotRecordStorageErrorMessage(reason));
     }).finally(() => {
@@ -81,6 +86,16 @@ export function TarotRecordsPage() {
     });
     return () => { active = false; };
   }, []);
+
+  const archive = useArchiveEra(rawRecords);
+  const records = archive.eraRecords;
+  const isReadOnlyEra = archive.currentEraOption?.isReadOnly === true;
+
+  useEffect(() => {
+    setPage(1);
+    setEditingId("");
+    setEditFields(null);
+  }, [archive.selectedEra]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -179,15 +194,20 @@ export function TarotRecordsPage() {
         items: [],
         cloudStatus: "unavailable" as const,
       }));
+      const importedArchiveRecords = archive.settings.archivedSets.length > 0
+        ? await fetchAllImportedArchiveRecords(archive.settings.archivedSets).catch(() => ({}))
+        : undefined;
       const payload = createTarotBackupPayload({
         groups: allGroups,
         records: allRecords,
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
+        archiveSettings: archive.settings,
+        importedArchiveRecords,
       });
       downloadTarotBackupJson(payload);
-      setNotice(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.timeAnalysisCount} 筆時間分析）。`);
+      setNotice(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.timeAnalysisCount} 筆時間分析${payload.summary.importedArchiveSetCount ? `、${payload.summary.importedArchiveSetCount} 份歷史封存集` : ""}）。`);
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
     } finally {
@@ -196,6 +216,7 @@ export function TarotRecordsPage() {
   };
 
   const startEdit = (record: ParsedTarotRecord) => {
+    if (isReadOnlyEra || record.archiveSetId) return;
     setEditingId(record.id);
     setEditFields({ questionText: record.questionText, cardName: record.cardName, orientation: record.orientation });
     setError("");
@@ -207,7 +228,7 @@ export function TarotRecordsPage() {
     setError("");
     try {
       const updated = await getTarotRecordService().updateRecord(editingId, editFields);
-      setRecords((current) => current.map((record) => record.id === editingId ? updated : record));
+      setRawRecords((current) => current.map((record) => record.id === editingId ? updated : record));
       setEditingId("");
       setEditFields(null);
       setNotice("抽牌紀錄已更新。");
@@ -219,13 +240,14 @@ export function TarotRecordsPage() {
   };
 
   const deleteSingleRecord = async (record: ParsedTarotRecord) => {
+    if (isReadOnlyEra || record.archiveSetId) return;
     if (!window.confirm(`確定刪除第 ${record.questionOrder} 題「${record.cardName}${record.orientationLabel}」？刪除後題組可能不再完整。`)) return;
     if (!window.confirm("請再次確認：這筆抽牌紀錄將永久刪除。")) return;
     setBusyRecordId(record.id);
     setError("");
     try {
       await getTarotRecordService().deleteRecord(record.id);
-      setRecords((current) => current.filter((item) => item.id !== record.id));
+      setRawRecords((current) => current.filter((item) => item.id !== record.id));
       setNotice("已刪除一筆抽牌紀錄。");
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
@@ -235,6 +257,7 @@ export function TarotRecordsPage() {
   };
 
   const deleteGroup = async (record: ParsedTarotRecord) => {
+    if (isReadOnlyEra || record.archiveSetId) return;
     const isOpenObservation = record.recordType === "open_observation";
     const label = isOpenObservation ? record.observationCode ?? record.groupId : record.groupTitle;
     if (!window.confirm(`確定刪除${isOpenObservation ? "無題觀測" : "題組"}「${label}」的全部紀錄？`)) return;
@@ -243,7 +266,7 @@ export function TarotRecordsPage() {
     setError("");
     try {
       const deleted = await getTarotRecordService().deleteGroup(record.groupId);
-      setRecords((current) => current.filter((item) => item.groupId !== record.groupId));
+      setRawRecords((current) => current.filter((item) => item.groupId !== record.groupId));
       setNotice(`已刪除${isOpenObservation ? "無題觀測" : "題組"}及 ${deleted} 筆牌卡紀錄。`);
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
@@ -252,25 +275,112 @@ export function TarotRecordsPage() {
     }
   };
 
+  const isPlanBFreshEmpty = !loadingRecords
+    && !archive.loadingArchiveData
+    && archive.settings.cutoffEnabled
+    && archive.selectedEra === "active"
+    && records.length === 0;
+
   return (
     <main className="content-page records-page">
-      <PageHeader eyebrow="Records Database" title="抽牌資料庫" description="搜尋、篩選與維護已儲存的題組觀測與無題觀測。" actions={<><a className="primary-button button-link" href="#/open-observation">新增無題觀測</a><button className="secondary-button" type="button" disabled={loadingRecords || exportingBackup || records.length === 0} onClick={() => void exportFullBackup()}>{exportingBackup ? "備份匯出中…" : "匯出完整 JSON 備份"}</button><a className="secondary-button button-link" href="#/analytics">前往統計分析</a></>} />
+      <PageHeader
+        eyebrow="Records Database"
+        title="抽牌資料庫"
+        description="搜尋、篩選與維護已儲存的題組觀測與無題觀測，並管理各時期歷史封存資料。"
+        actions={(
+          <>
+            <a className="primary-button button-link" href="#/open-observation">新增無題觀測</a>
+            <button
+              className="secondary-button"
+              type="button"
+              aria-expanded={archiveManagerOpen}
+              onClick={() => setArchiveManagerOpen((open) => !open)}
+            >
+              {archiveManagerOpen ? "收合封存管理" : "封存與歸零"}
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={loadingRecords || exportingBackup || rawRecords.length === 0}
+              onClick={() => void exportFullBackup()}
+            >
+              {exportingBackup ? "備份匯出中…" : "匯出完整 JSON 備份"}
+            </button>
+            <a className="secondary-button button-link" href="#/analytics">前往統計分析</a>
+          </>
+        )}
+      />
 
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}
 
+      {archiveManagerOpen ? (
+        <ArchiveManagerPanel
+          settings={archive.settings}
+          cloudStatus={archive.cloudStatus}
+          firestoreRecords={rawRecords}
+          onClose={() => setArchiveManagerOpen(false)}
+          onExportBackup={exportFullBackup}
+          exportingBackup={exportingBackup}
+          onNotice={setNotice}
+        />
+      ) : null}
+
+      <ArchiveEraBar
+        options={archive.eraOptions}
+        selectedEra={archive.selectedEra}
+        onSelectEra={archive.setSelectedEra}
+        loadingArchiveData={archive.loadingArchiveData}
+        archiveError={archive.archiveError}
+        onOpenManager={() => setArchiveManagerOpen((open) => !open)}
+      />
+
       <section className="ui-stat-grid" aria-label="抽牌資料摘要">
-        <StatCard label="牌卡紀錄" value={records.length} hint="已儲存的單張牌" />
+        <StatCard label="牌卡紀錄" value={records.length} hint={archive.currentEraOption?.shortLabel ?? "已儲存的單張牌"} />
         <StatCard label="觀測單位" value={groupOptions.length} hint="每筆正式觀測包含 5 張牌" />
-        <StatCard label="最近一筆" value={recentRecord ? formatDateForDisplay(recentRecord.observationDate) : "尚無資料"} hint={recentRecord ? `${recentRecord.observationTime} · ${recentRecord.cardName}${recentRecord.orientationLabel}` : "請先匯入抽牌紀錄"} />
+        <StatCard
+          label="最近一筆"
+          value={recentRecord ? formatDateForDisplay(recentRecord.observationDate) : "尚無資料"}
+          hint={recentRecord ? `${recentRecord.observationTime} · ${recentRecord.cardName}${recentRecord.orientationLabel}` : "等待本期第一筆抽牌"}
+        />
       </section>
 
       <section className="panel records-table-panel" aria-labelledby="records-table-title">
-        <div className="section-heading"><div><p className="eyebrow">Records</p><h2 id="records-table-title">已儲存紀錄</h2></div><span className="status-chip pending">{filteredSummary.appearances} 張牌 · {filteredSummary.groups} 筆觀測</span></div>
-        {containedCardNames.length ? <div className="records-pair-filter-summary"><div><span>共同出現條件</span><strong>{containedCardNames.join(" × ")}</strong></div><p>共 {containedCardNames.length === 2 ? new Set(containedRecords.map((record) => record.groupId)).size : containedRecords.filter((record) => record.normalizedCardName === containedCardNames[0]).length} 次共同出現 · 涉及 {new Set(containedRecords.map((record) => record.groupId)).size} 組題組</p><a className="ghost-button compact-button button-link" href="#/cooccurrence">返回共現分析</a></div> : null}
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">Records</p>
+            <h2 id="records-table-title">
+              {archive.currentEraOption?.isHistorical ? `歷史封存紀錄｜${archive.currentEraOption.shortLabel}` : "已儲存紀錄"}
+            </h2>
+          </div>
+          <span className="status-chip pending">{filteredSummary.appearances} 張牌 · {filteredSummary.groups} 筆觀測</span>
+        </div>
+        {containedCardNames.length ? (
+          <div className="records-pair-filter-summary">
+            <div><span>共同出現條件</span><strong>{containedCardNames.join(" × ")}</strong></div>
+            <p>共 {containedCardNames.length === 2 ? new Set(containedRecords.map((record) => record.groupId)).size : containedRecords.filter((record) => record.normalizedCardName === containedCardNames[0]).length} 次共同出現 · 涉及 {new Set(containedRecords.map((record) => record.groupId)).size} 組題組</p>
+            <a className="ghost-button compact-button button-link" href="#/cooccurrence">返回共現分析</a>
+          </div>
+        ) : null}
         <div className="records-filter-toolbar records-filter-toolbar-v3">
-          <label className="records-primary-search"><span>搜尋紀錄</span><input type="search" value={searchInput} placeholder="輸入題組、題目或牌名" onChange={(event) => setSearchInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") updateFilter("keyword", searchInput); }} /></label>
-          <button className="secondary-button records-mobile-filter-toggle" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>篩選 {activeFilters.length ? `(${activeFilters.length})` : ""}</button>
+          <label className="records-primary-search">
+            <span>搜尋紀錄</span>
+            <input
+              type="search"
+              value={searchInput}
+              placeholder="輸入題組、題目、牌名或現實理論意義"
+              onChange={(event) => setSearchInput(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") updateFilter("keyword", searchInput); }}
+            />
+          </label>
+          <button
+            className="secondary-button records-mobile-filter-toggle"
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((value) => !value)}
+          >
+            篩選 {activeFilters.length ? `(${activeFilters.length})` : ""}
+          </button>
           <div className={`records-filter-grid ${filtersOpen ? "is-open" : ""}`}>
             <label><span>資料類型</span><select value={filters.recordType} onChange={(event) => updateFilter("recordType", event.target.value as TarotRecordType | "")}><option value="">全部</option><option value="questioned">題組觀測</option><option value="open_observation">無題觀測</option></select></label>
             <label><span>資料來源</span><select value={filters.importSource ?? ""} onChange={(event) => updateFilter("importSource", event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label>
@@ -284,63 +394,160 @@ export function TarotRecordsPage() {
             <label><span>日期排序</span><select value={sortDirection} onChange={(event) => { setSortDirection(event.target.value as TarotRecordSortDirection); setPage(1); }}><option value="desc">最新優先</option><option value="asc">最舊優先</option></select></label>
             <button className="ghost-button" type="button" onClick={clearFilters}>清除全部篩選</button>
           </div>
-          {activeFilters.length ? <div className="records-active-filters" aria-label="目前篩選條件"><strong>目前篩選</strong>{activeFilters.map((item) => <button type="button" key={item.key} onClick={() => updateFilter(item.key, "" as never)} aria-label={`移除${item.label}篩選`}>{item.label}<span aria-hidden="true">×</span></button>)}</div> : null}
+          {activeFilters.length ? (
+            <div className="records-active-filters" aria-label="目前篩選條件">
+              <strong>目前篩選</strong>
+              {activeFilters.map((item) => (
+                <button type="button" key={item.key} onClick={() => updateFilter(item.key, "" as never)} aria-label={`移除${item.label}篩選`}>
+                  {item.label}<span aria-hidden="true">×</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
-        {loadingRecords ? <div className="records-placeholder"><strong>{activeFilters.length ? "正在載入相關紀錄…" : "正在載入抽牌紀錄…"}</strong></div> : paginated.total === 0 ? <EmptyState title="沒有符合篩選條件的紀錄" description="請調整或清除篩選條件；尚未建立資料時可先匯入一個完整題組。" action={<button className="secondary-button" type="button" onClick={clearFilters}>清除篩選</button>} /> : (
+        {loadingRecords || archive.loadingArchiveData ? (
+          <div className="records-placeholder">
+            <strong>{activeFilters.length ? "正在載入相關紀錄…" : "正在載入抽牌紀錄…"}</strong>
+          </div>
+        ) : isPlanBFreshEmpty ? (
+          <EmptyState
+            title={`Plan B 公平紀元已歸零就緒（${archive.settings.activeEraStartDate.replace(/-/g, "/")} 起）`}
+            description="目前尚無本期的新抽牌紀錄。所有舊公式紀錄與早期檔案均已完整封存，可點擊上方「檢視紀元」隨時回顧。"
+            action={(
+              <div className="archive-empty-actions">
+                <a className="primary-button button-link" href="#/draw">前往 Plan B 抽牌</a>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => archive.setSelectedEra("legacy_firestore")}
+                >
+                  回顧封存舊公式資料
+                </button>
+              </div>
+            )}
+          />
+        ) : paginated.total === 0 ? (
+          <EmptyState
+            title="沒有符合篩選條件的紀錄"
+            description="請調整或清除篩選條件；尚未建立資料時可先匯入一個完整題組。"
+            action={<button className="secondary-button" type="button" onClick={clearFilters}>清除篩選</button>}
+          />
+        ) : (
           <div className="records-observation-list">
             {groupedPageRecords.map(({ groupId, records: groupRecords }) => {
               const summary = groupRecords[0];
               const isOpenObservation = summary.recordType === "open_observation";
+              const isArchivedReadOnly = isReadOnlyEra || Boolean(summary.archiveSetId);
               const observationTitle = isOpenObservation ? summary.observationCode ?? "無題觀測" : summary.groupTitle;
               const detailHash = buildRecordDetailHash(groupId, buildRecordsHash(filters, containedCardNames));
-              return <article className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}`} key={groupId}>
-                <header className="records-observation-card-header">
-                  <div className="records-observation-identity">
-                    <div className="records-observation-meta">
-                      <RecordTypeBadge recordType={summary.recordType} />
-                      <ImportSourceBadge importSource={summary.importSource} />
-                      <span>{formatDateForDisplay(summary.observationDate)}</span>
-                      <span>{summary.observationTime}</span>
-                      <span>{groupRecords.length} 張牌</span>
-                    </div>
-                    <h3 title={observationTitle}>{observationTitle}</h3>
-                    {!isOpenObservation ? <small title={groupId}>{groupId}</small> : null}
-                  </div>
-                  <div className="records-group-actions">
-                    <a className="compact-button secondary-button button-link" href={detailHash} onClick={markDetailNavigation}>{isOpenObservation ? "查看觀測" : "查看題組"}</a>
-                    <button className="compact-button danger-button" type="button" disabled={Boolean(busyRecordId)} onClick={() => void deleteGroup(summary)}>{isOpenObservation ? "刪除觀測" : "刪除題組"}</button>
-                  </div>
-                </header>
-
-                <div className="records-card-list" role="list" aria-label={`${observationTitle}的牌卡`}>
-                  <div className={`records-card-list-header${isOpenObservation ? " is-open-observation" : ""}`} aria-hidden="true">
-                    <span>位置</span>
-                    {!isOpenObservation ? <span>題目</span> : null}
-                    <span>牌卡結果</span>
-                    <span>操作</span>
-                  </div>
-                  {groupRecords.map((record) => {
-                    const editing = editingId === record.id && editFields;
-                    return <div className={`records-card-row${isOpenObservation ? " is-open-observation" : ""}`} role="listitem" key={record.id}>
-                      <div className="records-card-position"><span>位置</span><strong>{String(record.position ?? record.questionOrder).padStart(2, "0")}</strong></div>
-                      {!isOpenObservation ? <div className="records-card-question"><span>題目</span>{editing ? <textarea value={editFields.questionText} onChange={(event) => setEditFields({ ...editFields, questionText: event.target.value })} /> : <p title={record.questionText}>{record.questionText}</p>}</div> : null}
-                      <div className="records-card-result">
-                        <span>牌卡結果</span>
-                        {editing ? <div className="records-card-edit-fields"><select aria-label="牌卡" value={editFields.cardName} onChange={(event) => setEditFields({ ...editFields, cardName: event.target.value })}>{tarotCardNames.map((name) => <option key={name}>{name}</option>)}</select><select aria-label="正逆位" value={editFields.orientation} onChange={(event) => setEditFields({ ...editFields, orientation: event.target.value as TarotOrientation })}><option value="upright">正位</option><option value="reversed">逆位</option></select></div> : <div className="records-card-result-value"><strong>{record.cardName}</strong><span className={`records-orientation-badge is-${record.orientation}`}>{record.orientationLabel}</span></div>}
+              return (
+                <article className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}`} key={groupId}>
+                  <header className="records-observation-card-header">
+                    <div className="records-observation-identity">
+                      <div className="records-observation-meta">
+                        <RecordTypeBadge recordType={summary.recordType} />
+                        {summary.archiveSetId ? <span className="status-chip pending">歷史封存（唯讀）</span> : <ImportSourceBadge importSource={summary.importSource} />}
+                        <span>{formatDateForDisplay(summary.observationDate)}</span>
+                        <span>{summary.observationTime}</span>
+                        <span>{groupRecords.length} 張牌</span>
                       </div>
-                      <div className="records-card-actions">{editing ? <><button className="compact-button primary-button" type="button" disabled={busyRecordId === record.id} onClick={() => void saveEdit()}>儲存</button><button className="compact-button ghost-button" type="button" onClick={() => { setEditingId(""); setEditFields(null); }}>取消</button></> : <><button className="compact-button secondary-button" type="button" onClick={() => startEdit(record)}>編輯牌卡</button>{!isOpenObservation ? <button className="compact-button ghost-button records-delete-single" type="button" disabled={Boolean(busyRecordId)} onClick={() => void deleteSingleRecord(record)}>刪除單張</button> : null}</>}</div>
-                    </div>;
-                  })}
-                </div>
-              </article>;
+                      <h3 title={observationTitle}>{observationTitle}</h3>
+                      {!isOpenObservation ? <small title={groupId}>{groupId}</small> : null}
+                    </div>
+                    <div className="records-group-actions">
+                      <a className="compact-button secondary-button button-link" href={detailHash} onClick={markDetailNavigation}>
+                        {isOpenObservation ? "查看觀測" : "查看題組"}
+                      </a>
+                      {!isArchivedReadOnly ? (
+                        <button className="compact-button danger-button" type="button" disabled={Boolean(busyRecordId)} onClick={() => void deleteGroup(summary)}>
+                          {isOpenObservation ? "刪除觀測" : "刪除題組"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </header>
+
+                  <div className="records-card-list" role="list" aria-label={`${observationTitle}的牌卡`}>
+                    <div className={`records-card-list-header${isOpenObservation ? " is-open-observation" : ""}`} aria-hidden="true">
+                      <span>位置</span>
+                      {!isOpenObservation ? <span>{summary.archiveSetId ? "牌位與現實理論意義" : "題目"}</span> : null}
+                      <span>牌卡結果</span>
+                      <span>{isArchivedReadOnly ? "狀態" : "操作"}</span>
+                    </div>
+                    {groupRecords.map((record) => {
+                      const editing = editingId === record.id && editFields;
+                      return (
+                        <div className={`records-card-row${isOpenObservation ? " is-open-observation" : ""}`} role="listitem" key={record.id}>
+                          <div className="records-card-position">
+                            <span>位置</span>
+                            <strong>{String(record.position ?? record.questionOrder).padStart(2, "0")}</strong>
+                          </div>
+                          {!isOpenObservation ? (
+                            <div className="records-card-question">
+                              <span>{record.interpretation ? "現實理論意義" : "題目"}</span>
+                              {editing ? (
+                                <textarea value={editFields.questionText} onChange={(event) => setEditFields({ ...editFields, questionText: event.target.value })} />
+                              ) : record.interpretation ? (
+                                <div className="records-interpretation-block">
+                                  <p className="records-interpretation-text">{record.interpretation}</p>
+                                </div>
+                              ) : (
+                                <p title={record.questionText}>{record.questionText}</p>
+                              )}
+                            </div>
+                          ) : null}
+                          <div className="records-card-result">
+                            <span>牌卡結果</span>
+                            {editing ? (
+                              <div className="records-card-edit-fields">
+                                <select aria-label="牌卡" value={editFields.cardName} onChange={(event) => setEditFields({ ...editFields, cardName: event.target.value })}>
+                                  {tarotCardNames.map((name) => <option key={name}>{name}</option>)}
+                                </select>
+                                <select aria-label="正逆位" value={editFields.orientation} onChange={(event) => setEditFields({ ...editFields, orientation: event.target.value as TarotOrientation })}>
+                                  <option value="upright">正位</option>
+                                  <option value="reversed">逆位</option>
+                                </select>
+                              </div>
+                            ) : (
+                              <div className="records-card-result-value">
+                                <strong>{record.cardName}</strong>
+                                <span className={`records-orientation-badge is-${record.orientation}`}>{record.orientationLabel}</span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="records-card-actions">
+                            {isArchivedReadOnly ? (
+                              <span className="archive-readonly-tag">唯讀封存</span>
+                            ) : editing ? (
+                              <>
+                                <button className="compact-button primary-button" type="button" disabled={busyRecordId === record.id} onClick={() => void saveEdit()}>儲存</button>
+                                <button className="compact-button ghost-button" type="button" onClick={() => { setEditingId(""); setEditFields(null); }}>取消</button>
+                              </>
+                            ) : (
+                              <>
+                                <button className="compact-button secondary-button" type="button" onClick={() => startEdit(record)}>編輯牌卡</button>
+                                {!isOpenObservation ? (
+                                  <button className="compact-button ghost-button records-delete-single" type="button" disabled={Boolean(busyRecordId)} onClick={() => void deleteSingleRecord(record)}>刪除單張</button>
+                                ) : null}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </article>
+              );
             })}
           </div>
         )}
         <div className="records-pagination">
           <label>每頁 <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as 25 | 50 | 100); setPage(1); }}><option value="25">25</option><option value="50">50</option><option value="100">100</option></select> 筆</label>
           <span>第 {paginated.page} / {paginated.totalPages} 頁</span>
-          <div><button className="ghost-button compact-button" type="button" disabled={paginated.page <= 1} onClick={() => setPage((current) => current - 1)}>上一頁</button><button className="ghost-button compact-button" type="button" disabled={paginated.page >= paginated.totalPages} onClick={() => setPage((current) => current + 1)}>下一頁</button></div>
+          <div>
+            <button className="ghost-button compact-button" type="button" disabled={paginated.page <= 1} onClick={() => setPage((current) => current - 1)}>上一頁</button>
+            <button className="ghost-button compact-button" type="button" disabled={paginated.page >= paginated.totalPages} onClick={() => setPage((current) => current + 1)}>下一頁</button>
+          </div>
         </div>
       </section>
     </main>

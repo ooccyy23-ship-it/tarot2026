@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useArchiveEra } from "../../archive/hooks/useArchiveEra";
 import { DEFAULT_TAROT_RECORD_FILTERS, filterTarotRecords } from "../logic/tarotRecordCollection";
 import { analyticsScopeSummary } from "../logic/tarotRecordNavigation";
 import { tarotRecordStorageErrorMessage } from "../storage/tarotRecordError";
@@ -6,22 +7,35 @@ import { getTarotRecordService } from "../storage/tarotRecordService";
 import type { ParsedTarotRecord, TarotRecordFilters, TarotRecordImportSourceFilter, TarotRecordType } from "../types/tarotRecord";
 
 export function useTarotAnalysisRecords() {
-  const [records, setRecords] = useState<ParsedTarotRecord[]>([]);
+  const [rawRecords, setRawRecords] = useState<ParsedTarotRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filters, setFilters] = useState<TarotRecordFilters>({ ...DEFAULT_TAROT_RECORD_FILTERS });
   const calculatedAt = useMemo(() => new Date(), []);
+
+  useEffect(() => {
+    getTarotRecordService().listRecords()
+      .then(setRawRecords)
+      .catch((reason) => setError(tarotRecordStorageErrorMessage(reason)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const archive = useArchiveEra(rawRecords);
+  const records = archive.eraRecords;
+
+  // Reset date range filters whenever switching data eras so stale bounds never hide historical data.
+  useEffect(() => {
+    setFilters((current) => (
+      current.dateFrom || current.dateTo
+        ? { ...current, dateFrom: "", dateTo: "" }
+        : current
+    ));
+  }, [archive.selectedEra]);
+
   const sourceScope = useMemo(() => analyticsScopeSummary(records, calculatedAt), [calculatedAt, records]);
   const filteredRecords = useMemo(() => filterTarotRecords(records, filters), [filters, records]);
   const comparisonRecords = useMemo(() => filterTarotRecords(records, { ...filters, recordType: "" }), [filters, records]);
   const filteredScope = useMemo(() => analyticsScopeSummary(filteredRecords, calculatedAt), [calculatedAt, filteredRecords]);
-
-  useEffect(() => {
-    getTarotRecordService().listRecords()
-      .then(setRecords)
-      .catch((reason) => setError(tarotRecordStorageErrorMessage(reason)))
-      .finally(() => setLoading(false));
-  }, []);
 
   const updateDateFrom = (value: string) => setFilters((current) => ({
     ...current,
@@ -40,10 +54,12 @@ export function useTarotAnalysisRecords() {
 
   return {
     records,
+    rawRecords,
     filteredRecords,
     comparisonRecords,
-    loading,
-    error,
+    loading: loading || archive.loadingArchiveData,
+    error: error || archive.archiveError,
+    archive,
     sourceScope,
     filteredScope,
     effectiveDateFrom: filters.dateFrom || sourceScope.dateFrom,

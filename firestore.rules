@@ -458,6 +458,39 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    match /users/{userId}/settings/archive {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.cutoffEnabled is bool
+        && request.resource.data.legacyCutoffDate is string
+        && request.resource.data.activeEraStartDate is string
+        && request.resource.data.archivedSets is list
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /users/{userId}/archiveSets/{archiveId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.id == archiveId
+        && request.resource.data.label is string
+        && request.resource.data.groupCount is int
+        && request.resource.data.recordCount is int
+        && request.resource.data.chunkCount is int
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/archiveSets/{archiveId}/chunks/{chunkId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.archiveId == archiveId
+        && request.resource.data.chunkIndex is int
+        && request.resource.data.records is list;
+      allow delete: if isOwner(userId);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

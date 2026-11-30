@@ -219,3 +219,32 @@ export async function fetchCloudRngAuditSummary(): Promise<CloudRngAuditFetchRes
     };
   }
 }
+
+export async function resetCloudRngAuditSummary(
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = getDefaultStorage(),
+): Promise<{ status: "reset" | "rules_required" | "unavailable" }> {
+  savePendingRngAuditEntries([], storage);
+  const uid = getAuthorizedUid();
+  if (!uid) return { status: "unavailable" };
+
+  try {
+    const db = getFirestoreDatabase();
+    const zeroPayload: Record<string, unknown> = {
+      schemaVersion: 1,
+      rngVersion: RNG_AUDIT_VERSION,
+      total: 0,
+      upright: 0,
+      reversed: 0,
+      updatedAt: serverTimestamp(),
+    };
+    for (let pos = 1; pos <= 5; pos += 1) {
+      zeroPayload[`pos${pos}Upright`] = 0;
+      zeroPayload[`pos${pos}Reversed`] = 0;
+    }
+    await setDoc(summaryDocRef(db, uid), zeroPayload);
+    return { status: "reset" };
+  } catch (reason) {
+    if (isPermissionDeniedError(reason)) return { status: "rules_required" };
+    return { status: "unavailable" };
+  }
+}

@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { ArchiveEraBar } from "../features/archive/components/ArchiveEraBar";
+import { useArchiveEra } from "../features/archive/hooks/useArchiveEra";
 import {
   calculateDailyTarotStatistics,
   filterDailyStatisticsByRange,
@@ -19,7 +21,7 @@ const ranges: Array<{ value: DailyStatisticsRange; label: string }> = [
 ];
 
 export function DailyTarotStatisticsPage() {
-  const [records, setRecords] = useState<ParsedTarotRecord[]>([]);
+  const [rawRecords, setRawRecords] = useState<ParsedTarotRecord[]>([]);
   const [range, setRange] = useState<DailyStatisticsRange>("30");
   const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -27,10 +29,17 @@ export function DailyTarotStatisticsPage() {
 
   useEffect(() => {
     getTarotRecordService().listRecords()
-      .then(setRecords)
+      .then(setRawRecords)
       .catch((reason) => setError(tarotRecordStorageErrorMessage(reason)))
       .finally(() => setLoading(false));
   }, []);
+
+  const archive = useArchiveEra(rawRecords);
+  const records = archive.eraRecords;
+
+  useEffect(() => {
+    setExpandedDates(new Set());
+  }, [archive.selectedEra]);
 
   const allStatistics = useMemo(() => calculateDailyTarotStatistics(records), [records]);
   const statistics = useMemo(
@@ -52,8 +61,16 @@ export function DailyTarotStatisticsPage() {
       <PageHeader
         eyebrow="Daily Statistics"
         title="每日抽牌統計"
-        description="由既有抽牌紀錄即時計算每日牌數、題組數、正逆位及大／小阿爾克那分布。"
+        description="由所選紀元的抽牌紀錄即時計算每日牌數、題組數、正逆位及大／小阿爾克那分布。"
         actions={<a className="secondary-button button-link" href="#/analytics">返回統計分析</a>}
+      />
+
+      <ArchiveEraBar
+        options={archive.eraOptions}
+        selectedEra={archive.selectedEra}
+        onSelectEra={archive.setSelectedEra}
+        loadingArchiveData={archive.loadingArchiveData}
+        archiveError={archive.archiveError}
       />
 
       <section className="panel records-daily-detail-panel">
@@ -78,12 +95,12 @@ export function DailyTarotStatisticsPage() {
         </div>
 
         {error ? <p className="status-message error" role="alert">{error}</p> : null}
-        {loading ? <div className="records-placeholder" aria-live="polite"><strong>正在載入每日統計…</strong></div> : null}
-        {!loading && !error && statistics.length === 0 ? (
-          <EmptyState title="尚無每日抽牌紀錄" description="目前選擇的日期範圍內沒有已儲存的抽牌紀錄。" />
+        {loading || archive.loadingArchiveData ? <div className="records-placeholder" aria-live="polite"><strong>正在載入每日統計…</strong></div> : null}
+        {!loading && !archive.loadingArchiveData && !error && statistics.length === 0 ? (
+          <EmptyState title="尚無每日抽牌紀錄" description="目前選擇的紀元或日期範圍內沒有已儲存的抽牌紀錄。" />
         ) : null}
 
-        {!loading && !error && statistics.length > 0 ? (
+        {!loading && !archive.loadingArchiveData && !error && statistics.length > 0 ? (
           <div className="records-daily-table-wrap">
             <table className="records-daily-table">
               <thead><tr><th>日期</th><th>抽牌數</th><th>題組數</th><th>正位</th><th>逆位</th><th>大阿爾克那</th><th>小阿爾克那</th></tr></thead>
@@ -114,17 +131,17 @@ export function DailyTarotStatisticsPage() {
                                 </div>
                               </section>
                               <div className="records-daily-groups">
-                              {day.groups.map((group, groupIndex) => (
-                                <article key={group.groupId}>
-                                  <header>
-                                    <div><span>題組 {groupIndex + 1}</span><h3>{group.groupTitle}</h3></div>
-                                    <p>{group.observationTime || "未記錄時間"} · {group.cardCount} 張牌</p>
-                                  </header>
-                                  <ol>
-                                    {group.cards.map((card) => <li key={card.id}>{card.cardName}{card.orientationLabel}</li>)}
-                                  </ol>
-                                </article>
-                              ))}
+                                {day.groups.map((group, groupIndex) => (
+                                  <article key={group.groupId}>
+                                    <header>
+                                      <div><span>題組 {groupIndex + 1}</span><h3>{group.groupTitle}</h3></div>
+                                      <p>{group.observationTime || "未記錄時間"} · {group.cardCount} 張牌</p>
+                                    </header>
+                                    <ol>
+                                      {group.cards.map((card) => <li key={card.id}>{card.cardName}{card.orientationLabel}</li>)}
+                                    </ol>
+                                  </article>
+                                ))}
                               </div>
                             </div>
                           </td>

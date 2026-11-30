@@ -28,6 +28,7 @@ export function filterTarotRecords(
       record.questionText,
       record.cardName,
       record.normalizedCardName,
+      record.interpretation ?? "",
     ].join(" ").toLocaleLowerCase("zh-Hant");
     return (!keyword || searchable.includes(keyword))
       && (!filters.dateFrom || record.observationDate >= filters.dateFrom)

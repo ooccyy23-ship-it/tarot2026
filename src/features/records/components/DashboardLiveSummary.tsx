@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { countLegacyRecords, filterFirestoreRecordsByEra } from "../../archive/logic/eraFilter";
+import {
+  fetchArchiveSettings,
+  getCachedArchiveSettings,
+  setSelectedArchiveEra,
+  subscribeArchiveSettings,
+} from "../../archive/storage/archiveService";
+import type { ArchiveSettings } from "../../archive/types/archive";
 import { buildDashboardSummary } from "../logic/dashboardSummary";
 import { buildRecordDetailHash } from "../logic/tarotRecordNavigation";
 import { formatDateForDisplay } from "../parser/observationDateTime";
@@ -14,16 +22,21 @@ function compactRange(from: string, to: string): string {
 }
 
 export default function DashboardLiveSummary() {
-  const [records, setRecords] = useState<ParsedTarotRecord[]>([]);
+  const [rawRecords, setRawRecords] = useState<ParsedTarotRecord[]>([]);
+  const [archiveSettings, setArchiveSettings] = useState<ArchiveSettings>(() => getCachedArchiveSettings());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    void getTarotRecordService()
-      .listRecords()
-      .then((items) => {
-        if (active) setRecords(items);
+    void Promise.all([
+      getTarotRecordService().listRecords(),
+      fetchArchiveSettings(),
+    ])
+      .then(([items, archiveResult]) => {
+        if (!active) return;
+        setRawRecords(items);
+        setArchiveSettings(archiveResult.settings);
       })
       .catch((reason) => {
         if (active) setError(tarotRecordStorageErrorMessage(reason));
@@ -31,10 +44,26 @@ export default function DashboardLiveSummary() {
       .finally(() => {
         if (active) setLoading(false);
       });
-    return () => { active = false; };
+
+    const unsub = subscribeArchiveSettings(() => {
+      setArchiveSettings(getCachedArchiveSettings());
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
-  const summary = useMemo(() => buildDashboardSummary(records), [records]);
+  const activeRecords = useMemo(
+    () => filterFirestoreRecordsByEra(rawRecords, archiveSettings, "active"),
+    [archiveSettings, rawRecords],
+  );
+  const legacyStats = useMemo(
+    () => (archiveSettings.cutoffEnabled ? countLegacyRecords(rawRecords, archiveSettings.legacyCutoffDate) : null),
+    [archiveSettings.cutoffEnabled, archiveSettings.legacyCutoffDate, rawRecords],
+  );
+  const archivedEraCount = (archiveSettings.cutoffEnabled ? 1 : 0) + archiveSettings.archivedSets.length;
+  const summary = useMemo(() => buildDashboardSummary(activeRecords), [activeRecords]);
 
   if (loading) {
     return (
@@ -63,11 +92,36 @@ export default function DashboardLiveSummary() {
       <section className="panel dashboard-live-panel" aria-label="研究資料即時摘要">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Live Snapshot</p>
-            <h2>尚無已儲存的抽牌資料</h2>
-            <p>完成一次五抽並匯入，首頁就會自動顯示累計規模、近七日統計與本週構念摘要。</p>
+            <p className="eyebrow">
+              {archiveSettings.cutoffEnabled
+                ? `Plan B Era · ${archiveSettings.activeEraStartDate.replace(/-/g, "/")} 起`
+                : "Live Snapshot"}
+            </p>
+            <h2>
+              {archiveSettings.cutoffEnabled
+                ? "Plan B 公平紀元已歸零就緒（目前 0 組）"
+                : "尚無已儲存的抽牌資料"}
+            </h2>
+            <p>
+              {archiveSettings.cutoffEnabled
+                ? `自 ${archiveSettings.activeEraStartDate.replace(/-/g, "/")} 起的新抽牌將計入本期統計；先前舊公式資料（${legacyStats?.groupCount ?? 0} 組）與早期解讀檔皆已封存供隨時回顧。`
+                : "完成一次五抽並匯入，首頁就會自動顯示累計規模、近七日統計與本週構念摘要。"}
+            </p>
           </div>
-          <a className="secondary-button button-link" href="#/import">前往紀錄匯入</a>
+          <div className="archive-empty-actions">
+            <a className="primary-button button-link" href="#/draw">前往 Plan B 抽牌</a>
+            {archivedEraCount > 0 ? (
+              <a
+                className="secondary-button button-link"
+                href="#/records"
+                onClick={() => setSelectedArchiveEra(archiveSettings.cutoffEnabled ? "legacy_firestore" : `archiveSet:${archiveSettings.archivedSets[0].id}`)}
+              >
+                回顧歷史封存（{archivedEraCount} 期）
+              </a>
+            ) : (
+              <a className="secondary-button button-link" href="#/import">前往紀錄匯入</a>
+            )}
+          </div>
         </div>
       </section>
     );
@@ -79,7 +133,11 @@ export default function DashboardLiveSummary() {
     <section className="panel dashboard-live-panel" aria-labelledby="dashboard-live-title">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Live Snapshot</p>
+          <p className="eyebrow">
+            {archiveSettings.cutoffEnabled
+              ? `Plan B Era · ${archiveSettings.activeEraStartDate.replace(/-/g, "/")} 起`
+              : "Live Snapshot"}
+          </p>
           <h2 id="dashboard-live-title">研究資料即時摘要</h2>
         </div>
         <span className="dashboard-live-range">{compactRange(summary.dateFrom, summary.dateTo)}</span>
@@ -146,6 +204,21 @@ export default function DashboardLiveSummary() {
               </span>
             ))}
           </div>
+        </div>
+      ) : null}
+
+      {archivedEraCount > 0 ? (
+        <div className="dashboard-archive-footer">
+          <span>
+            另有 <strong>{archivedEraCount}</strong> 個歷史封存紀元（獨立保存，不計入本期 Plan B 統計）
+          </span>
+          <a
+            className="ghost-button compact-button button-link"
+            href="#/records"
+            onClick={() => setSelectedArchiveEra(archiveSettings.cutoffEnabled ? "legacy_firestore" : `archiveSet:${archiveSettings.archivedSets[0].id}`)}
+          >
+            前往歷史回顧 →
+          </a>
         </div>
       ) : null}
     </section>

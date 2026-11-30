@@ -53,6 +53,8 @@ export type ParsedTarotRecord = {
   rank: string;
   orientation: TarotOrientation;
   orientationLabel: TarotOrientationLabel;
+  interpretation?: string;
+  archiveSetId?: string;
   createdAt: string;
   updatedAt?: string;
 };
