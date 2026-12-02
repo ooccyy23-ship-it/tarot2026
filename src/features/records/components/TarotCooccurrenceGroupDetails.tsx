@@ -247,13 +247,11 @@ export function TarotCooccurrenceGroupDetails({
           const isOpenObs = firstRecord?.recordType === "open_observation";
           const rawTitle = group.groupTitle.trim();
           const displayTitle = rawTitle || (isOpenObs ? (firstRecord?.observationCode ?? "無題隨機觀測") : "無題隨機觀測");
-          const titleLen = Array.from(displayTitle).length;
-          const titleSizeClass = titleLen > 20 ? "is-title-xlong" : titleLen > 14 ? "is-title-long" : "";
 
           return (
             <article key={group.groupId}>
               <div className="records-cooccurrence-group-meta">
-                <strong className={titleSizeClass} title={displayTitle}>{displayTitle}</strong>
+                <strong title={displayTitle}>{displayTitle}</strong>
                 <span>{formatDateForDisplay(group.observationDate)}　{group.observationTime}</span>
               </div>
               <div className="records-cooccurrence-card-list">

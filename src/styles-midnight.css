@@ -1379,7 +1379,7 @@ select option {
 
 .records-cooccurrence-group-list article {
   display: grid;
-  grid-template-columns: 245px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   align-items: center;
   min-height: 68px;
   gap: 16px;
@@ -1407,14 +1407,6 @@ select option {
   text-overflow: ellipsis;
 }
 
-.records-cooccurrence-group-meta strong.is-title-long {
-  font-size: 0.82rem;
-}
-
-.records-cooccurrence-group-meta strong.is-title-xlong {
-  font-size: 0.75rem;
-}
-
 .records-cooccurrence-group-meta span {
   color: #8295b8;
   font-size: 0.76rem;
@@ -1426,6 +1418,7 @@ select option {
   flex-wrap: wrap;
   align-items: center;
   align-content: center;
+  justify-content: flex-end;
   gap: 7px;
   min-width: 0;
 }
@@ -1456,6 +1449,10 @@ select option {
     grid-template-columns: 1fr;
     min-height: 0;
     gap: 10px;
+  }
+
+  .records-cooccurrence-card-list {
+    justify-content: flex-start;
   }
 
   .records-cooccurrence-group-meta strong {
