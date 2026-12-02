@@ -17,96 +17,118 @@ const cards = [
 ] as const;
 
 export function SequenceResults({ sequenceResult, validationIssues, collapsed = false, onToggleCollapsed }: SequenceResultsProps) {
+  if (!sequenceResult) return null;
+
+  if (collapsed && validationIssues.length === 0) {
+    return (
+      <section className="draw-collapsed-strip" aria-label="步驟 2 五序號計算摘要">
+        <div className="draw-collapsed-left">
+          <span className="draw-check-orb" aria-hidden="true">✓</span>
+          <strong>步驟 2 五序號</strong>
+          <span className="draw-collapsed-seq-chips">
+            {Object.values(sequenceResult.formattedValues).map((val, idx) => (
+              <b key={`${idx}-${val}`}>{val}</b>
+            ))}
+          </span>
+        </div>
+        {onToggleCollapsed ? (
+          <button className="ghost-button compact-button" type="button" onClick={onToggleCollapsed}>
+            展開計算過程
+          </button>
+        ) : null}
+      </section>
+    );
+  }
+
   return (
-    <section className={`panel draw-panel sequence-results-panel ${collapsed ? "is-step-collapsed" : ""}`}>
+    <section className="panel draw-panel sequence-results-panel">
       <div className="section-heading draw-step-heading">
-        <div><p className="eyebrow">步驟 2</p><h2>五序號計算結果</h2></div>
-        {sequenceResult && onToggleCollapsed ? <button className="ghost-button compact-button" type="button" onClick={onToggleCollapsed}>{collapsed ? "展開查看" : "收合"}</button> : null}
+        <div>
+          <p className="eyebrow">步驟 2</p>
+          <h2>五序號計算結果</h2>
+        </div>
+        {onToggleCollapsed ? (
+          <button className="ghost-button compact-button" type="button" onClick={onToggleCollapsed}>
+            {collapsed ? "展開查看" : "收合"}
+          </button>
+        ) : null}
       </div>
 
-      {collapsed && sequenceResult ? <p className="draw-step-summary">已完成：{Object.values(sequenceResult.formattedValues).join(" · ")}</p> : null}
-      {!collapsed ? <>{!sequenceResult ? <p className="placeholder-text">完成設定後，這裡會顯示五個序號。</p> : null}
+      <div className="sequence-grid">
+        {cards.map((card) => (
+          <article key={card.key} className="sequence-card">
+            <span>{card.label}</span>
+            <strong>{sequenceResult.formattedValues[card.key]}</strong>
+          </article>
+        ))}
+      </div>
 
-      {sequenceResult ? (
+      {validationIssues.length > 0 ? (
         <>
-          <div className="sequence-grid">
-            {cards.map((card) => (
-              <article key={card.key} className="sequence-card">
-                <span>{card.label}</span>
-                <strong>{sequenceResult.formattedValues[card.key]}</strong>
-              </article>
+          <StatusMessage tone="error" message={validationIssues[0].reason} />
+          <div className="invalid-table">
+            <div className="invalid-row invalid-header">
+              <span>無效序號</span>
+              <span>無效數值</span>
+              <span>無效原因</span>
+            </div>
+            {validationIssues.map((issue) => (
+              <div key={issue.sequence} className="invalid-row">
+                <span>{issue.label}</span>
+                <span>{issue.value}</span>
+                <span>{issue.reason}</span>
+              </div>
             ))}
           </div>
+        </>
+      ) : (
+        <StatusMessage tone="success" message="序號有效，已可進行正逆位硬幣操作。" />
+      )}
 
-          {validationIssues.length > 0 ? (
+      <details className="details-panel">
+        <summary>
+          查看計算過程
+          {sequenceResult.formulaMode === "fair_datetime" && sequenceResult.dateKey ? (
+            <span className="sequence-formula-badge">公平日期時間 · {sequenceResult.dateKey.replace(/-/g, "/")} #{sequenceResult.seedHex}</span>
+          ) : (
+            <span className="sequence-formula-badge is-legacy">舊版純時間公式</span>
+          )}
+        </summary>
+        <div className="details-content">
+          {sequenceResult.formulaMode === "fair_datetime" ? (
             <>
-              <StatusMessage tone="error" message={validationIssues[0].reason} />
-              <div className="invalid-table">
-                <div className="invalid-row invalid-header">
-                  <span>無效序號</span>
-                  <span>無效數值</span>
-                  <span>無效原因</span>
-                </div>
-                {validationIssues.map((issue) => (
-                  <div key={issue.sequence} className="invalid-row">
-                    <span>{issue.label}</span>
-                    <span>{issue.value}</span>
-                    <span>{issue.reason}</span>
-                  </div>
-                ))}
-              </div>
+              <p>{sequenceResult.explanations.s1}</p>
+              <p>{sequenceResult.explanations.s2}</p>
+              {sequenceResult.explanations.s3.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              {sequenceResult.explanations.s4.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              <p>{sequenceResult.explanations.s5}</p>
             </>
           ) : (
-            <StatusMessage tone="success" message="序號有效，已可進行正逆位硬幣操作。" />
+            <>
+              <p>{sequenceResult.explanations.s1}</p>
+              <p>{sequenceResult.explanations.s2}</p>
+              <div>
+                <p>序號3：</p>
+                {sequenceResult.explanations.s3.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+              <div>
+                <p>序號4：</p>
+                {sequenceResult.explanations.s4.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+              <p>序號5：</p>
+              <p>{sequenceResult.explanations.s5}</p>
+            </>
           )}
-
-          <details className="details-panel">
-            <summary>
-              查看計算過程
-              {sequenceResult.formulaMode === "fair_datetime" && sequenceResult.dateKey ? (
-                <span className="sequence-formula-badge">公平日期時間 · {sequenceResult.dateKey.replace(/-/g, "/")} #{sequenceResult.seedHex}</span>
-              ) : (
-                <span className="sequence-formula-badge is-legacy">舊版純時間公式</span>
-              )}
-            </summary>
-            <div className="details-content">
-              {sequenceResult.formulaMode === "fair_datetime" ? (
-                <>
-                  <p>{sequenceResult.explanations.s1}</p>
-                  <p>{sequenceResult.explanations.s2}</p>
-                  {sequenceResult.explanations.s3.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-                  {sequenceResult.explanations.s4.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-                  <p>{sequenceResult.explanations.s5}</p>
-                </>
-              ) : (
-                <>
-                  <p>{sequenceResult.explanations.s1}</p>
-                  <p>{sequenceResult.explanations.s2}</p>
-                  <div>
-                    <p>序號3：</p>
-                    {sequenceResult.explanations.s3.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </div>
-                  <div>
-                    <p>序號4：</p>
-                    {sequenceResult.explanations.s4.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </div>
-                  <p>序號5：</p>
-                  <p>{sequenceResult.explanations.s5}</p>
-                </>
-              )}
-            </div>
-          </details>
-        </>
-      ) : null}
-      </> : null}
+        </div>
+      </details>
     </section>
   );
 }

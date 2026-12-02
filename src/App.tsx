@@ -19,32 +19,54 @@ export default function App() {
   };
 
   return (
-    <main className="app-shell">
-      <PageHeader eyebrow="Tarot Draw Tool" title="抽牌工具" description={drawMode === "five" ? "先計算五個序號，再依序完成五次硬幣翻轉，最後揭示完整牌組與正逆位結果。" : "以抽牌時間計算一個序號，再依星期對照表取得牌卡並決定正逆位。"} />
-      <section className="draw-mode-bar" aria-label="抽牌模式">
-        <div className="draw-mode-tabs" role="tablist" aria-label="選擇抽牌模式">
-          <button
-            className={drawMode === "five" ? "is-active" : ""}
-            type="button"
-            role="tab"
-            aria-selected={drawMode === "five"}
-            onClick={() => changeDrawMode("five")}
-          >
-            五牌抽取
-          </button>
-          <button
-            className={drawMode === "single" ? "is-active" : ""}
-            type="button"
-            role="tab"
-            aria-selected={drawMode === "single"}
-            onClick={() => changeDrawMode("single")}
-          >
-            單張抽牌
-          </button>
-        </div>
-      </section>
-      <div hidden={drawMode !== "five"}><FiveCardDrawModule draftContextId="draw-tool" draftQuestionGroupName="一般五抽" isActive={drawMode === "five"} onProgressChange={setFiveDrawInProgress} /></div>
-      <div hidden={drawMode !== "single"}><SingleCardDrawModule draftContextId="draw-tool" draftQuestionGroupName="一般單抽" isActive={drawMode === "single"} onProgressChange={setSingleDrawInProgress} /></div>
+    <main className="app-shell draw-tool-page">
+      <PageHeader
+        eyebrow="Tarot Draw Tool"
+        title="抽牌工具"
+        description={drawMode === "five"
+          ? "先計算五個序號，再依序完成五次硬幣翻轉，最後揭示完整牌組與正逆位結果。"
+          : "以當下精準秒數鎖定抽牌，支援同分鐘連續補抽與精簡文字複製。"}
+        actions={(
+          <div className="draw-mode-segmented" role="tablist" aria-label="選擇抽牌模式">
+            <button
+              className={`draw-mode-seg-btn${drawMode === "five" ? " is-active" : ""}`}
+              type="button"
+              role="tab"
+              aria-selected={drawMode === "five"}
+              onClick={() => changeDrawMode("five")}
+            >
+              <span aria-hidden="true">✦</span>
+              <span>五牌抽取</span>
+            </button>
+            <button
+              className={`draw-mode-seg-btn${drawMode === "single" ? " is-active" : ""}`}
+              type="button"
+              role="tab"
+              aria-selected={drawMode === "single"}
+              onClick={() => changeDrawMode("single")}
+            >
+              <span aria-hidden="true">◷</span>
+              <span>單張抽牌</span>
+            </button>
+          </div>
+        )}
+      />
+      <div hidden={drawMode !== "five"}>
+        <FiveCardDrawModule
+          draftContextId="draw-tool"
+          draftQuestionGroupName="一般五抽"
+          isActive={drawMode === "five"}
+          onProgressChange={setFiveDrawInProgress}
+        />
+      </div>
+      <div hidden={drawMode !== "single"}>
+        <SingleCardDrawModule
+          draftContextId="draw-tool"
+          draftQuestionGroupName="一般單抽"
+          isActive={drawMode === "single"}
+          onProgressChange={setSingleDrawInProgress}
+        />
+      </div>
     </main>
   );
 }

@@ -49,7 +49,7 @@ export function CoinFlipCard({
   return (
     <article className={`coin-card ${cardStateClass}`}>
       <div className="coin-card-header">
-        <p className="coin-title">第{card.order}張牌</p>
+        <p className="coin-title">第 {card.order} 張牌</p>
       </div>
 
       <div
@@ -74,20 +74,20 @@ export function CoinFlipCard({
           ) : (
             <strong>已鎖定</strong>
           )
-        ) : isFlipping ? "抽牌中" : !canInteract && disabledReason ? disabledReason : "等待抽牌"}
+        ) : isFlipping ? "抽牌中…" : canInteract ? <strong>輪到此張</strong> : (disabledReason || "等待抽牌")}
       </p>
 
       <div className="coin-action-slot">
         {!locked && !isFlipping ? (
           <button
-            className="secondary-button coin-action-button"
+            className={`${canInteract ? "primary-button is-active-cta" : "secondary-button"} coin-action-button`}
             type="button"
             disabled={!canInteract}
             ref={buttonRef}
             title={!canInteract ? disabledReason : undefined}
             onClick={onStart}
           >
-            開始
+            {canInteract ? "開始抽牌" : "等待解鎖"}
           </button>
         ) : locked ? (
           <span className="coin-orientation-label">

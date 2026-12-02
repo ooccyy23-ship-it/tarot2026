@@ -592,8 +592,44 @@ export function FiveCardDrawModule({
 
 
 
+  const step1Done = Boolean(sequenceResult);
+  const step2Done = Boolean(sequenceResult && validationIssues.length === 0);
+  const step3Done = allCoinsCompleted;
+  const activeStep = step3Done ? 4 : step2Done ? 3 : step1Done ? 2 : 1;
+
   return (
     <div className="draw-module">
+      <nav className="draw-step-ribbon" aria-label="五牌抽取進度">
+        <div className={`draw-step-pill${step1Done ? " is-done" : activeStep === 1 ? " is-current" : ""}`}>
+          <span className="draw-step-num">{step1Done ? "✓" : "1"}</span>
+          <div>
+            <strong>抽牌設定</strong>
+            <small>{step1Done ? `${formulaMode === "fair_datetime" ? `${drawDateKey.replace(/-/g, "/")} ` : ""}${timeInput}` : "選擇日期時間與公式"}</small>
+          </div>
+        </div>
+        <div className={`draw-step-pill${step2Done ? " is-done" : activeStep === 2 ? " is-current" : ""}`}>
+          <span className="draw-step-num">{step2Done ? "✓" : "2"}</span>
+          <div>
+            <strong>五序號計算</strong>
+            <small>{step2Done ? "5 組序號有效" : validationIssues.length > 0 ? "序號需重新計算" : "產生 5 組不重複序號"}</small>
+          </div>
+        </div>
+        <div className={`draw-step-pill${step3Done ? " is-done" : activeStep === 3 ? " is-current" : ""}`}>
+          <span className="draw-step-num">{step3Done ? "✓" : "3"}</span>
+          <div>
+            <strong>正逆位抽牌</strong>
+            <small>{step3Done ? "5 ／ 5 已鎖定" : cards.length > 0 ? `進度 ${lockedCount} ／ 5 張` : "盲抽鎖定五次硬幣"}</small>
+          </div>
+        </div>
+        <div className={`draw-step-pill${activeStep === 4 ? " is-current" : ""}`}>
+          <span className="draw-step-num">4</span>
+          <div>
+            <strong>最終牌組</strong>
+            <small>{step3Done ? "已揭示完整結果" : "待五張完成揭示"}</small>
+          </div>
+        </div>
+      </nav>
+
       {recoveryResult.status !== "none" ? <DrawDraftRecoveryPanel result={recoveryResult} onRestore={recoveryResult.status === "invalid" ? undefined : handleRestoreDraft} onDiscard={handleDiscardDraft} /> : null}
       {embedded ? (
         <section className="panel fixed-draw-settings">
@@ -633,60 +669,83 @@ export function FiveCardDrawModule({
       {draftError ? <StatusMessage tone="error" message={draftError} onDismiss={() => setDraftError(null)} /> : null}
       <div ref={sequencePanelRef}><SequenceResults sequenceResult={sequenceResult} validationIssues={validationIssues} collapsed={sequenceCollapsed} onToggleCollapsed={() => setSequenceCollapsed((value) => !value)} /></div>
 
-      <section className={`panel draw-panel coin-operation-panel ${allCoinsCompleted ? "is-complete" : ""} ${coinCollapsed ? "is-step-collapsed" : ""}`} ref={coinPanelRef}>
-        <div className="section-heading draw-step-heading"><div><p className="eyebrow">步驟 3</p><h2>正逆位抽牌</h2></div>{cards.length > 0 ? <button className="ghost-button compact-button" type="button" onClick={() => setCoinCollapsed((value) => !value)}>{coinCollapsed ? "展開查看" : "收合"}</button> : null}</div>
-        {coinCollapsed ? <p className="draw-step-summary">已完成 {lockedCount}／5 張正逆位判定</p> : <>
-        <p className="section-description">請依序點擊開始；每張完成後會自動解鎖下一張。</p>
-        {validationIssues.length > 0 ? <StatusMessage tone="error" message={validationIssues[0].reason} /> : null}
-        {validationIssues.length === 0 && cards.length === 0 ? <p className="placeholder-text">序號有效後，這裡會依序顯示五張待揭示的牌。</p> : null}
-        {cards.length > 0 ? (
-          <div className="coin-grid">
-            {cards.map((card, index) => {
-              const previousCardLocked = index === 0 || cards[index - 1].orientationResult?.locked;
-              const canInteract = Boolean(previousCardLocked) && !card.orientationResult?.locked;
-              return (
-                <div className="coin-step" key={card.sequenceKey}>
-                  <CoinFlipCard
-                    card={card}
-                    canInteract={canInteract}
-                    isFlipping={activeFlipIndex === index}
-                    revealResult={allCoinsCompleted}
-                    buttonRef={(element) => { coinButtonRefs.current[index] = element; }}
-                    disabledReason={index === 0 ? "等待有效序號" : `請先完成第 ${index} 張`}
-                    onStart={() => {
-                      setActiveFlipIndex(index);
-                      setFlipStarts((current) => ({ ...current, [index]: new Date().toISOString() }));
-                      setCopyMessage(null);
-                    }}
-                    onStop={() => handleStopFlip(index)}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        ) : null}
-        {cards.length > 0 && !allCoinsCompleted ? <StatusMessage tone="warning" message={`目前尚未完成五張正逆位判定，無法產生最終結果。（已完成 ${lockedCount}／5 張）`} /> : null}
-        {allCoinsCompleted ? (
-          <div className="orientation-summary" aria-live="polite">
-            <h3>正逆位結果</h3>
-            <div className="orientation-summary-list">
-              {cards.map((card) => (
-                <span
-                  className={card.orientationResult?.orientation === "upright" ? "is-upright" : "is-reversed"}
-                  key={card.sequenceKey}
-                >
-                  {card.orientationResult?.orientation === "upright" ? "正位" : "逆位"}
-                </span>
-              ))}
+      {cards.length > 0 ? (
+        coinCollapsed ? (
+          <section className="draw-collapsed-strip" ref={coinPanelRef} aria-label="步驟 3 正逆位抽牌摘要">
+            <div className="draw-collapsed-left">
+              <span className="draw-check-orb" aria-hidden="true">✓</span>
+              <strong>步驟 3 正逆位抽牌</strong>
+              <span>已完成 {lockedCount}／5 張正逆位判定</span>
             </div>
-          </div>
-        ) : null}
-        <div className="coin-lock-note">
-          <FontAwesomeIcon className="coin-lock-icon" icon={faLock} aria-hidden="true" />
-          <span>完成五次抽牌後，將顯示正逆位結果與對應牌。</span>
-        </div>
-        </>}
-      </section>
+            <button className="ghost-button compact-button" type="button" onClick={() => setCoinCollapsed(false)}>
+              展開查看
+            </button>
+          </section>
+        ) : (
+          <section className={`panel draw-panel coin-operation-panel ${allCoinsCompleted ? "is-complete" : ""}`} ref={coinPanelRef}>
+            <div className="section-heading draw-step-heading">
+              <div>
+                <p className="eyebrow">步驟 3</p>
+                <h2>正逆位抽牌（盲抽鎖定）</h2>
+              </div>
+              <div className="draw-step-head-right">
+                <span className={`draw-progress-chip${allCoinsCompleted ? " is-complete" : ""}`}>
+                  已完成 {lockedCount} ／ 5 張
+                </span>
+                <button className="ghost-button compact-button" type="button" onClick={() => setCoinCollapsed(true)}>
+                  收合
+                </button>
+              </div>
+            </div>
+            <p className="section-description">請依序點擊開始；每張完成後會自動解鎖下一張。</p>
+            {validationIssues.length > 0 ? <StatusMessage tone="error" message={validationIssues[0].reason} /> : null}
+            <div className="coin-grid">
+              {cards.map((card, index) => {
+                const previousCardLocked = index === 0 || cards[index - 1].orientationResult?.locked;
+                const canInteract = Boolean(previousCardLocked) && !card.orientationResult?.locked;
+                return (
+                  <div className="coin-step" key={card.sequenceKey}>
+                    <CoinFlipCard
+                      card={card}
+                      canInteract={canInteract}
+                      isFlipping={activeFlipIndex === index}
+                      revealResult={allCoinsCompleted}
+                      buttonRef={(element) => { coinButtonRefs.current[index] = element; }}
+                      disabledReason={index === 0 ? "等待有效序號" : `請先完成第 ${index} 張`}
+                      onStart={() => {
+                        setActiveFlipIndex(index);
+                        setFlipStarts((current) => ({ ...current, [index]: new Date().toISOString() }));
+                        setCopyMessage(null);
+                      }}
+                      onStop={() => handleStopFlip(index)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            {!allCoinsCompleted ? <StatusMessage tone="warning" message={`目前尚未完成五張正逆位判定，無法產生最終結果。（已完成 ${lockedCount}／5 張）`} /> : null}
+            {allCoinsCompleted ? (
+              <div className="orientation-summary" aria-live="polite">
+                <h3>正逆位結果</h3>
+                <div className="orientation-summary-list">
+                  {cards.map((card) => (
+                    <span
+                      className={card.orientationResult?.orientation === "upright" ? "is-upright" : "is-reversed"}
+                      key={card.sequenceKey}
+                    >
+                      {card.orientationResult?.orientation === "upright" ? "正位" : "逆位"}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="coin-lock-note">
+              <FontAwesomeIcon className="coin-lock-icon" icon={faLock} aria-hidden="true" />
+              <span>完成五次抽牌後，將顯示正逆位結果與對應牌。</span>
+            </div>
+          </section>
+        )
+      ) : null}
 
       {allCoinsCompleted && observationDate ? (
         <div ref={finalResultsRef}><FinalResults

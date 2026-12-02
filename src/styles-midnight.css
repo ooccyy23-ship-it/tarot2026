@@ -4952,3 +4952,578 @@ input[type="time"] {
     padding: 10px 14px;
   }
 }
+
+/* ==========================================================================
+   Draw Tool v4: Header Mode Switcher, 4-Step Ribbon, Slim Collapsed Strips,
+   Recessed Input Well, Glowing Active Coin Card & Unified Suit/Ori Palette
+   ========================================================================== */
+.draw-tool-page .ui-page-header {
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
+
+.draw-tool-page .ui-page-actions {
+  align-items: center;
+}
+
+.draw-mode-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #0a1020;
+  border: 1px solid rgba(164, 190, 240, 0.26);
+}
+
+.draw-mode-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b4c2df;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.draw-mode-seg-btn:hover:not(.is-active) {
+  color: #f3f6ff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.draw-mode-seg-btn.is-active {
+  border-color: rgba(231, 194, 114, 0.45);
+  background: linear-gradient(135deg, rgba(231, 194, 114, 0.22), rgba(231, 194, 114, 0.08));
+  color: #f7dc9b;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+/* 4-Step Progress Ribbon */
+.draw-step-ribbon {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.draw-step-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 174, 224, 0.16);
+  background: rgba(14, 21, 40, 0.78);
+  color: #7f91b5;
+  min-width: 0;
+}
+
+.draw-step-pill > div {
+  min-width: 0;
+}
+
+.draw-step-pill strong {
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.draw-step-pill small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.71rem;
+  opacity: 0.84;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.draw-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  flex: none;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.draw-step-pill.is-done {
+  border-color: rgba(110, 231, 183, 0.36);
+  background: linear-gradient(135deg, rgba(110, 231, 183, 0.11), rgba(14, 21, 40, 0.88));
+  color: #cbf7e5;
+}
+
+.draw-step-pill.is-done .draw-step-num {
+  background: rgba(110, 231, 183, 0.16);
+  border-color: rgba(110, 231, 183, 0.42);
+  color: #79eebc;
+}
+
+.draw-step-pill.is-current {
+  border-color: rgba(231, 194, 114, 0.46);
+  background: linear-gradient(135deg, rgba(231, 194, 114, 0.16), rgba(16, 24, 46, 0.96));
+  color: #f7dc9b;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+
+.draw-step-pill.is-current .draw-step-num {
+  background: rgba(231, 194, 114, 0.18);
+  border-color: rgba(231, 194, 114, 0.48);
+  color: #f7dc9b;
+}
+
+/* Slim Collapsed Summary Strip */
+.draw-collapsed-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 16px;
+  border-radius: 13px;
+  border: 1px solid rgba(110, 231, 183, 0.36);
+  background: linear-gradient(90deg, rgba(110, 231, 183, 0.11), rgba(15, 23, 44, 0.94) 46%);
+}
+
+.draw-collapsed-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.draw-check-orb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgba(110, 231, 183, 0.15);
+  border: 1px solid rgba(110, 231, 183, 0.4);
+  color: #79eebc;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex: none;
+}
+
+.draw-collapsed-left strong {
+  color: #f3f6ff;
+  font-weight: 700;
+}
+
+.draw-collapsed-left > span:not(.draw-check-orb):not(.draw-collapsed-seq-chips) {
+  color: #b4c2df;
+  font-variant-numeric: tabular-nums;
+}
+
+.draw-collapsed-seq-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.draw-collapsed-seq-chips b {
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: rgba(231, 194, 114, 0.14);
+  border: 1px solid rgba(231, 194, 114, 0.34);
+  color: #f7dc9b;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Upgraded Draw Panels & Headings */
+.draw-panel {
+  border-color: rgba(164, 190, 240, 0.24);
+  background: linear-gradient(180deg, rgba(18, 27, 50, 0.96), rgba(13, 20, 38, 0.98));
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34);
+}
+
+.draw-step-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(148, 174, 224, 0.14);
+}
+
+.draw-step-head-right {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.draw-step-meta-tag {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #7ee3d7;
+}
+
+.draw-progress-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(231, 194, 114, 0.44);
+  background: rgba(231, 194, 114, 0.14);
+  color: #f7dc9b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.draw-progress-chip.is-complete {
+  border-color: rgba(110, 231, 183, 0.4);
+  background: rgba(110, 231, 183, 0.14);
+  color: #79eebc;
+}
+
+/* Formula Switcher Cards */
+.draw-formula-pill {
+  position: relative;
+  overflow: hidden;
+  padding: 12px 14px 12px 17px;
+  border-radius: 13px;
+  border: 1px solid rgba(148, 174, 224, 0.18);
+  background: rgba(10, 16, 32, 0.8);
+}
+
+.draw-formula-pill.is-active {
+  border-color: rgba(231, 194, 114, 0.46);
+  background: linear-gradient(145deg, rgba(231, 194, 114, 0.14), rgba(14, 21, 40, 0.96) 66%);
+}
+
+.draw-formula-pill.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #f7dc9b, #c89b44);
+}
+
+.draw-formula-pill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.draw-formula-pill.is-active strong {
+  color: #f7dc9b;
+}
+
+.draw-formula-rec-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(231, 194, 114, 0.16);
+  border: 1px solid rgba(231, 194, 114, 0.44);
+  color: #f7dc9b;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  flex: none;
+}
+
+/* Recessed Input Well (matching Records v4 depth) */
+.draw-input-well {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #0a1020;
+  border: 1px solid rgba(148, 174, 224, 0.22);
+  margin-bottom: 14px;
+}
+
+.draw-input-well .field-label {
+  color: #b4c2df;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.draw-input-well .draw-input {
+  border-color: rgba(148, 174, 224, 0.22);
+  background: rgba(20, 30, 54, 0.92);
+}
+
+.draw-input-well .draw-input:focus {
+  border-color: rgba(231, 194, 114, 0.72);
+  box-shadow: 0 0 0 2px rgba(231, 194, 114, 0.18);
+}
+
+.draw-now-chip-button {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(107, 213, 201, 0.4);
+  background: rgba(107, 213, 201, 0.14);
+  color: #aef2ea;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.draw-now-chip-button:hover:not(:disabled) {
+  border-color: rgba(231, 194, 114, 0.5);
+  background: rgba(231, 194, 114, 0.16);
+  color: #f7dc9b;
+}
+
+.draw-settings-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.draw-settings-hint {
+  font-size: 0.78rem;
+  color: #7f91b5;
+}
+
+/* Step 2 Recessed Sequence Tiles */
+.sequence-card {
+  border-color: rgba(231, 194, 114, 0.3);
+  background: #0a1020;
+}
+
+.sequence-card strong {
+  color: #f7dc9b;
+}
+
+/* Step 3 Coin Cards: Clear Ready / Sealed / Waiting Contrast */
+.coin-card {
+  border-color: rgba(148, 174, 224, 0.16);
+  background: rgba(10, 16, 32, 0.84);
+}
+
+.coin-card.is-ready {
+  border-color: rgba(231, 194, 114, 0.52);
+  background: radial-gradient(circle at 50% 0%, rgba(231, 194, 114, 0.22), rgba(15, 23, 44, 0.96) 72%);
+  box-shadow: 0 0 0 1px rgba(231, 194, 114, 0.24), 0 12px 26px rgba(0, 0, 0, 0.36);
+}
+
+.coin-card.is-ready .coin-visual {
+  border-color: rgba(231, 194, 114, 0.5);
+  background: rgba(231, 194, 114, 0.16);
+  color: #f7dc9b;
+}
+
+.coin-card.is-ready .coin-status strong {
+  color: #f7dc9b;
+}
+
+.coin-card.is-sealed {
+  border-color: rgba(110, 231, 183, 0.38);
+  background: linear-gradient(160deg, rgba(110, 231, 183, 0.12), rgba(11, 18, 36, 0.96));
+}
+
+.coin-card.is-sealed .coin-visual {
+  border-color: rgba(110, 231, 183, 0.42);
+  background: rgba(110, 231, 183, 0.14);
+  color: #79eebc;
+}
+
+.coin-card.is-sealed .coin-status strong {
+  color: #79eebc;
+}
+
+.coin-card.is-disabled {
+  opacity: 0.62;
+}
+
+.coin-action-button.is-active-cta {
+  width: 100%;
+  min-height: 36px;
+  font-weight: 800;
+}
+
+/* Step 4 Final Results: Unified Suit/Orientation Palette + 4-Col Metadata Bar */
+.final-orientation-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 174, 224, 0.26);
+  background: rgba(10, 16, 32, 0.86);
+  font-size: 0.79rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.final-orientation-summary-chip .is-up {
+  color: #79eebc;
+}
+
+.final-orientation-summary-chip .is-rev {
+  color: #f8a2bc;
+}
+
+.final-orientation-summary-chip i {
+  font-style: normal;
+  opacity: 0.4;
+}
+
+.final-card {
+  border-color: rgba(154, 180, 232, 0.22);
+  background: linear-gradient(165deg, rgba(18, 28, 54, 0.96), rgba(10, 16, 32, 0.98));
+}
+
+.final-card.is-suit-major .final-card-name {
+  color: #f7dc9b;
+}
+
+.final-card.is-suit-cups .final-card-name {
+  color: #98d8ff;
+}
+
+.final-card.is-suit-swords .final-card-name {
+  color: #d5cbff;
+}
+
+.final-card.is-suit-wands .final-card-name {
+  color: #ffcf8e;
+}
+
+.final-card.is-suit-pentacles .final-card-name {
+  color: #91e8bc;
+}
+
+.final-card-chip.is-upright {
+  border: 1px solid rgba(110, 231, 183, 0.38);
+  background: rgba(110, 231, 183, 0.14);
+  color: #79eebc;
+  font-weight: 700;
+}
+
+.final-card-chip.is-reversed {
+  border: 1px solid rgba(243, 139, 168, 0.4);
+  background: rgba(243, 139, 168, 0.15);
+  color: #f8a2bc;
+  font-weight: 700;
+}
+
+.final-meta-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: #0a1020;
+  border: 1px solid rgba(148, 174, 224, 0.18);
+}
+
+.final-meta-bar > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.final-meta-bar span {
+  font-size: 0.7rem;
+  color: #7f91b5;
+}
+
+.final-meta-bar strong {
+  font-size: 0.84rem;
+  color: #f3f6ff;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.final-open-obs-cta:not(.is-saved) {
+  border-color: rgba(107, 213, 201, 0.42);
+  background: rgba(107, 213, 201, 0.12);
+  color: #aef2ea;
+}
+
+.final-open-obs-cta:not(.is-saved):hover:not(:disabled) {
+  border-color: rgba(231, 194, 114, 0.5);
+  background: rgba(231, 194, 114, 0.16);
+  color: #f7dc9b;
+}
+
+/* Single Card Live Clock & Session History Suit Palette */
+.single-live-clock-card {
+  border-color: rgba(231, 194, 114, 0.42);
+  background: radial-gradient(circle at 18% 50%, rgba(231, 194, 114, 0.14), rgba(10, 16, 32, 0.96) 62%);
+}
+
+.single-history-item {
+  border-color: rgba(148, 174, 224, 0.18);
+  background: #0a1020;
+}
+
+.single-history-card.is-suit-major strong { color: #f7dc9b; }
+.single-history-card.is-suit-cups strong { color: #98d8ff; }
+.single-history-card.is-suit-swords strong { color: #d5cbff; }
+.single-history-card.is-suit-wands strong { color: #ffcf8e; }
+.single-history-card.is-suit-pentacles strong { color: #91e8bc; }
+
+@media (max-width: 900px) {
+  .draw-step-ribbon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .final-meta-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .draw-mode-segmented {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .draw-mode-seg-btn {
+    justify-content: center;
+  }
+
+  .draw-step-ribbon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .draw-step-pill {
+    padding: 8px 10px;
+  }
+
+  .draw-step-pill small {
+    display: none;
+  }
+
+  .draw-settings-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .final-meta-bar {
+    grid-template-columns: 1fr;
+  }
+}

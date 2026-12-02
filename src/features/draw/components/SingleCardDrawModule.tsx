@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoinFlipCard } from "../../../components/CoinFlipCard";
 import { DrawSettings } from "../../../components/DrawSettings";
 import { StatusMessage } from "../../../components/StatusMessage";
-import { TarotCardSuitMarker } from "../../../components/ui/TarotCardSuitMarker";
+import { getCardSuitKey, TarotCardSuitMarker } from "../../../components/ui/TarotCardSuitMarker";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
 import { loadSavedDrawFormulaMode, padTwoDigits, saveDrawFormulaMode } from "../../../logic/generateSequences";
 import { formatLocalDateKey, getSystemWeekday, getWeekdayFromDateKey, getWeekdayLabel } from "../../../logic/weekday";
@@ -525,29 +525,47 @@ export function SingleCardDrawModule({
       ) : null}
 
       {isFairMode ? (
+        settingsCollapsed ? (
+          <section
+            ref={settingsPanelRef}
+            className="draw-collapsed-strip"
+            aria-label="步驟 1 單抽設定摘要"
+          >
+            <div className="draw-collapsed-left">
+              <span className="draw-check-orb" aria-hidden="true">✓</span>
+              <strong>步驟 1 單抽設定</strong>
+              <span>Plan B 秒級鎖定 · {displayDate} {displayTime} · {getWeekdayLabel(displayWeekday)}</span>
+            </div>
+            <button
+              className="ghost-button compact-button"
+              type="button"
+              onClick={() => setSettingsCollapsed(false)}
+            >
+              展開查看
+            </button>
+          </section>
+        ) : (
         <section
           ref={settingsPanelRef}
-          className={`panel draw-panel draw-settings-panel single-planb-panel ${settingsCollapsed ? "is-step-collapsed" : ""}`}
+          className="panel draw-panel draw-settings-panel single-planb-panel"
         >
           <div className="section-heading draw-step-heading">
             <div>
               <p className="eyebrow">步驟 1</p>
               <h2>單抽設定（Plan B 秒級鎖定）</h2>
             </div>
-            <button
-              className="ghost-button compact-button"
-              type="button"
-              onClick={() => setSettingsCollapsed((value) => !value)}
-            >
-              {settingsCollapsed ? "展開查看" : "收合"}
-            </button>
+            <div className="draw-step-head-right">
+              <span className="draw-step-meta-tag">方案 B · 精準至秒數鎖定</span>
+              <button
+                className="ghost-button compact-button"
+                type="button"
+                onClick={() => setSettingsCollapsed(true)}
+              >
+                收合
+              </button>
+            </div>
           </div>
 
-          {settingsCollapsed ? (
-            <p className="draw-step-summary">
-              已鎖定當下秒數：Plan B · {displayDate} {displayTime} · {getWeekdayLabel(displayWeekday)}
-            </p>
-          ) : (
             <>
               <div className="draw-formula-switcher" role="group" aria-label="單抽序號公式模式">
                 <button
@@ -557,7 +575,10 @@ export function SingleCardDrawModule({
                   disabled={settingsDisabled}
                   onClick={() => handleFormulaModeChange("fair_datetime")}
                 >
-                  <strong>公平日期時間（方案 B · 鎖定秒數）</strong>
+                  <span className="draw-formula-pill-top">
+                    <strong>公平日期時間（方案 B · 鎖定秒數）</strong>
+                    <em className="draw-formula-rec-tag">推薦</em>
+                  </span>
                   <small>以當下 YYYY/MM/DD HH:MM:SS 即時鎖定抽牌，同分鐘連抽 2～3 次不撞號</small>
                 </button>
                 <button
@@ -567,7 +588,9 @@ export function SingleCardDrawModule({
                   disabled={settingsDisabled}
                   onClick={() => handleFormulaModeChange("legacy_time")}
                 >
-                  <strong>舊版純時間公式</strong>
+                  <span className="draw-formula-pill-top">
+                    <strong>舊版純時間公式</strong>
+                  </span>
                   <small>手動輸入 HH:MM 四則運算，保留供早期紀錄對照與回推</small>
                 </button>
               </div>
@@ -663,8 +686,8 @@ export function SingleCardDrawModule({
                 </div>
               </details>
             </>
-          )}
         </section>
+        )
       ) : (
         <div ref={(el) => { settingsPanelRef.current = el; }}>
           <DrawSettings
@@ -700,107 +723,124 @@ export function SingleCardDrawModule({
       {operationStatus ? <StatusMessage tone="info" message={operationStatus} /> : null}
       {draftError ? <StatusMessage tone="error" message={draftError} onDismiss={() => setDraftError(null)} /> : null}
 
-      <section className={`panel draw-panel single-sequence-panel ${sequenceCollapsed ? "is-step-collapsed" : ""}`}>
-        <div className="section-heading draw-step-heading">
-          <div><p className="eyebrow">步驟 2</p><h2>單抽序號計算結果</h2></div>
-          {sequenceResult ? (
+      {sequenceResult ? (
+        sequenceCollapsed ? (
+          <section className="draw-collapsed-strip" aria-label="步驟 2 單抽序號摘要">
+            <div className="draw-collapsed-left">
+              <span className="draw-check-orb" aria-hidden="true">✓</span>
+              <strong>步驟 2 單抽序號</strong>
+              <span className="draw-collapsed-seq-chips">
+                <b>{sequenceResult.formattedSequence}</b>
+              </span>
+              {sequenceResult.seedHex ? <span>#{sequenceResult.seedHex}</span> : null}
+            </div>
             <button
               className="ghost-button compact-button"
               type="button"
-              onClick={() => setSequenceCollapsed((value) => !value)}
+              onClick={() => setSequenceCollapsed(false)}
             >
-              {sequenceCollapsed ? "展開查看" : "收合"}
+              展開計算過程
             </button>
-          ) : null}
-        </div>
-        {sequenceCollapsed && sequenceResult ? (
-          <p className="draw-step-summary">
-            已完成：序號 {sequenceResult.formattedSequence}
-            {sequenceResult.seedHex ? ` · #${sequenceResult.seedHex}` : ""}
-          </p>
-        ) : null}
-        {!sequenceCollapsed ? (
-          <>
-            {!sequenceResult ? <p className="placeholder-text">鎖定當下秒數後，這裡會顯示單抽序號。</p> : null}
-            {sequenceResult ? (
-              <>
-                <article className="sequence-card single-sequence-card">
-                  <span>單抽序號</span>
-                  <strong>{sequenceResult.formattedSequence}</strong>
-                </article>
-                {formError ? (
-                  <StatusMessage tone="error" message={formError} />
-                ) : (
-                  <StatusMessage tone="success" message="序號有效，已可進行正逆位硬幣操作。" />
-                )}
-                <details className="details-panel">
-                  <summary>查看計算過程</summary>
-                  <div className="details-content"><p>{sequenceResult.explanation}</p></div>
-                </details>
-              </>
-            ) : null}
-          </>
-        ) : null}
-      </section>
-
-      <section
-        className={`panel draw-panel coin-operation-panel single-coin-panel ${coinCollapsed ? "is-step-collapsed" : ""}`}
-        ref={coinPanelRef}
-      >
-        <div className="section-heading draw-step-heading">
-          <div><p className="eyebrow">步驟 3</p><h2>決定正逆位</h2></div>
-          {card ? (
-            <button
-              className="ghost-button compact-button"
-              type="button"
-              onClick={() => setCoinCollapsed((value) => !value)}
-            >
-              {coinCollapsed ? "展開查看" : "收合"}
-            </button>
-          ) : null}
-        </div>
-        {coinCollapsed ? (
-          <p className="draw-step-summary">正逆位判定已完成</p>
+          </section>
         ) : (
-          <>
+          <section className="panel draw-panel single-sequence-panel">
+            <div className="section-heading draw-step-heading">
+              <div><p className="eyebrow">步驟 2</p><h2>單抽序號計算結果</h2></div>
+              <button
+                className="ghost-button compact-button"
+                type="button"
+                onClick={() => setSequenceCollapsed(true)}
+              >
+                收合
+              </button>
+            </div>
+            <article className="sequence-card single-sequence-card">
+              <span>單抽序號</span>
+              <strong>{sequenceResult.formattedSequence}</strong>
+            </article>
+            {formError ? (
+              <StatusMessage tone="error" message={formError} />
+            ) : (
+              <StatusMessage tone="success" message="序號有效，已可進行正逆位硬幣操作。" />
+            )}
+            <details className="details-panel">
+              <summary>查看計算過程</summary>
+              <div className="details-content"><p>{sequenceResult.explanation}</p></div>
+            </details>
+          </section>
+        )
+      ) : null}
+
+      {card ? (
+        coinCollapsed ? (
+          <section className="draw-collapsed-strip" ref={coinPanelRef} aria-label="步驟 3 正逆位判定摘要">
+            <div className="draw-collapsed-left">
+              <span className="draw-check-orb" aria-hidden="true">✓</span>
+              <strong>步驟 3 決定正逆位</strong>
+              <span>正逆位判定已完成</span>
+            </div>
+            <button
+              className="ghost-button compact-button"
+              type="button"
+              onClick={() => setCoinCollapsed(false)}
+            >
+              展開查看
+            </button>
+          </section>
+        ) : (
+          <section
+            className="panel draw-panel coin-operation-panel single-coin-panel"
+            ref={coinPanelRef}
+          >
+            <div className="section-heading draw-step-heading">
+              <div><p className="eyebrow">步驟 3</p><h2>決定正逆位</h2></div>
+              <button
+                className="ghost-button compact-button"
+                type="button"
+                onClick={() => setCoinCollapsed(true)}
+              >
+                收合
+              </button>
+            </div>
             <p className="section-description">點擊開始後將自動完成抽牌，以硬幣正面決定正位、反面決定逆位。</p>
-            {!card ? <p className="placeholder-text">序號有效後，這裡會顯示一張待揭示的牌。</p> : null}
-            {card ? (
-              <div className="single-coin-wrap">
-                <CoinFlipCard
-                  card={card}
-                  canInteract={!isLocked}
-                  isFlipping={isFlipping}
-                  buttonRef={coinButtonRef}
-                  disabledReason="請先取得有效單抽序號"
-                  onStart={() => {
-                    setFlipStartedAt(new Date().toISOString());
-                    setIsFlipping(true);
-                    setCopyMessage(null);
-                  }}
-                  onStop={handleStop}
-                />
-              </div>
-            ) : null}
+            <div className="single-coin-wrap">
+              <CoinFlipCard
+                card={card}
+                canInteract={!isLocked}
+                isFlipping={isFlipping}
+                buttonRef={coinButtonRef}
+                disabledReason="請先取得有效單抽序號"
+                onStart={() => {
+                  setFlipStartedAt(new Date().toISOString());
+                  setIsFlipping(true);
+                  setCopyMessage(null);
+                }}
+                onStop={handleStop}
+              />
+            </div>
             <div className="coin-lock-note">
               <FontAwesomeIcon className="coin-lock-icon" icon={faLock} aria-hidden="true" />
               <span>抽牌完成後結果立即鎖定；如需同分鐘連續補抽，完成後按「再抽下一張（當下秒數）」即可。</span>
             </div>
-          </>
-        )}
-      </section>
+          </section>
+        )
+      ) : null}
 
-      {card && isLocked ? (
+      {card && isLocked ? (() => {
+        const singleSuit = getCardSuitKey(card.mapping.cardName);
+        return (
         <section className="panel draw-panel final-results-panel single-final-panel" ref={finalResultRef}>
-          <div className="section-heading">
-            <p className="eyebrow">步驟 4</p>
-            <h2>最終單抽結果</h2>
+          <div className="section-heading draw-step-heading">
+            <div>
+              <p className="eyebrow">步驟 4</p>
+              <h2>最終單抽結果</h2>
+            </div>
           </div>
-          <article className="final-card single-final-card">
+          <article className={`final-card single-final-card is-suit-${singleSuit}`}>
             <div className="final-card-header">
               <div className="final-card-title-group">
                 <h3>單抽牌卡</h3>
-                <TarotCardSuitMarker cardName={card.mapping.cardName} showLabel />
+                <TarotCardSuitMarker cardName={card.mapping.cardName} suit={singleSuit} showLabel />
               </div>
               <span
                 className={`final-card-chip ${
@@ -810,7 +850,7 @@ export function SingleCardDrawModule({
                 {card.orientationResult?.orientation === "upright" ? "正位" : "逆位"}
               </span>
             </div>
-            <strong className="final-card-name">{card.mapping.cardName}</strong>
+            <strong className={`final-card-name${singleSuit === "major" ? " is-major-name" : ""}`}>{card.mapping.cardName}</strong>
             <div className="final-card-meta">
               <span>序號 {card.formattedSequence}</span>
               <span>牌號 {card.mapping.cardNumber}</span>
@@ -822,14 +862,15 @@ export function SingleCardDrawModule({
           </article>
           <div className="actions-row final-actions-row">
             <button className="primary-button" type="button" onClick={handleRestart}>
-              {isFairMode ? "再抽下一張（當下秒數）" : "開始新的單抽"}
+              {isFairMode ? "✦ 再抽下一張（當下秒數）" : "開始新的單抽"}
             </button>
             <button className="ghost-button" type="button" disabled={copying} onClick={() => void handleCopy()}>
               {copying ? "複製中…" : "複製單抽結果"}
             </button>
           </div>
         </section>
-      ) : null}
+        );
+      })() : null}
 
       {sessionHistory.length > 0 ? (
         <section className="panel draw-panel single-history-panel">
@@ -863,13 +904,14 @@ export function SingleCardDrawModule({
           <ol className="single-history-list">
             {sessionHistory.map((item) => {
               const isUpright = item.card.orientationResult?.orientation === "upright";
+              const itemSuit = getCardSuitKey(item.card.mapping.cardName);
               return (
                 <li key={item.id} className="single-history-item">
                   <span className="single-history-order">#{item.order}</span>
                   <span className="single-history-time">{item.drawTime}</span>
                   <span className="single-history-seq">序號 {item.card.formattedSequence}</span>
-                  <span className="single-history-card">
-                    <TarotCardSuitMarker cardName={item.card.mapping.cardName} />
+                  <span className={`single-history-card is-suit-${itemSuit}`}>
+                    <TarotCardSuitMarker cardName={item.card.mapping.cardName} suit={itemSuit} />
                     <strong>{item.card.mapping.cardName}</strong>
                   </span>
                   <span className={`final-card-chip ${isUpright ? "is-upright" : "is-reversed"}`}>

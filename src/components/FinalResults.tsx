@@ -106,11 +106,21 @@ export function FinalResults({
   const noteLengthValid = isWithinOpenObservationLength(openObsNote);
   const hasDestinationRow = Boolean(onImport || onSaveOpenObservation);
 
+  const uprightCount = cards.filter((card) => card.orientationResult?.orientation === "upright").length;
+  const reversedCount = cards.length - uprightCount;
+
   return (
     <section className="panel draw-panel final-results-panel">
-      <div className="section-heading">
-        <p className="eyebrow">步驟 4</p>
-        <h2>最終牌組結果</h2>
+      <div className="section-heading draw-step-heading">
+        <div>
+          <p className="eyebrow">步驟 4</p>
+          <h2>最終牌組結果</h2>
+        </div>
+        <span className="final-orientation-summary-chip">
+          <b className="is-up">正位 {uprightCount}</b>
+          <i aria-hidden="true">·</i>
+          <b className="is-rev">逆位 {reversedCount}</b>
+        </span>
       </div>
 
       <div className="final-results">
@@ -145,11 +155,11 @@ export function FinalResults({
         })}
       </div>
 
-      <div className="copy-preview final-copy-preview">
-        <p>觀測編號：{observationId}</p>
-        <p>觀測日期：{formatObservationDate(observationDate)}</p>
-        <p>抽牌時間：{drawTime}</p>
-        <p>星期對照：{getWeekdayLabel(weekday)}</p>
+      <div className="copy-preview final-copy-preview final-meta-bar">
+        <div><span>觀測編號</span><strong>{observationId}</strong></div>
+        <div><span>觀測日期</span><strong>{formatObservationDate(observationDate)}</strong></div>
+        <div><span>抽牌時間</span><strong>{drawTime}</strong></div>
+        <div><span>星期對照</span><strong>{getWeekdayLabel(weekday)}</strong></div>
       </div>
 
       <div className="final-actions-stack">
@@ -168,7 +178,7 @@ export function FinalResults({
             {onImport ? <button className="secondary-button" type="button" onClick={onImport}>匯入抽牌紀錄</button> : null}
             {onSaveOpenObservation ? (
               <button
-                className={`secondary-button${openObservationSavedGroupId ? " is-saved" : openObsPanelOpen ? " is-active-drawer" : ""}`}
+                className={`secondary-button final-open-obs-cta${openObservationSavedGroupId ? " is-saved" : openObsPanelOpen ? " is-active-drawer" : ""}`}
                 type="button"
                 disabled={savingOpenObservation || Boolean(openObservationSavedGroupId)}
                 aria-expanded={openObsPanelOpen}
@@ -180,7 +190,7 @@ export function FinalResults({
                     ? "已存為無題觀測 ✓"
                     : openObsPanelOpen
                       ? "收合無題觀測面板"
-                      : "儲存為無題觀測"}
+                      : "✦ 儲存為無題觀測"}
               </button>
             ) : null}
           </div>
