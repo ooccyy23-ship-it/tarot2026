@@ -242,24 +242,33 @@ export function TarotCooccurrenceGroupDetails({
       ) : null}
 
       <div className="records-cooccurrence-group-list">
-        {groups.map((group) => (
-          <article key={group.groupId}>
-            <div className="records-cooccurrence-group-meta">
-              <strong>{group.groupTitle}</strong>
-              <span>{formatDateForDisplay(group.observationDate)}　{group.observationTime}</span>
-            </div>
-            <div className="records-cooccurrence-card-list">
-              {group.records.map((record) => (
-                <span
-                  key={record.id}
-                  className={record.normalizedCardName === pair.firstCardName || record.normalizedCardName === pair.secondCardName ? "is-matched" : ""}
-                >
-                  {record.questionOrder}. {record.cardName}{record.orientationLabel}
-                </span>
-              ))}
-            </div>
-          </article>
-        ))}
+        {groups.map((group) => {
+          const firstRecord = group.records[0];
+          const isOpenObs = firstRecord?.recordType === "open_observation";
+          const rawTitle = group.groupTitle.trim();
+          const displayTitle = rawTitle || (isOpenObs ? (firstRecord?.observationCode ?? "無題隨機觀測") : "無題隨機觀測");
+          const titleLen = Array.from(displayTitle).length;
+          const titleSizeClass = titleLen > 20 ? "is-title-xlong" : titleLen > 14 ? "is-title-long" : "";
+
+          return (
+            <article key={group.groupId}>
+              <div className="records-cooccurrence-group-meta">
+                <strong className={titleSizeClass} title={displayTitle}>{displayTitle}</strong>
+                <span>{formatDateForDisplay(group.observationDate)}　{group.observationTime}</span>
+              </div>
+              <div className="records-cooccurrence-card-list">
+                {group.records.map((record) => (
+                  <span
+                    key={record.id}
+                    className={record.normalizedCardName === pair.firstCardName || record.normalizedCardName === pair.secondCardName ? "is-matched" : ""}
+                  >
+                    {record.questionOrder}. {record.cardName}{record.orientationLabel}
+                  </span>
+                ))}
+              </div>
+            </article>
+          );
+        })}
       </div>
     </section>
   );
