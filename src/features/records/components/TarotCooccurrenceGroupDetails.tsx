@@ -255,14 +255,22 @@ export function TarotCooccurrenceGroupDetails({
                 <span>{formatDateForDisplay(group.observationDate)}　{group.observationTime}</span>
               </div>
               <div className="records-cooccurrence-card-list">
-                {group.records.map((record) => (
-                  <span
-                    key={record.id}
-                    className={record.normalizedCardName === pair.firstCardName || record.normalizedCardName === pair.secondCardName ? "is-matched" : ""}
-                  >
-                    {record.questionOrder}. {record.cardName}{record.orientationLabel}
-                  </span>
-                ))}
+                {group.records.map((record) => {
+                  const isMatched = record.normalizedCardName === pair.firstCardName
+                    || record.normalizedCardName === pair.secondCardName;
+                  return (
+                    <span
+                      key={record.id}
+                      className={isMatched ? "is-matched" : ""}
+                      title={`${record.questionOrder}. ${record.cardName}${record.orientationLabel}`}
+                    >
+                      <b>{record.questionOrder}. {record.cardName}</b>
+                      <em className={`records-cooccurrence-ori-tag is-${record.orientation}`}>
+                        {record.orientation === "upright" ? "正" : "逆"}
+                      </em>
+                    </span>
+                  );
+                })}
               </div>
             </article>
           );

@@ -1379,11 +1379,11 @@ select option {
 
 .records-cooccurrence-group-list article {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: minmax(200px, 1fr) 580px;
   align-items: center;
-  min-height: 68px;
-  gap: 16px;
-  padding: 12px 16px;
+  min-height: 66px;
+  gap: 18px;
+  padding: 11px 16px;
   border: 1px solid rgba(148, 174, 224, 0.2);
   border-radius: 13px;
   background: rgba(11, 18, 36, 0.92);
@@ -1414,27 +1414,55 @@ select option {
 }
 
 .records-cooccurrence-card-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
-  align-content: center;
-  justify-content: flex-end;
   gap: 7px;
   min-width: 0;
 }
 
 .records-cooccurrence-card-list span {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 174, 224, 0.22);
+  justify-content: space-between;
+  gap: 4px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 174, 224, 0.2);
   background: #141e36;
   color: #c5d2eb;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   line-height: 1;
+  min-width: 0;
+}
+
+.records-cooccurrence-card-list span b {
+  font-weight: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+
+.records-cooccurrence-ori-tag {
+  flex: none;
+  font-style: normal;
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 4px;
+  line-height: 1;
+}
+
+.records-cooccurrence-ori-tag.is-upright {
+  color: #79eebc;
+  background: rgba(110, 231, 183, 0.14);
+}
+
+.records-cooccurrence-ori-tag.is-reversed {
+  color: #f8a2bc;
+  background: rgba(243, 139, 168, 0.15);
 }
 
 .records-cooccurrence-card-list span.is-matched {
@@ -1444,19 +1472,21 @@ select option {
   font-weight: 700;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1020px) {
   .records-cooccurrence-group-list article {
     grid-template-columns: 1fr;
     min-height: 0;
     gap: 10px;
   }
 
-  .records-cooccurrence-card-list {
-    justify-content: flex-start;
-  }
-
   .records-cooccurrence-group-meta strong {
     white-space: normal;
+  }
+}
+
+@media (max-width: 640px) {
+  .records-cooccurrence-card-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
