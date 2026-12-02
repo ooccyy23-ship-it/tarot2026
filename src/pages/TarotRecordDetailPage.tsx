@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { findArchivedGroupRecords } from "../features/archive/storage/archiveService";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
+import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
@@ -29,6 +30,25 @@ export function TarotRecordDetailPage() {
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState(false);
+  const copyResetTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
+  }, []);
+
+  const copyGroupText = async () => {
+    setError("");
+    const text = formatTarotGroupCopyText(records);
+    const ok = await copyPlainTextToClipboard(text);
+    if (!ok) {
+      setError("無法複製到剪貼簿，請確認瀏覽器剪貼簿權限。");
+      return;
+    }
+    setCopied(true);
+    if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
+    copyResetTimer.current = window.setTimeout(() => setCopied(false), 1600);
+  };
 
   useEffect(() => {
     let active = true;
@@ -80,7 +100,20 @@ export function TarotRecordDetailPage() {
         eyebrow="Record Detail"
         title="抽牌紀錄詳情"
         description="查看已儲存且來源可追溯的完整五張牌結果。"
-        actions={<a className="secondary-button button-link" href={returnHash}>返回原篩選結果</a>}
+        actions={(
+          <>
+            {records.length > 0 ? (
+              <button
+                className={`secondary-button records-copy-button${copied ? " is-copied" : ""}`}
+                type="button"
+                onClick={() => void copyGroupText()}
+              >
+                {copied ? "已複製" : "複製"}
+              </button>
+            ) : null}
+            <a className="secondary-button button-link" href={returnHash}>返回原篩選結果</a>
+          </>
+        )}
       />
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}

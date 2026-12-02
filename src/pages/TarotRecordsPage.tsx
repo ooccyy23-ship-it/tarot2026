@@ -27,6 +27,7 @@ import { formatDateForDisplay } from "../features/records/parser/observationDate
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
 import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/records/logic/tarotRecordBackup";
+import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
 import {
   evaluateBackupReminder,
   loadBackupReminderState,
@@ -80,6 +81,25 @@ export function TarotRecordsPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [editFields, setEditFields] = useState<TarotRecordEditableFields | null>(null);
+  const [copiedGroupId, setCopiedGroupId] = useState("");
+  const copyResetTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
+  }, []);
+
+  const copyGroupText = async (groupId: string, groupRecords: ParsedTarotRecord[]) => {
+    setError("");
+    const text = formatTarotGroupCopyText(groupRecords);
+    const copied = await copyPlainTextToClipboard(text);
+    if (!copied) {
+      setError("無法複製到剪貼簿，請確認瀏覽器剪貼簿權限。");
+      return;
+    }
+    setCopiedGroupId(groupId);
+    if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
+    copyResetTimer.current = window.setTimeout(() => setCopiedGroupId(""), 1600);
+  };
 
   useEffect(() => {
     const service = getTarotRecordService();
@@ -584,6 +604,13 @@ export function TarotRecordsPage() {
                       {!isOpenObservation ? <small title={groupId}>{groupId}</small> : null}
                     </div>
                     <div className="records-group-actions">
+                      <button
+                        className={`compact-button secondary-button records-copy-button${copiedGroupId === groupId ? " is-copied" : ""}`}
+                        type="button"
+                        onClick={() => void copyGroupText(groupId, groupRecords)}
+                      >
+                        {copiedGroupId === groupId ? "已複製" : "複製"}
+                      </button>
                       <a className="compact-button secondary-button button-link" href={detailHash} onClick={markDetailNavigation}>
                         {isOpenObservation ? "查看觀測" : "查看題組"}
                       </a>
