@@ -1249,9 +1249,123 @@ select option {
   font-weight: 600;
 }
 
+.records-network-ai-btn {
+  min-height: 36px;
+  padding: 5px 14px;
+  font-size: 0.81rem;
+}
+
+.records-network-gemini-card {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 15px;
+  background: linear-gradient(155deg, rgba(11, 20, 38, 0.96), rgba(8, 14, 28, 0.98));
+  border: 1px solid rgba(107, 213, 201, 0.36);
+  border-left: 3.5px solid #6bd5c9;
+}
+
+.records-network-gemini-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 174, 224, 0.14);
+}
+
+.records-network-gemini-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.records-network-gemini-title strong {
+  color: #96f0e6;
+  font-size: 0.92rem;
+}
+
+.records-network-baseline-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(231, 194, 114, 0.14);
+  border: 1px solid rgba(231, 194, 114, 0.36);
+  color: #f7dc9b;
+  font-size: 0.69rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-network-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.records-network-pillar {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: rgba(18, 28, 52, 0.72);
+  border: 1px solid rgba(148, 174, 224, 0.16);
+}
+
+.records-network-pillar span {
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: #f7dc9b;
+  letter-spacing: 0.03em;
+}
+
+.records-network-pillar p {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.64;
+  color: #e2eafb;
+}
+
+.records-network-gemini-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 174, 224, 0.12);
+  font-size: 0.73rem;
+  color: #8295b8;
+}
+
+.records-cooccurrence-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.records-cooccurrence-details-actions .compact-button {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+}
+
+.records-pair-detail-gemini {
+  margin: 12px 0 14px;
+}
+
 @media (max-width: 900px) {
   .records-cluster-card-list {
     min-height: 0;
+  }
+
+  .records-network-pillars-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -1,5 +1,15 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { tarotCardCatalog } from "../../../data/tarotCardCatalog";
+import { loadGeminiApiKey, loadGeminiModel, saveGeminiApiKey } from "../../timeAnalysis/logic/geminiTimeAnalysis";
+import {
+  buildNetworkGeminiCacheKey,
+  calculateTopPairRandomBaseline,
+  loadCachedNetworkInterpretation,
+  requestGeminiNetworkInterpretation,
+  saveCachedNetworkInterpretation,
+  type NetworkGeminiInput,
+  type NetworkGeminiPillars,
+} from "../logic/geminiCooccurrenceNetwork";
 import {
   buildTarotCooccurrenceEdges,
   calculateTarotCooccurrenceMatrix,
@@ -119,6 +129,15 @@ export function TarotCooccurrenceNetworkSection({
   const [lockedFocusCard, setLockedFocusCard] = useState<string | null>(null);
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
   const [showAllCounts, setShowAllCounts] = useState(false);
+  const [geminiStates, setGeminiStates] = useState<Record<string, {
+    open: boolean;
+    loading: boolean;
+    pillars: NetworkGeminiPillars | null;
+    fromCache: boolean;
+    error: string;
+    needApiKey: boolean;
+  }>>({});
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
 
   const nodes = useMemo(() => buildNetworkNodes(matrix.cards), [matrix.cards]);
   const edges = useMemo(() => buildTarotCooccurrenceEdges(matrix, minimumCount), [matrix, minimumCount]);
@@ -127,6 +146,160 @@ export function TarotCooccurrenceNetworkSection({
     .sort((left, right) => left - right), [matrix.maxCount, minimumCount]);
 
   const activeFocusCard = lockedFocusCard ?? hoveredCard;
+  const randomBaseline = useMemo(
+    () => calculateTopPairRandomBaseline(matrix.cards, matrix.totalGroups),
+    [matrix.cards, matrix.totalGroups],
+  );
+
+  const networkGeminiInput = useMemo<NetworkGeminiInput>(() => {
+    const mode = lockedFocusCard ? "focus" : "global";
+    const relevantEdges = edges
+      .map((edge) => ({
+        firstCardName: matrix.cards[edge.sourceIndex]?.cardName ?? "",
+        secondCardName: matrix.cards[edge.targetIndex]?.cardName ?? "",
+        count: edge.count,
+      }))
+      .filter((edge) => {
+        if (!edge.firstCardName || !edge.secondCardName) return false;
+        if (!lockedFocusCard) return true;
+        return edge.firstCardName === lockedFocusCard || edge.secondCardName === lockedFocusCard;
+      })
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+
+    return {
+      mode,
+      focusCardName: lockedFocusCard ?? undefined,
+      totalGroups: matrix.totalGroups,
+      minimumCount,
+      topCards: matrix.cards,
+      topEdges: relevantEdges,
+      randomBaseline,
+    };
+  }, [edges, lockedFocusCard, matrix.cards, matrix.totalGroups, minimumCount, randomBaseline]);
+
+  const networkCacheKey = useMemo(() => buildNetworkGeminiCacheKey(networkGeminiInput), [networkGeminiInput]);
+  const currentGemini = geminiStates[networkCacheKey];
+  const hasNetworkCache = Boolean(currentGemini?.pillars || loadCachedNetworkInterpretation(networkCacheKey));
+
+  const runNetworkGemini = async (options?: { apiKeyOverride?: string; forceRefresh?: boolean }) => {
+    const key = networkCacheKey;
+    const forceRefresh = options?.forceRefresh ?? false;
+
+    if (!forceRefresh) {
+      const cached = loadCachedNetworkInterpretation(key);
+      if (cached) {
+        setGeminiStates((prev) => ({
+          ...prev,
+          [key]: {
+            open: true,
+            loading: false,
+            pillars: cached.pillars,
+            fromCache: true,
+            error: "",
+            needApiKey: false,
+          },
+        }));
+        return;
+      }
+    }
+
+    const effectiveKey = (options?.apiKeyOverride ?? loadGeminiApiKey()).trim();
+    if (!effectiveKey) {
+      setGeminiStates((prev) => ({
+        ...prev,
+        [key]: {
+          open: true,
+          loading: false,
+          pillars: prev[key]?.pillars ?? null,
+          fromCache: false,
+          error: "",
+          needApiKey: true,
+        },
+      }));
+      return;
+    }
+
+    if (options?.apiKeyOverride?.trim()) {
+      saveGeminiApiKey(effectiveKey);
+      setApiKeyDraft("");
+    }
+
+    setGeminiStates((prev) => ({
+      ...prev,
+      [key]: {
+        open: true,
+        loading: true,
+        pillars: prev[key]?.pillars ?? null,
+        fromCache: false,
+        error: "",
+        needApiKey: false,
+      },
+    }));
+
+    try {
+      const pillars = await requestGeminiNetworkInterpretation(
+        networkGeminiInput,
+        effectiveKey,
+        loadGeminiModel(),
+      );
+      saveCachedNetworkInterpretation(key, pillars);
+      setGeminiStates((prev) => ({
+        ...prev,
+        [key]: {
+          open: true,
+          loading: false,
+          pillars,
+          fromCache: false,
+          error: "",
+          needApiKey: false,
+        },
+      }));
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "Gemini 星圖解讀呼叫失敗，請稍後再試。";
+      setGeminiStates((prev) => ({
+        ...prev,
+        [key]: {
+          open: true,
+          loading: false,
+          pillars: prev[key]?.pillars ?? null,
+          fromCache: false,
+          error: message,
+          needApiKey: false,
+        },
+      }));
+    }
+  };
+
+  const handleToggleNetworkGemini = () => {
+    if (currentGemini?.open) {
+      setGeminiStates((prev) => ({
+        ...prev,
+        [networkCacheKey]: { ...currentGemini, open: false },
+      }));
+      return;
+    }
+    if (currentGemini?.pillars) {
+      setGeminiStates((prev) => ({
+        ...prev,
+        [networkCacheKey]: { ...currentGemini, open: true },
+      }));
+      return;
+    }
+    void runNetworkGemini();
+  };
+
+  const geminiButtonLabel = currentGemini?.loading
+    ? "星圖解讀中…"
+    : lockedFocusCard
+      ? currentGemini?.open
+        ? `✦ 收合「${lockedFocusCard}」解讀`
+        : `✦ 解讀「${lockedFocusCard}」星軌`
+      : currentGemini?.open
+        ? "✦ 收合星圖解讀"
+        : hasNetworkCache
+          ? "✦ 查看星圖解讀"
+          : "✦ Gemini 星圖解讀";
 
   const strongThreshold = useMemo(() => {
     if (edges.length === 0) return 1;
@@ -188,6 +361,17 @@ export function TarotCooccurrenceNetworkSection({
           <p>8 張高頻牌沿星環排列，弧線粗細與流金亮度代表共現強度；移到或點擊任一張牌可單獨聚焦其關聯星軌。</p>
         </div>
         <div className="records-network-controls">
+          {nodes.length >= 2 ? (
+            <button
+              className={`records-cluster-ai-btn records-network-ai-btn${currentGemini?.open ? " is-active" : ""}`}
+              type="button"
+              disabled={currentGemini?.loading}
+              aria-expanded={Boolean(currentGemini?.open)}
+              onClick={handleToggleNetworkGemini}
+            >
+              {geminiButtonLabel}
+            </button>
+          ) : null}
           <button
             className="ghost-button compact-button"
             type="button"
@@ -353,10 +537,114 @@ export function TarotCooccurrenceNetworkSection({
                   ) : null}
                 </span>
               ) : (
-                <small>共 {edges.length} 條連線 · 點擊節點聚焦單牌，點擊弧線查看原始題組</small>
+                <small>共 {edges.length} 條連線 · 點擊節點聚焦單牌，點擊弧線查看牌對解讀與原始題組</small>
               )}
             </div>
           </div>
+
+          {currentGemini?.open ? (
+            <div className="records-network-gemini-card" aria-live="polite">
+              <div className="records-network-gemini-head">
+                <div className="records-network-gemini-title">
+                  <strong>
+                    {lockedFocusCard
+                      ? `✦ Gemini 單星樞紐解讀：「${lockedFocusCard}」關聯星軌`
+                      : `✦ Gemini 星環全局解讀（Top ${nodes.length} · ${matrix.totalGroups} 組）`}
+                  </strong>
+                  <span className="records-cluster-s0-tag">S0 象徵描述</span>
+                  <span className="records-network-baseline-tag">隨機基準 ≈ {randomBaseline.toFixed(1)} 次</span>
+                </div>
+                <div className="records-cluster-gemini-mini-actions">
+                  {!currentGemini.loading && !currentGemini.needApiKey ? (
+                    <button
+                      type="button"
+                      className="records-cluster-mini-link"
+                      onClick={() => void runNetworkGemini({ forceRefresh: true })}
+                    >
+                      ↻ 重新解讀
+                    </button>
+                  ) : null}
+                  {!currentGemini.needApiKey ? (
+                    <button
+                      type="button"
+                      className="records-cluster-mini-link"
+                      onClick={() => setGeminiStates((prev) => ({
+                        ...prev,
+                        [networkCacheKey]: { ...currentGemini, needApiKey: true, error: "" },
+                      }))}
+                    >
+                      金鑰
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="records-cluster-mini-link"
+                    onClick={() => setGeminiStates((prev) => ({
+                      ...prev,
+                      [networkCacheKey]: { ...currentGemini, open: false },
+                    }))}
+                  >
+                    收合
+                  </button>
+                </div>
+              </div>
+
+              {currentGemini.needApiKey ? (
+                <div className="records-cluster-key-box">
+                  <p>請先填入您的 Gemini API Key（與時間分析／無題觀測／聚類解讀共用，僅存於本機瀏覽器）：</p>
+                  <div className="records-cluster-key-row">
+                    <input
+                      type="password"
+                      placeholder="貼上 Gemini API Key…"
+                      value={apiKeyDraft}
+                      onChange={(event) => setApiKeyDraft(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="secondary-button compact-button"
+                      disabled={!apiKeyDraft.trim()}
+                      onClick={() => void runNetworkGemini({ apiKeyOverride: apiKeyDraft, forceRefresh: true })}
+                    >
+                      儲存並解讀
+                    </button>
+                  </div>
+                </div>
+              ) : currentGemini.loading ? (
+                <p className="records-cluster-gemini-loading">
+                  {lockedFocusCard
+                    ? `正在結合「${lockedFocusCard}」的 N 模型構念與相鄰星軌呼叫 Gemini…`
+                    : "正在結合 Top 8 N 模型構念、最粗星軌與隨機期望基準呼叫 Gemini…"}
+                </p>
+              ) : currentGemini.error ? (
+                <p className="status-message error records-cluster-gemini-error" role="alert">{currentGemini.error}</p>
+              ) : currentGemini.pillars ? (
+                <div className="records-network-pillars-grid">
+                  <article className="records-network-pillar">
+                    <span>{lockedFocusCard ? "① 樞紐核心定位" : "① 主角與元素重心"}</span>
+                    <p>{currentGemini.pillars.focusAndElements}</p>
+                  </article>
+                  <article className="records-network-pillar">
+                    <span>{lockedFocusCard ? "② 主要相鄰搭檔" : "② 核心星軌張力"}</span>
+                    <p>{currentGemini.pillars.coreTensions}</p>
+                  </article>
+                  <article className="records-network-pillar">
+                    <span>{lockedFocusCard ? "③ 進一步核對建議" : "③ 樣本判讀提醒"}</span>
+                    <p>{currentGemini.pillars.sampleReminder}</p>
+                  </article>
+                </div>
+              ) : null}
+
+              <div className="records-network-gemini-foot">
+                <span>
+                  {lockedFocusCard
+                    ? `聚焦「${lockedFocusCard}」相鄰 ${networkGeminiInput.topEdges.length} 條星軌`
+                    : `已帶入 Top ${nodes.length} N 模型構念與最粗 ${networkGeminiInput.topEdges.length} 條星軌`}
+                  {currentGemini.fromCache ? " · 本機已快取" : ""}
+                </span>
+                <span>遵循 C 模型 V01–V09 護欄（僅描述象徵結構）</span>
+              </div>
+            </div>
+          ) : null}
         </>
       )}
 
