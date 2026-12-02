@@ -1087,18 +1087,24 @@ select option {
   flex: none;
 }
 
+.records-cluster-strongest-actions .compact-button {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+}
+
 .records-cluster-ai-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 32px;
-  padding: 4px 11px;
+  min-height: 34px;
+  padding: 5px 12px;
   border-radius: 9px;
   border: 1px solid rgba(107, 213, 201, 0.4);
   background: linear-gradient(135deg, rgba(107, 213, 201, 0.2), rgba(107, 213, 201, 0.08));
   color: #baf7ef;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;

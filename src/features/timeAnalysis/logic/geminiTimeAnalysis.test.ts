@@ -95,4 +95,29 @@ describe("geminiTimeAnalysis", () => {
     expect(result.text).toBe("自動備援模型回覆成功");
     expect(result.model).toBe("gemini-3.5-flash-lite");
   });
+
+  it("falls back automatically when a Gemini model returns HTTP 503 high demand", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand."}}', { status: 503 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "503 自動切換備援模型成功" }] } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const result = await callGeminiGenerateContent({
+      prompt: "test 503 fallback",
+      apiKey: "AIza-test",
+      model: "gemini-2.5-flash",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.text).toBe("503 自動切換備援模型成功");
+    expect(result.model).toBe("gemini-3.5-flash-lite");
+  });
 });

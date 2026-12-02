@@ -268,6 +268,8 @@ export async function callGeminiGenerateContent(params: {
   let queue = [...initialCandidates];
   let discoveredTried = false;
   let lastNotFoundMessage = "";
+  let lastTransientStatus = 0;
+  let primaryWasRetired = DEPRECATED_GEMINI_MODELS.has(requestedModel);
 
   const generationConfig: Record<string, unknown> = {
     temperature: params.temperature ?? 0.4,
@@ -297,6 +299,7 @@ export async function callGeminiGenerateContent(params: {
     });
 
     if (response.status === 404) {
+      if (candidate === requestedModel) primaryWasRetired = true;
       lastNotFoundMessage = await response.text().catch(() => "");
       if (queue.length === 0 && !discoveredTried) {
         discoveredTried = true;
@@ -306,13 +309,20 @@ export async function callGeminiGenerateContent(params: {
       continue;
     }
 
+    if (response.status === 503 || response.status === 500 || response.status === 502 || response.status === 504 || response.status === 429) {
+      lastTransientStatus = response.status;
+      if (queue.length === 0 && !discoveredTried) {
+        discoveredTried = true;
+        const discovered = await discoverAvailableGeminiModels(trimmedKey);
+        queue = discovered.filter((name) => !tried.has(name)).slice(0, 3);
+      }
+      continue;
+    }
+
     if (!response.ok) {
       const errorBody = await response.text().catch(() => "");
       if (response.status === 400 || response.status === 401 || response.status === 403) {
         throw new Error("Gemini API Key 無效或未授權，請確認 Google AI Studio 金鑰設定。");
-      }
-      if (response.status === 429) {
-        throw new Error("Gemini API 暫時達到頻率或免費額度上限，請稍後再試。");
       }
       throw new Error(`Gemini 呼叫失敗（HTTP ${response.status}）${errorBody ? `：${errorBody.slice(0, 120)}` : ""}`);
     }
@@ -325,12 +335,19 @@ export async function callGeminiGenerateContent(params: {
     const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("\n").trim() ?? "";
     if (!text) throw new Error("Gemini 未回傳分析文字，請稍後重試。");
 
-    // Self-heal saved model if we fell back from a retired/unavailable model.
-    if (candidate !== requestedModel) {
+    // Only permanently migrate saved model if the requested model was retired/404 (not on temporary 503/429 spikes).
+    if (candidate !== requestedModel && primaryWasRetired) {
       saveGeminiModel(candidate);
     }
 
     return { text, model: candidate };
+  }
+
+  if (lastTransientStatus === 429) {
+    throw new Error("Gemini API 暫時達到免費額度或頻率上限（HTTP 429），已自動嘗試備援模型仍受限，請稍候片刻再試。");
+  }
+  if (lastTransientStatus >= 500) {
+    throw new Error(`Gemini 伺服器目前流量尖峰（HTTP ${lastTransientStatus}），已自動嘗試備援模型仍暫時繁忙，請稍候幾秒再重試。`);
   }
 
   throw new Error(
