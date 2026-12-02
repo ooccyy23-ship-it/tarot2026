@@ -4440,3 +4440,515 @@ input[type="time"] {
     justify-content: space-between;
   }
 }
+
+/* ==========================================================================
+   Records Database v4: Compact 3-Tone KPIs, Zero-Overlap Heading,
+   Single-Row Filter + Collapsible Advanced Drawer, Refined Card Palette
+   ========================================================================== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.records-kpi-grid {
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.ui-stat-card.is-accented {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 18px 15px 20px;
+  border-radius: 15px;
+  border: 1px solid rgba(148, 174, 224, 0.2);
+  background: linear-gradient(150deg, rgba(22, 33, 60, 0.94), rgba(13, 20, 38, 0.97));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+
+.ui-stat-card.is-accented::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 13px;
+  bottom: 13px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+}
+
+.ui-stat-card.is-tone-gold {
+  border-color: rgba(231, 194, 114, 0.34);
+  background: linear-gradient(145deg, rgba(231, 194, 114, 0.14), rgba(14, 21, 40, 0.97) 58%);
+}
+
+.ui-stat-card.is-tone-gold::before {
+  background: linear-gradient(180deg, #f7dc9b, #c89b44);
+}
+
+.ui-stat-card.is-tone-cyan {
+  border-color: rgba(107, 213, 201, 0.28);
+  background: linear-gradient(145deg, rgba(107, 213, 201, 0.11), rgba(14, 21, 40, 0.97) 58%);
+}
+
+.ui-stat-card.is-tone-cyan::before {
+  background: linear-gradient(180deg, #8cebe0, #3aa99c);
+}
+
+.ui-stat-card.is-tone-violet {
+  border-color: rgba(182, 156, 255, 0.28);
+  background: linear-gradient(145deg, rgba(182, 156, 255, 0.11), rgba(14, 21, 40, 0.97) 58%);
+}
+
+.ui-stat-card.is-tone-violet::before {
+  background: linear-gradient(180deg, #cdb8ff, #7e62d4);
+}
+
+.ui-stat-card-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ui-stat-card.is-accented .ui-stat-card-body span {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #b4c2df;
+  letter-spacing: 0.04em;
+}
+
+.ui-stat-card.is-accented .ui-stat-card-body strong {
+  margin: 0;
+  font-size: 1.78rem;
+  line-height: 1.15;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-stat-card.is-tone-gold .ui-stat-card-body strong {
+  color: #f7dc9b;
+}
+
+.ui-stat-card.is-tone-cyan .ui-stat-card-body strong {
+  color: #e9fcf9;
+}
+
+.ui-stat-card.is-tone-violet .ui-stat-card-body strong {
+  color: #f3eeff;
+  font-size: 1.48rem;
+}
+
+.ui-stat-card.is-accented .ui-stat-card-body small {
+  font-size: 0.78rem;
+  color: #8294b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-stat-card.is-accented .ui-stat-card-body small em {
+  font-style: normal;
+  font-weight: 600;
+  color: #f5d894;
+}
+
+.ui-stat-card-orb {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  flex: none;
+}
+
+.ui-stat-card.is-tone-gold .ui-stat-card-orb {
+  background: rgba(231, 194, 114, 0.14);
+  border: 1px solid rgba(231, 194, 114, 0.32);
+  color: #f7dc9b;
+}
+
+.ui-stat-card.is-tone-cyan .ui-stat-card-orb {
+  background: rgba(107, 213, 201, 0.12);
+  border: 1px solid rgba(107, 213, 201, 0.28);
+  color: #7ee3d7;
+}
+
+.ui-stat-card.is-tone-violet .ui-stat-card-orb {
+  background: rgba(182, 156, 255, 0.12);
+  border: 1px solid rgba(182, 156, 255, 0.28);
+  color: #c6b0ff;
+}
+
+/* Records Panel Surface & Zero-Overlap Section Heading */
+.records-table-panel {
+  border-color: rgba(164, 190, 240, 0.24);
+  background: linear-gradient(180deg, rgba(18, 27, 50, 0.96), rgba(13, 20, 38, 0.98));
+  padding: 20px 22px 24px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34);
+}
+
+.records-table-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(148, 174, 224, 0.14);
+}
+
+.records-table-heading h2 {
+  margin: 2px 0 0;
+}
+
+.records-count-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(231, 194, 114, 0.42);
+  background: linear-gradient(135deg, rgba(231, 194, 114, 0.18), rgba(231, 194, 114, 0.06));
+  color: #f7dc9b;
+  font-size: 0.81rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.records-count-chip strong {
+  font-weight: 700;
+  color: #fce5ad;
+}
+
+.records-count-chip i {
+  font-style: normal;
+  opacity: 0.45;
+}
+
+/* Single-Row Primary Filter Bar + Collapsible Advanced Drawer */
+.records-filter-toolbar-v4 {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.records-primary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #0a1020;
+  border: 1px solid rgba(148, 174, 224, 0.22);
+}
+
+.records-search-field {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 190px;
+  display: block;
+}
+
+.records-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #7f91b5;
+  font-size: 0.92rem;
+  pointer-events: none;
+}
+
+.records-search-field input {
+  width: 100%;
+  min-height: 38px;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 174, 224, 0.2);
+  background: rgba(20, 30, 54, 0.88);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.records-search-field input::placeholder {
+  color: #7d8fb3;
+}
+
+.records-search-field input:focus {
+  outline: none;
+  border-color: rgba(231, 194, 114, 0.7);
+  box-shadow: 0 0 0 2px rgba(231, 194, 114, 0.16);
+}
+
+.records-inline-select {
+  min-height: 38px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 174, 224, 0.22);
+  background: rgba(20, 30, 54, 0.9);
+  color: var(--text-primary);
+  font-size: 0.83rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.records-inline-select:focus {
+  outline: none;
+  border-color: rgba(231, 194, 114, 0.7);
+}
+
+.records-adv-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(107, 213, 201, 0.36);
+  background: rgba(107, 213, 201, 0.1);
+  color: #aef2ea;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.records-adv-toggle:hover,
+.records-adv-toggle.is-open,
+.records-adv-toggle.has-active {
+  border-color: rgba(231, 194, 114, 0.48);
+  background: rgba(231, 194, 114, 0.14);
+  color: #f7dc9b;
+}
+
+.records-adv-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(231, 194, 114, 0.26);
+  color: #fce8b6;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-adv-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+}
+
+.records-adv-toggle.is-open .records-adv-chevron {
+  transform: rotate(180deg);
+}
+
+.records-advanced-drawer {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(10, 16, 32, 0.94);
+  border: 1px solid rgba(231, 194, 114, 0.24);
+}
+
+.records-advanced-drawer label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.records-advanced-drawer label span {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #b4c2df;
+}
+
+.records-advanced-drawer select,
+.records-advanced-drawer input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 174, 224, 0.22);
+  background: rgba(20, 30, 54, 0.92);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+.records-advanced-drawer select:focus,
+.records-advanced-drawer input:focus {
+  outline: none;
+  border-color: rgba(231, 194, 114, 0.65);
+}
+
+.records-advanced-drawer-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 174, 224, 0.12);
+}
+
+.records-active-clear-all {
+  border-color: rgba(243, 139, 168, 0.34) !important;
+  background: rgba(243, 139, 168, 0.1) !important;
+  color: #ffb8cc !important;
+}
+
+/* Refined Observation Cards: Tighter Spacing & High-Contrast Suit/Orientation Palette */
+.records-observation-list {
+  gap: 12px;
+}
+
+.records-observation-card {
+  border-radius: 14px;
+  border: 1px solid rgba(154, 180, 232, 0.22);
+  background: linear-gradient(180deg, rgba(16, 25, 48, 0.94), rgba(11, 18, 35, 0.98));
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.records-observation-card:hover {
+  border-color: rgba(231, 194, 114, 0.32);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+
+.records-observation-card-header {
+  padding: 11px 16px;
+  background: rgba(26, 39, 72, 0.62);
+  border-bottom: 1px solid rgba(148, 174, 224, 0.16);
+}
+
+.records-observation-identity h3 {
+  margin: 5px 0 1px;
+  font-size: 0.98rem;
+  color: #f4f7ff;
+}
+
+.records-card-list-header {
+  padding: 6px 16px;
+  background: rgba(10, 16, 30, 0.85);
+  color: #889bc0;
+  border-bottom: 1px solid rgba(148, 174, 224, 0.14);
+}
+
+.records-card-row {
+  padding: 8px 16px;
+  border-bottom: 1px solid rgba(148, 174, 224, 0.1);
+  transition: background-color 0.14s ease;
+}
+
+.records-card-row:hover {
+  background: rgba(34, 49, 86, 0.52);
+}
+
+.records-card-position strong {
+  color: #e7c272;
+  font-size: 0.94rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-card-question p {
+  color: #c5d1ea;
+  line-height: 1.48;
+}
+
+.records-card-result-value strong {
+  font-weight: 700;
+}
+
+.records-card-result-value.is-suit-major strong {
+  color: #f7dc9b;
+}
+
+.records-card-result-value.is-suit-cups strong {
+  color: #98d8ff;
+}
+
+.records-card-result-value.is-suit-swords strong {
+  color: #d5cbff;
+}
+
+.records-card-result-value.is-suit-wands strong {
+  color: #ffcf8e;
+}
+
+.records-card-result-value.is-suit-pentacles strong {
+  color: #91e8bc;
+}
+
+.records-orientation-badge.is-upright {
+  border: 1px solid rgba(110, 231, 183, 0.38);
+  background: rgba(110, 231, 183, 0.14);
+  color: #79eebc;
+  font-weight: 700;
+}
+
+.records-orientation-badge.is-reversed {
+  border: 1px solid rgba(243, 139, 168, 0.4);
+  background: rgba(243, 139, 168, 0.15);
+  color: #f8a2bc;
+  font-weight: 700;
+}
+
+@media (max-width: 960px) {
+  .records-advanced-drawer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .records-table-panel {
+    padding: 16px 14px 18px;
+  }
+
+  .records-primary-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .records-search-field {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .records-adv-toggle {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+
+  .records-advanced-drawer {
+    grid-template-columns: 1fr;
+  }
+
+  .records-card-row {
+    padding: 10px 14px;
+  }
+}

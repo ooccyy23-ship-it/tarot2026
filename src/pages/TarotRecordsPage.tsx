@@ -178,6 +178,19 @@ export function TarotRecordsPage() {
     return entries;
   }, [filters, groupOptions]);
 
+  const advancedFilterCount = useMemo(() => {
+    let count = 0;
+    if (filters.importSource) count += 1;
+    if (filters.dateFrom) count += 1;
+    if (filters.dateTo) count += 1;
+    if (filters.groupId) count += 1;
+    if (filters.cardName) count += 1;
+    if (filters.orientation) count += 1;
+    if (filters.arcanaType) count += 1;
+    if (filters.suit) count += 1;
+    return count;
+  }, [filters]);
+
   const updateFilter = <K extends keyof TarotRecordFilters>(key: K, value: TarotRecordFilters[K]) => {
     setFilters((current) => ({ ...current, [key]: value }));
     if (key === "keyword") setSearchInput(String(value));
@@ -389,22 +402,36 @@ export function TarotRecordsPage() {
         />
       ) : null}
 
-      <section className="ui-stat-grid" aria-label="抽牌資料摘要">
+      <section className="ui-stat-grid records-kpi-grid" aria-label="抽牌資料摘要">
         <StatCard
           label="牌卡紀錄"
           value={records.length}
           hint={archive.selectionSummary.isMerged ? archive.selectionSummary.fullTitle : (archive.selectionSummary.pillLabel || "已儲存的單張牌")}
+          tone="gold"
+          icon="✦"
         />
-        <StatCard label="觀測單位" value={groupOptions.length} hint="每筆正式觀測包含 5 張牌" />
+        <StatCard
+          label="觀測單位"
+          value={groupOptions.length}
+          hint="每筆正式觀測包含 5 張牌"
+          tone="cyan"
+          icon="◈"
+        />
         <StatCard
           label="最近一筆"
           value={recentRecord ? formatDateForDisplay(recentRecord.observationDate) : "尚無資料"}
-          hint={recentRecord ? `${recentRecord.observationTime} · ${recentRecord.cardName}${recentRecord.orientationLabel}` : "等待本期第一筆抽牌"}
+          hint={recentRecord ? (
+            <>
+              {recentRecord.observationTime} · <em>{recentRecord.cardName}{recentRecord.orientationLabel}</em>
+            </>
+          ) : "等待本期第一筆抽牌"}
+          tone="violet"
+          icon="◷"
         />
       </section>
 
       <section className="panel records-table-panel" aria-labelledby="records-table-title">
-        <div className="section-heading">
+        <div className="section-heading records-table-heading">
           <div>
             <p className="eyebrow">Records</p>
             <h2 id="records-table-title">
@@ -415,7 +442,11 @@ export function TarotRecordsPage() {
                   : "已儲存紀錄"}
             </h2>
           </div>
-          <span className="status-chip pending">{filteredSummary.appearances} 張牌 · {filteredSummary.groups} 筆觀測</span>
+          <span className="records-count-chip">
+            <strong>{filteredSummary.appearances} 張牌</strong>
+            <i aria-hidden="true">·</i>
+            <span>{filteredSummary.groups} 筆觀測</span>
+          </span>
         </div>
         {containedCardNames.length ? (
           <div className="records-pair-filter-summary">
@@ -424,38 +455,71 @@ export function TarotRecordsPage() {
             <a className="ghost-button compact-button button-link" href="#/cooccurrence">返回共現分析</a>
           </div>
         ) : null}
-        <div className="records-filter-toolbar records-filter-toolbar-v3">
-          <label className="records-primary-search">
-            <span>搜尋紀錄</span>
-            <input
-              type="search"
-              value={searchInput}
-              placeholder="輸入題組、題目、牌名或現實理論意義"
-              onChange={(event) => setSearchInput(event.target.value)}
-              onKeyDown={(event) => { if (event.key === "Enter") updateFilter("keyword", searchInput); }}
-            />
-          </label>
-          <button
-            className="secondary-button records-mobile-filter-toggle"
-            type="button"
-            aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen((value) => !value)}
-          >
-            篩選 {activeFilters.length ? `(${activeFilters.length})` : ""}
-          </button>
-          <div className={`records-filter-grid ${filtersOpen ? "is-open" : ""}`}>
-            <label><span>資料類型</span><select value={filters.recordType} onChange={(event) => updateFilter("recordType", event.target.value as TarotRecordType | "")}><option value="">全部</option><option value="questioned">題組觀測</option><option value="open_observation">無題觀測</option></select></label>
-            <label><span>資料來源</span><select value={filters.importSource ?? ""} onChange={(event) => updateFilter("importSource", event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label>
-            <label><span>開始日期</span><input type="date" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} /></label>
-            <label><span>結束日期</span><input type="date" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} /></label>
-            <label><span>題組</span><select value={filters.groupId} onChange={(event) => updateFilter("groupId", event.target.value)}><option value="">全部題組</option>{groupOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
-            <label><span>牌卡</span><select value={filters.cardName} onChange={(event) => updateFilter("cardName", event.target.value)}><option value="">全部牌卡</option>{tarotCardNames.map((name) => <option key={name}>{name}</option>)}</select></label>
-            <label><span>正逆位</span><select value={filters.orientation} onChange={(event) => updateFilter("orientation", event.target.value as TarotOrientation | "")}><option value="">全部方向</option><option value="upright">正位</option><option value="reversed">逆位</option></select></label>
-            <label><span>牌類</span><select value={filters.arcanaType} onChange={(event) => updateFilter("arcanaType", event.target.value as TarotArcanaType | "")}><option value="">全部牌類</option><option value="major">大阿爾克那</option><option value="minor">小阿爾克那</option></select></label>
-            <label><span>牌組</span><select value={filters.suit} onChange={(event) => updateFilter("suit", event.target.value as TarotSuit | "")}><option value="">全部牌組</option><option value="cups">聖杯</option><option value="swords">寶劍</option><option value="wands">權杖</option><option value="pentacles">星幣</option></select></label>
-            <label><span>日期排序</span><select value={sortDirection} onChange={(event) => { setSortDirection(event.target.value as TarotRecordSortDirection); setPage(1); }}><option value="desc">最新優先</option><option value="asc">最舊優先</option></select></label>
-            <button className="ghost-button" type="button" onClick={clearFilters}>清除全部篩選</button>
+        <div className="records-filter-toolbar records-filter-toolbar-v4">
+          <div className="records-primary-bar">
+            <label className="records-search-field">
+              <span className="sr-only">搜尋紀錄</span>
+              <span className="records-search-icon" aria-hidden="true">⌕</span>
+              <input
+                type="search"
+                value={searchInput}
+                placeholder="搜尋題組、題目、牌名或現實理論意義…"
+                onChange={(event) => setSearchInput(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter") updateFilter("keyword", searchInput); }}
+              />
+            </label>
+            <select
+              className="records-inline-select"
+              aria-label="資料類型"
+              value={filters.recordType}
+              onChange={(event) => updateFilter("recordType", event.target.value as TarotRecordType | "")}
+            >
+              <option value="">全部類型</option>
+              <option value="questioned">題組觀測</option>
+              <option value="open_observation">無題觀測</option>
+            </select>
+            <select
+              className="records-inline-select"
+              aria-label="日期排序"
+              value={sortDirection}
+              onChange={(event) => { setSortDirection(event.target.value as TarotRecordSortDirection); setPage(1); }}
+            >
+              <option value="desc">最新優先</option>
+              <option value="asc">最舊優先</option>
+            </select>
+            <button
+              className={`records-adv-toggle${filtersOpen ? " is-open" : ""}${advancedFilterCount > 0 ? " has-active" : ""}`}
+              type="button"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((value) => !value)}
+            >
+              <span>進階篩選</span>
+              {advancedFilterCount > 0 ? <em className="records-adv-badge">{advancedFilterCount}</em> : null}
+              <span className="records-adv-chevron" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path d="M2.5 4.25L6 7.75L9.5 4.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </button>
           </div>
+
+          {filtersOpen ? (
+            <div className="records-advanced-drawer">
+              <label><span>資料來源</span><select value={filters.importSource ?? ""} onChange={(event) => updateFilter("importSource", event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label>
+              <label><span>開始日期</span><input type="date" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} /></label>
+              <label><span>結束日期</span><input type="date" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} /></label>
+              <label><span>題組</span><select value={filters.groupId} onChange={(event) => updateFilter("groupId", event.target.value)}><option value="">全部題組</option>{groupOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
+              <label><span>牌卡</span><select value={filters.cardName} onChange={(event) => updateFilter("cardName", event.target.value)}><option value="">全部牌卡</option>{tarotCardNames.map((name) => <option key={name}>{name}</option>)}</select></label>
+              <label><span>正逆位</span><select value={filters.orientation} onChange={(event) => updateFilter("orientation", event.target.value as TarotOrientation | "")}><option value="">全部方向</option><option value="upright">正位</option><option value="reversed">逆位</option></select></label>
+              <label><span>牌類</span><select value={filters.arcanaType} onChange={(event) => updateFilter("arcanaType", event.target.value as TarotArcanaType | "")}><option value="">全部牌類</option><option value="major">大阿爾克那</option><option value="minor">小阿爾克那</option></select></label>
+              <label><span>牌組</span><select value={filters.suit} onChange={(event) => updateFilter("suit", event.target.value as TarotSuit | "")}><option value="">全部牌組</option><option value="cups">聖杯</option><option value="swords">寶劍</option><option value="wands">權杖</option><option value="pentacles">星幣</option></select></label>
+              <div className="records-advanced-drawer-foot">
+                <button className="ghost-button compact-button" type="button" onClick={() => setFiltersOpen(false)}>收合進階篩選</button>
+                <button className="secondary-button compact-button" type="button" onClick={clearFilters}>清除全部篩選</button>
+              </div>
+            </div>
+          ) : null}
+
           {activeFilters.length ? (
             <div className="records-active-filters" aria-label="目前篩選條件">
               <strong>目前篩選</strong>
@@ -464,6 +528,9 @@ export function TarotRecordsPage() {
                   {item.label}<span aria-hidden="true">×</span>
                 </button>
               ))}
+              <button type="button" className="records-active-clear-all" onClick={clearFilters}>
+                清除全部
+              </button>
             </div>
           ) : null}
         </div>
