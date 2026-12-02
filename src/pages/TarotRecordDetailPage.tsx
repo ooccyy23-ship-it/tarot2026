@@ -106,7 +106,6 @@ export function TarotRecordDetailPage() {
             <div className="records-detail-heading-meta">
               <RecordTypeBadge recordType={first.recordType} />
               {isArchivedReadOnly ? <span className="status-chip pending">歷史封存（唯讀）</span> : <ImportSourceBadge importSource={first.importSource} />}
-              <span className="status-chip verified">{records.length} 張牌</span>
             </div>
           </div>
           <div className={`records-detail-list ${isOpenObservation ? "open-observation-detail-list" : ""}`}>

@@ -579,7 +579,6 @@ export function TarotRecordsPage() {
                         {summary.archiveSetId ? <span className="status-chip pending">歷史封存（唯讀）</span> : <ImportSourceBadge importSource={summary.importSource} />}
                         <span>{formatDateForDisplay(summary.observationDate)}</span>
                         <span>{summary.observationTime}</span>
-                        <span>{groupRecords.length} 張牌</span>
                       </div>
                       <h3 title={observationTitle}>{observationTitle}</h3>
                       {!isOpenObservation ? <small title={groupId}>{groupId}</small> : null}
