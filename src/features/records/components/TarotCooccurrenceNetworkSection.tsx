@@ -358,7 +358,7 @@ export function TarotCooccurrenceNetworkSection({
         <div>
           <p className="eyebrow">Constellation Network</p>
           <h2 id="records-network-title">牌卡共現星環網絡圖</h2>
-          <p>8 張高頻牌沿星環排列，弧線粗細與流金亮度代表共現強度；移到或點擊任一張牌可單獨聚焦其關聯星軌。</p>
+          <p>8 張高頻牌沿星環排列；點擊任一顆星可鎖定單星焦點，點擊弧線可看牌對解讀與原始題組。</p>
         </div>
         <div className="records-network-controls">
           {nodes.length >= 2 ? (
@@ -378,11 +378,15 @@ export function TarotCooccurrenceNetworkSection({
             aria-pressed={showAllCounts}
             onClick={() => setShowAllCounts((current) => !current)}
           >
-            {showAllCounts ? "僅顯示強連線數字" : "顯示全部數字"}
+            {showAllCounts ? "僅強線數字" : "全部數字"}
           </button>
           <label className="records-network-threshold">
-            <span>最低共現次數</span>
-            <select value={minimumCount} onChange={(event) => { onMinimumCountChange(Number(event.target.value)); setSelectedPair(null); }}>
+            <span>門檻</span>
+            <select
+              aria-label="最低共現次數"
+              value={minimumCount}
+              onChange={(event) => { onMinimumCountChange(Number(event.target.value)); setSelectedPair(null); }}
+            >
               {thresholdOptions.map((value) => <option value={value} key={value}>{value} 次以上</option>)}
             </select>
           </label>
@@ -393,6 +397,110 @@ export function TarotCooccurrenceNetworkSection({
         <div className="records-placeholder"><strong>資料不足，尚無法建立共現網絡</strong><p>至少需要一組包含兩張不同牌卡的紀錄。</p></div>
       ) : (
         <>
+          {currentGemini?.open ? (
+            <div className="records-network-gemini-card" aria-live="polite">
+              <div className="records-network-gemini-head">
+                <div className="records-network-gemini-title">
+                  <strong>
+                    {lockedFocusCard
+                      ? `✦ Gemini 單星樞紐解讀：「${lockedFocusCard}」關聯星軌`
+                      : `✦ Gemini 星環全局解讀（Top ${nodes.length} · ${matrix.totalGroups} 組）`}
+                  </strong>
+                  <span className="records-cluster-s0-tag">S0 象徵描述</span>
+                  <span className="records-network-baseline-tag">隨機基準 ≈ {randomBaseline.toFixed(1)} 次</span>
+                </div>
+                <div className="records-cluster-gemini-mini-actions">
+                  {!currentGemini.loading && !currentGemini.needApiKey ? (
+                    <button
+                      type="button"
+                      className="records-cluster-mini-link"
+                      onClick={() => void runNetworkGemini({ forceRefresh: true })}
+                    >
+                      ↻ 重新解讀
+                    </button>
+                  ) : null}
+                  {!currentGemini.needApiKey ? (
+                    <button
+                      type="button"
+                      className="records-cluster-mini-link"
+                      onClick={() => setGeminiStates((prev) => ({
+                        ...prev,
+                        [networkCacheKey]: { ...currentGemini, needApiKey: true, error: "" },
+                      }))}
+                    >
+                      金鑰
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="records-cluster-mini-link"
+                    onClick={() => setGeminiStates((prev) => ({
+                      ...prev,
+                      [networkCacheKey]: { ...currentGemini, open: false },
+                    }))}
+                  >
+                    收合
+                  </button>
+                </div>
+              </div>
+
+              {currentGemini.needApiKey ? (
+                <div className="records-cluster-key-box">
+                  <p>請先填入您的 Gemini API Key（與時間分析／無題觀測／聚類解讀共用，僅存於本機瀏覽器）：</p>
+                  <div className="records-cluster-key-row">
+                    <input
+                      type="password"
+                      placeholder="貼上 Gemini API Key…"
+                      value={apiKeyDraft}
+                      onChange={(event) => setApiKeyDraft(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="secondary-button compact-button"
+                      disabled={!apiKeyDraft.trim()}
+                      onClick={() => void runNetworkGemini({ apiKeyOverride: apiKeyDraft, forceRefresh: true })}
+                    >
+                      儲存並解讀
+                    </button>
+                  </div>
+                </div>
+              ) : currentGemini.loading ? (
+                <p className="records-cluster-gemini-loading">
+                  {lockedFocusCard
+                    ? `正在結合「${lockedFocusCard}」的 N 模型構念與相鄰星軌呼叫 Gemini…`
+                    : "正在結合 Top 8 N 模型構念、最粗星軌與隨機期望基準呼叫 Gemini…"}
+                </p>
+              ) : currentGemini.error ? (
+                <p className="status-message error records-cluster-gemini-error" role="alert">{currentGemini.error}</p>
+              ) : currentGemini.pillars ? (
+                <div className="records-network-pillars-grid">
+                  <article className="records-network-pillar">
+                    <span>{lockedFocusCard ? "① 樞紐核心定位" : "① 主角與元素重心"}</span>
+                    <p>{currentGemini.pillars.focusAndElements}</p>
+                  </article>
+                  <article className="records-network-pillar">
+                    <span>{lockedFocusCard ? "② 主要相鄰搭檔" : "② 核心星軌張力"}</span>
+                    <p>{currentGemini.pillars.coreTensions}</p>
+                  </article>
+                  <article className="records-network-pillar">
+                    <span>{lockedFocusCard ? "③ 進一步核對建議" : "③ 樣本判讀提醒"}</span>
+                    <p>{currentGemini.pillars.sampleReminder}</p>
+                  </article>
+                </div>
+              ) : null}
+
+              <div className="records-network-gemini-foot">
+                <span>
+                  {lockedFocusCard
+                    ? `聚焦「${lockedFocusCard}」相鄰 ${networkGeminiInput.topEdges.length} 條星軌`
+                    : `已帶入 Top ${nodes.length} N 模型構念與最粗 ${networkGeminiInput.topEdges.length} 條星軌`}
+                  {currentGemini.fromCache ? " · 本機已快取" : ""}
+                </span>
+                <span>遵循 C 模型 V01–V09 護欄（僅描述象徵結構）</span>
+              </div>
+            </div>
+          ) : null}
+
           <div className="records-network-canvas-scroll">
             <svg
               className="records-network-canvas records-constellation-canvas"
@@ -541,110 +649,6 @@ export function TarotCooccurrenceNetworkSection({
               )}
             </div>
           </div>
-
-          {currentGemini?.open ? (
-            <div className="records-network-gemini-card" aria-live="polite">
-              <div className="records-network-gemini-head">
-                <div className="records-network-gemini-title">
-                  <strong>
-                    {lockedFocusCard
-                      ? `✦ Gemini 單星樞紐解讀：「${lockedFocusCard}」關聯星軌`
-                      : `✦ Gemini 星環全局解讀（Top ${nodes.length} · ${matrix.totalGroups} 組）`}
-                  </strong>
-                  <span className="records-cluster-s0-tag">S0 象徵描述</span>
-                  <span className="records-network-baseline-tag">隨機基準 ≈ {randomBaseline.toFixed(1)} 次</span>
-                </div>
-                <div className="records-cluster-gemini-mini-actions">
-                  {!currentGemini.loading && !currentGemini.needApiKey ? (
-                    <button
-                      type="button"
-                      className="records-cluster-mini-link"
-                      onClick={() => void runNetworkGemini({ forceRefresh: true })}
-                    >
-                      ↻ 重新解讀
-                    </button>
-                  ) : null}
-                  {!currentGemini.needApiKey ? (
-                    <button
-                      type="button"
-                      className="records-cluster-mini-link"
-                      onClick={() => setGeminiStates((prev) => ({
-                        ...prev,
-                        [networkCacheKey]: { ...currentGemini, needApiKey: true, error: "" },
-                      }))}
-                    >
-                      金鑰
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="records-cluster-mini-link"
-                    onClick={() => setGeminiStates((prev) => ({
-                      ...prev,
-                      [networkCacheKey]: { ...currentGemini, open: false },
-                    }))}
-                  >
-                    收合
-                  </button>
-                </div>
-              </div>
-
-              {currentGemini.needApiKey ? (
-                <div className="records-cluster-key-box">
-                  <p>請先填入您的 Gemini API Key（與時間分析／無題觀測／聚類解讀共用，僅存於本機瀏覽器）：</p>
-                  <div className="records-cluster-key-row">
-                    <input
-                      type="password"
-                      placeholder="貼上 Gemini API Key…"
-                      value={apiKeyDraft}
-                      onChange={(event) => setApiKeyDraft(event.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="secondary-button compact-button"
-                      disabled={!apiKeyDraft.trim()}
-                      onClick={() => void runNetworkGemini({ apiKeyOverride: apiKeyDraft, forceRefresh: true })}
-                    >
-                      儲存並解讀
-                    </button>
-                  </div>
-                </div>
-              ) : currentGemini.loading ? (
-                <p className="records-cluster-gemini-loading">
-                  {lockedFocusCard
-                    ? `正在結合「${lockedFocusCard}」的 N 模型構念與相鄰星軌呼叫 Gemini…`
-                    : "正在結合 Top 8 N 模型構念、最粗星軌與隨機期望基準呼叫 Gemini…"}
-                </p>
-              ) : currentGemini.error ? (
-                <p className="status-message error records-cluster-gemini-error" role="alert">{currentGemini.error}</p>
-              ) : currentGemini.pillars ? (
-                <div className="records-network-pillars-grid">
-                  <article className="records-network-pillar">
-                    <span>{lockedFocusCard ? "① 樞紐核心定位" : "① 主角與元素重心"}</span>
-                    <p>{currentGemini.pillars.focusAndElements}</p>
-                  </article>
-                  <article className="records-network-pillar">
-                    <span>{lockedFocusCard ? "② 主要相鄰搭檔" : "② 核心星軌張力"}</span>
-                    <p>{currentGemini.pillars.coreTensions}</p>
-                  </article>
-                  <article className="records-network-pillar">
-                    <span>{lockedFocusCard ? "③ 進一步核對建議" : "③ 樣本判讀提醒"}</span>
-                    <p>{currentGemini.pillars.sampleReminder}</p>
-                  </article>
-                </div>
-              ) : null}
-
-              <div className="records-network-gemini-foot">
-                <span>
-                  {lockedFocusCard
-                    ? `聚焦「${lockedFocusCard}」相鄰 ${networkGeminiInput.topEdges.length} 條星軌`
-                    : `已帶入 Top ${nodes.length} N 模型構念與最粗 ${networkGeminiInput.topEdges.length} 條星軌`}
-                  {currentGemini.fromCache ? " · 本機已快取" : ""}
-                </span>
-                <span>遵循 C 模型 V01–V09 護欄（僅描述象徵結構）</span>
-              </div>
-            </div>
-          ) : null}
         </>
       )}
 
