@@ -311,10 +311,23 @@ export function TarotRecordsPage() {
       <PageHeader
         eyebrow="Records Database"
         title="抽牌資料庫"
-        description="搜尋、篩選與維護已儲存的題組觀測與無題觀測，並管理各時期歷史封存資料。"
+        description="搜尋、篩選與維護已儲存的觀測紀錄及歷史封存資料。"
         actions={(
           <>
-            <a className="primary-button button-link" href="#/draw">前往抽牌工具</a>
+            {archive.hasMultipleEras ? (
+              <EraFilterDropdown
+                options={archive.eraOptions}
+                selectedEras={archive.selectedEras}
+                summary={archive.selectionSummary}
+                onToggleEra={archive.toggleEra}
+                onSelectSingleEra={archive.selectSingleEra}
+                onSelectAllEras={archive.selectAllEras}
+                loadingArchiveData={archive.loadingArchiveData}
+                archiveError={archive.archiveError}
+                onOpenManager={() => setArchiveManagerOpen((open) => !open)}
+                variant="header"
+              />
+            ) : null}
             <button
               className="secondary-button"
               type="button"
@@ -329,9 +342,8 @@ export function TarotRecordsPage() {
               disabled={loadingRecords || exportingBackup || rawRecords.length === 0}
               onClick={() => void exportFullBackup()}
             >
-              {exportingBackup ? "備份匯出中…" : "匯出完整 JSON 備份"}
+              {exportingBackup ? "備份匯出中…" : "匯出 JSON 備份"}
             </button>
-            <a className="secondary-button button-link" href="#/analytics">前往統計分析</a>
           </>
         )}
       />
@@ -377,30 +389,12 @@ export function TarotRecordsPage() {
         />
       ) : null}
 
-      {archive.hasMultipleEras ? (
-        <div className="era-standalone-bar" aria-label="資料紀元篩選">
-          <EraFilterDropdown
-            options={archive.eraOptions}
-            selectedEras={archive.selectedEras}
-            summary={archive.selectionSummary}
-            onToggleEra={archive.toggleEra}
-            onSelectSingleEra={archive.selectSingleEra}
-            onSelectAllEras={archive.selectAllEras}
-            loadingArchiveData={archive.loadingArchiveData}
-            archiveError={archive.archiveError}
-            onOpenManager={() => setArchiveManagerOpen((open) => !open)}
-            variant="standalone"
-          />
-          {archive.selectionSummary.isMerged ? (
-            <span className="era-standalone-merged-note" title={archive.selectionSummary.fullTitle}>
-              合併檢視：{archive.selectionSummary.fullTitle}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-
       <section className="ui-stat-grid" aria-label="抽牌資料摘要">
-        <StatCard label="牌卡紀錄" value={records.length} hint={archive.selectionSummary.pillLabel || "已儲存的單張牌"} />
+        <StatCard
+          label="牌卡紀錄"
+          value={records.length}
+          hint={archive.selectionSummary.isMerged ? archive.selectionSummary.fullTitle : (archive.selectionSummary.pillLabel || "已儲存的單張牌")}
+        />
         <StatCard label="觀測單位" value={groupOptions.length} hint="每筆正式觀測包含 5 張牌" />
         <StatCard
           label="最近一筆"

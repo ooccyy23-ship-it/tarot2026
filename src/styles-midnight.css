@@ -4017,6 +4017,38 @@ input[type="time"] {
   min-width: 0;
 }
 
+.era-dropdown-wrap.is-toolbar {
+  padding-right: 12px;
+  margin-right: 4px;
+  border-right: 1px solid var(--border);
+}
+
+.era-dropdown-wrap.is-toolbar .era-dropdown-field-label {
+  margin: 0 6px 1px;
+  font-size: 0.61rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+}
+
+.era-dropdown-wrap.is-toolbar .era-dropdown-trigger {
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+}
+
+.era-dropdown-wrap.is-header .era-dropdown-trigger {
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+}
+
+.era-dropdown-wrap.is-header .era-dropdown-popover {
+  left: auto;
+  right: 0;
+}
+
 .era-dropdown-wrap.is-standalone .era-dropdown-trigger-group {
   flex-direction: row;
   align-items: center;
@@ -4116,10 +4148,11 @@ input[type="time"] {
 }
 
 .era-dropdown-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  font-style: normal;
-  font-size: 0.85rem;
-  opacity: 0.8;
+  opacity: 0.82;
   transition: transform 0.16s ease;
 }
 
@@ -4345,25 +4378,9 @@ input[type="time"] {
   color: var(--accent-hover);
 }
 
-.era-standalone-bar {
-  display: flex;
-  flex-wrap: wrap;
+.records-page .ui-page-actions {
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border-strong);
-  background: rgba(16, 22, 38, 0.88);
-}
-
-.era-standalone-merged-note {
-  font-size: 0.78rem;
-  color: #a9d8cc;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
+  gap: 10px;
 }
 
 .records-daily-controls {
@@ -4382,9 +4399,14 @@ input[type="time"] {
   .era-dropdown-wrap.is-toolbar {
     grid-column: 1 / -1;
     width: 100%;
+    padding-right: 0;
+    margin-right: 0;
+    border-right: 0;
   }
 
-  .era-dropdown-wrap.is-toolbar .era-dropdown-trigger-group {
+  .era-dropdown-wrap.is-toolbar .era-dropdown-trigger-group,
+  .era-dropdown-wrap.is-header,
+  .era-dropdown-wrap.is-header .era-dropdown-trigger-group {
     width: 100%;
   }
 
@@ -4405,6 +4427,7 @@ input[type="time"] {
   }
 
   .era-dropdown-popover,
+  .era-dropdown-wrap.is-header .era-dropdown-popover,
   .records-daily-controls .era-dropdown-popover {
     left: 0;
     right: 0;

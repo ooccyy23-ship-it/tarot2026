@@ -12,7 +12,7 @@ export type EraFilterDropdownProps = {
   loadingArchiveData?: boolean;
   archiveError?: string;
   onOpenManager?: () => void;
-  variant?: "toolbar" | "standalone";
+  variant?: "toolbar" | "standalone" | "header";
 };
 
 export function EraFilterDropdown({
@@ -66,14 +66,16 @@ export function EraFilterDropdown({
       ref={wrapRef}
     >
       <div className="era-dropdown-trigger-group">
-        <span className="era-dropdown-field-label">檢視紀元</span>
+        {variant !== "header" ? (
+          <span className="era-dropdown-field-label">檢視紀元</span>
+        ) : null}
         <button
           type="button"
           className={`era-dropdown-trigger ${toneClass}`}
           aria-expanded={open}
           aria-controls={popoverId}
           aria-haspopup="dialog"
-          title={`目前檢視：${summary.fullTitle}`}
+          title={`檢視紀元：${summary.fullTitle}`}
           onClick={() => setOpen((current) => !current)}
         >
           {summary.isMerged ? (
@@ -85,7 +87,17 @@ export function EraFilterDropdown({
           )}
           <strong className="era-dropdown-trigger-label">{summary.pillLabel}</strong>
           <span className="era-dropdown-trigger-count">{summary.totalGroupCount} 組</span>
-          <i className="era-dropdown-chevron" aria-hidden="true">⌄</i>
+          <span className="era-dropdown-chevron" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M2.5 4.25L6 7.75L9.5 4.25"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
         </button>
       </div>
 
