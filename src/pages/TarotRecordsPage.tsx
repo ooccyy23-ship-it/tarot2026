@@ -30,6 +30,7 @@ import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/r
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
 import {
   getQuestionRoleSortOrder,
+  getQuestionRoleSubtitle,
   getQuestionRoleTone,
   parseQuestionRoleTag,
 } from "../features/records/logic/questionRoleTag";
@@ -183,7 +184,12 @@ export function TarotRecordsPage() {
     });
     return [...counts.entries()]
       .sort((a, b) => getQuestionRoleSortOrder(a[0]) - getQuestionRoleSortOrder(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([tag, count]) => ({ tag, count, tone: getQuestionRoleTone(tag) }));
+      .map(([tag, count]) => ({
+        tag,
+        subtitle: getQuestionRoleSubtitle(tag),
+        count,
+        tone: getQuestionRoleTone(tag),
+      }));
   }, [baseFilteredRecords]);
   const filteredRecords = useMemo(() => {
     if (!selectedRoleTag) return baseFilteredRecords;
@@ -582,7 +588,7 @@ export function TarotRecordsPage() {
                   className={`records-role-filter-pill is-${item.tone}${selectedRoleTag === item.tag ? " is-active" : ""}`}
                   onClick={() => { setSelectedRoleTag((current) => current === item.tag ? "" : item.tag); setPage(1); }}
                 >
-                  <span>{item.tag}</span>
+                  <span>{item.subtitle ? `${item.tag} ${item.subtitle}` : item.tag}</span>
                   <em>{item.count}</em>
                 </button>
               ))}
@@ -704,9 +710,9 @@ export function TarotRecordsPage() {
                                 const parsedRole = parseQuestionRoleTag(record.questionText);
                                 return (
                                   <p title={record.questionText}>
-                                    {parsedRole.roleTag ? (
+                                    {parsedRole.displayLabel ? (
                                       <span className={`question-role-badge is-${parsedRole.roleTone}`}>
-                                        {parsedRole.roleTag}
+                                        {parsedRole.displayLabel}
                                       </span>
                                     ) : null}
                                     {parsedRole.cleanedText}

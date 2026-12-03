@@ -150,9 +150,9 @@ export function TarotRecordDetailPage() {
                 <span>{isOpenObservation ? `位置 ${String(record.position ?? record.questionOrder).padStart(2, "0")}` : `第 ${record.questionOrder} 題`}</span>
                 {isOpenObservation ? null : (
                   <strong>
-                    {parsedRole?.roleTag ? (
+                    {parsedRole?.displayLabel ? (
                       <span className={`question-role-badge is-${parsedRole.roleTone}`}>
-                        {parsedRole.roleTag}
+                        {parsedRole.displayLabel}
                       </span>
                     ) : null}
                     {parsedRole?.cleanedText ?? record.questionText}

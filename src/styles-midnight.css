@@ -6365,6 +6365,18 @@ input[type="time"] {
   color: #fde68a;
 }
 
+.records-role-filter-pill.is-state.is-active {
+  border-color: rgba(167, 139, 250, 0.62);
+  background: rgba(167, 139, 250, 0.2);
+  color: #ddd6fe;
+}
+
+.records-role-filter-pill.is-action.is-active {
+  border-color: rgba(52, 211, 153, 0.62);
+  background: rgba(52, 211, 153, 0.2);
+  color: #86efac;
+}
+
 /* Centrality Small-Sample Guardrail */
 .records-centrality-leaders article.is-guarded {
   border-style: dashed;
@@ -6645,6 +6657,13 @@ input[type="time"] {
 .rntc-role-card-head small {
   font-size: 0.73rem;
   color: #93a7cc;
+}
+
+.rntc-role-samples {
+  margin: -4px 0 0;
+  font-size: 0.72rem;
+  color: #889bc0;
+  line-height: 1.4;
 }
 
 .rntc-role-stats-line {

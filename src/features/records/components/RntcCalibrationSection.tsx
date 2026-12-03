@@ -169,9 +169,9 @@ export function RntcCalibrationSection({ records }: { records: ParsedTarotRecord
 
         {roleSummary.roles.length === 0 ? (
           <div className="rntc-cal-empty">
-            <strong>目前篩選範圍內尚無括號角色標籤題目</strong>
+            <strong>目前篩選範圍內尚無角色標籤題目</strong>
             <p>
-              當題目包含如 <code>（OBSTACLE）</code>、<code>（CONDITION）</code>、<code>（VERIFY）</code> 等大寫英文括號標籤時，系統會自動按角色位彙整正逆位比例、大小牌占比與 N 模型高頻構念。
+              當題目包含英文括號標籤（如 <code>（OBSTACLE）</code>、<code>（CONDITION）</code>、<code>（VERIFY）</code>）或「<code>中文短標｜題目內容</code>」（如 <code>深層擔憂｜</code>、<code>行動轉化｜</code>）時，系統會自動按 RNTC 功能位彙整正逆位比例、大小牌占比與 N 模型高頻構念。
             </p>
           </div>
         ) : (
@@ -179,9 +179,14 @@ export function RntcCalibrationSection({ records }: { records: ParsedTarotRecord
             {roleSummary.roles.map((role) => (
               <article className="rntc-role-card" key={role.roleTag}>
                 <div className="rntc-role-card-head">
-                  <span className={`question-role-badge is-${role.roleTone}`}>{role.roleTag}</span>
+                  <span className={`question-role-badge is-${role.roleTone}`}>
+                    {role.roleSubtitle ? `${role.roleTag} · ${role.roleSubtitle}` : role.roleTag}
+                  </span>
                   <small>{role.totalCards} 張牌 · {role.groupCount} 組</small>
                 </div>
+                {role.sampleLabels.length > 0 ? (
+                  <p className="rntc-role-samples">涵蓋：{role.sampleLabels.join("、")}</p>
+                ) : null}
                 <div className="rntc-role-stats-line">
                   <span>正位 <b>{role.uprightCount}</b> / 逆位 <b>{role.reversedCount}</b>（正位 {role.uprightRatePct}%）</span>
                   <span>大牌 <b>{role.majorRatePct}%</b></span>

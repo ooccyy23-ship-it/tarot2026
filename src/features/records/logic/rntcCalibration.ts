@@ -6,6 +6,7 @@ import type { TimeAnalysisRecord, TimeOutcomeCode } from "../../timeAnalysis/typ
 import type { ParsedTarotRecord } from "../types/tarotRecord";
 import {
   getQuestionRoleSortOrder,
+  getQuestionRoleSubtitle,
   getQuestionRoleTone,
   parseQuestionRoleTag,
   type QuestionRoleTone,
@@ -21,7 +22,9 @@ export type RoleConstructHit = {
 
 export type RoleTagConstructSummary = {
   roleTag: string;
+  roleSubtitle: string;
   roleTone: QuestionRoleTone;
+  sampleLabels: string[];
   totalCards: number;
   groupCount: number;
   uprightCount: number;
@@ -72,6 +75,7 @@ export type TimeRealityCalibrationResult = {
 
 export function calculateRoleTagConstructSummary(records: ParsedTarotRecord[]): RoleTagCalibrationResult {
   const byRole = new Map<string, ParsedTarotRecord[]>();
+  const labelsByRole = new Map<string, Set<string>>();
   const taggedGroups = new Set<string>();
   let taggedCardCount = 0;
 
@@ -84,6 +88,11 @@ export function calculateRoleTagConstructSummary(records: ParsedTarotRecord[]): 
     const list = byRole.get(parsed.roleTag) ?? [];
     list.push(record);
     byRole.set(parsed.roleTag, list);
+    if (parsed.displayLabel) {
+      const labelSet = labelsByRole.get(parsed.roleTag) ?? new Set<string>();
+      labelSet.add(parsed.displayLabel);
+      labelsByRole.set(parsed.roleTag, labelSet);
+    }
   });
 
   const roles: RoleTagConstructSummary[] = [...byRole.entries()].map(([roleTag, roleRecords]) => {
@@ -117,7 +126,9 @@ export function calculateRoleTagConstructSummary(records: ParsedTarotRecord[]): 
 
     return {
       roleTag,
+      roleSubtitle: getQuestionRoleSubtitle(roleTag),
       roleTone: getQuestionRoleTone(roleTag),
+      sampleLabels: [...(labelsByRole.get(roleTag) ?? [])].slice(0, 4),
       totalCards,
       groupCount,
       uprightCount,
