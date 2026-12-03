@@ -5,6 +5,7 @@ import { findArchivedGroupRecords } from "../features/archive/storage/archiveSer
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
+import { parseQuestionRoleTag } from "../features/records/logic/questionRoleTag";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
@@ -142,10 +143,21 @@ export function TarotRecordDetailPage() {
             </div>
           </div>
           <div className={`records-detail-list ${isOpenObservation ? "open-observation-detail-list" : ""}`}>
-            {records.map((record) => (
+            {records.map((record) => {
+              const parsedRole = isOpenObservation ? null : parseQuestionRoleTag(record.questionText);
+              return (
               <article key={record.id} className={`is-suit-${record.suit}`}>
                 <span>{isOpenObservation ? `位置 ${String(record.position ?? record.questionOrder).padStart(2, "0")}` : `第 ${record.questionOrder} 題`}</span>
-                {isOpenObservation ? null : <strong>{record.questionText}</strong>}
+                {isOpenObservation ? null : (
+                  <strong>
+                    {parsedRole?.roleTag ? (
+                      <span className={`question-role-badge is-${parsedRole.roleTone}`}>
+                        {parsedRole.roleTag}
+                      </span>
+                    ) : null}
+                    {parsedRole?.cleanedText ?? record.questionText}
+                  </strong>
+                )}
                 <p className="records-detail-card-line">
                   <TarotCardSuitMarker cardName={record.normalizedCardName} suit={record.suit} />
                   <span>{record.sequence ? `序號 ${String(record.sequence).padStart(2, "0")}｜` : ""}</span>
@@ -156,7 +168,8 @@ export function TarotRecordDetailPage() {
                   <p className="records-detail-interpretation">{record.interpretation}</p>
                 ) : null}
               </article>
-            ))}
+              );
+            })}
           </div>
           {isOpenObservation && !isArchivedReadOnly ? (
             <div className="open-observation-note-editor">

@@ -6,6 +6,7 @@ import { TarotTimeTrendSection } from "../features/records/components/TarotTimeT
 import { TarotRecordStatisticsSection } from "../features/records/components/TarotRecordStatisticsSection";
 import { TarotAnalysisFilterToolbar } from "../features/records/components/TarotAnalysisFilterToolbar";
 import { TarotObservationTypeComparison } from "../features/records/components/TarotObservationTypeComparison";
+import { RntcCalibrationSection } from "../features/records/components/RntcCalibrationSection";
 import { consumeAnalyticsPosition, rememberAnalyticsPosition } from "../features/records/logic/tarotRecordNavigation";
 import { useTarotAnalysisRecords } from "../features/records/hooks/useTarotAnalysisRecords";
 
@@ -105,6 +106,7 @@ export function TarotAnalysisPage() {
       ) : (
         <>
           <TarotRecordStatisticsSection records={analysis.filteredRecords} />
+          <RntcCalibrationSection records={analysis.filteredRecords} />
           <TarotObservationTypeComparison records={analysis.comparisonRecords} />
           <TarotTimeTrendSection records={analysis.filteredRecords} />
         </>

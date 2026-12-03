@@ -29,6 +29,11 @@ import { getTarotRecordService } from "../features/records/storage/tarotRecordSe
 import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/records/logic/tarotRecordBackup";
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
 import {
+  getQuestionRoleSortOrder,
+  getQuestionRoleTone,
+  parseQuestionRoleTag,
+} from "../features/records/logic/questionRoleTag";
+import {
   evaluateBackupReminder,
   loadBackupReminderState,
   recordCompletedBackup,
@@ -81,6 +86,7 @@ export function TarotRecordsPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [editFields, setEditFields] = useState<TarotRecordEditableFields | null>(null);
+  const [selectedRoleTag, setSelectedRoleTag] = useState("");
   const [copiedGroupId, setCopiedGroupId] = useState("");
   const copyResetTimer = useRef<number | null>(null);
 
@@ -130,6 +136,7 @@ export function TarotRecordsPage() {
     setPage(1);
     setEditingId("");
     setEditFields(null);
+    setSelectedRoleTag("");
   }, [archive.selectedErasKey]);
 
   useEffect(() => {
@@ -165,7 +172,24 @@ export function TarotRecordsPage() {
     dateTo: filters.dateTo,
   }), [filters.dateFrom, filters.dateTo, records]);
   const containedRecords = useMemo(() => filterRecordsByContainedCards(pairDateScopeRecords, containedCardNames), [containedCardNames, pairDateScopeRecords]);
-  const filteredRecords = useMemo(() => sortTarotRecords(filterTarotRecords(containedRecords, filters), sortDirection), [containedRecords, filters, sortDirection]);
+  const baseFilteredRecords = useMemo(() => sortTarotRecords(filterTarotRecords(containedRecords, filters), sortDirection), [containedRecords, filters, sortDirection]);
+  const availableRoleTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    baseFilteredRecords.forEach((record) => {
+      if (record.recordType === "open_observation") return;
+      const { roleTag } = parseQuestionRoleTag(record.questionText);
+      if (!roleTag) return;
+      counts.set(roleTag, (counts.get(roleTag) ?? 0) + 1);
+    });
+    return [...counts.entries()]
+      .sort((a, b) => getQuestionRoleSortOrder(a[0]) - getQuestionRoleSortOrder(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag, count]) => ({ tag, count, tone: getQuestionRoleTone(tag) }));
+  }, [baseFilteredRecords]);
+  const filteredRecords = useMemo(() => {
+    if (!selectedRoleTag) return baseFilteredRecords;
+    return baseFilteredRecords.filter((record) =>
+      record.recordType !== "open_observation" && parseQuestionRoleTag(record.questionText).roleTag === selectedRoleTag);
+  }, [baseFilteredRecords, selectedRoleTag]);
   const paginated = useMemo(() => paginateTarotRecords(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
   const groupedPageRecords = useMemo(() => {
     const groups = new Map<string, ParsedTarotRecord[]>();
@@ -220,6 +244,7 @@ export function TarotRecordsPage() {
   const clearFilters = () => {
     setFilters(DEFAULT_TAROT_RECORD_FILTERS);
     setSearchInput("");
+    setSelectedRoleTag("");
     setPage(1);
   };
 
@@ -540,9 +565,38 @@ export function TarotRecordsPage() {
             </div>
           ) : null}
 
-          {activeFilters.length ? (
+          {availableRoleTags.length > 0 ? (
+            <div className="records-role-filter-bar" role="group" aria-label="依題目角色標籤篩選">
+              <span className="records-role-filter-label">角色標籤</span>
+              <button
+                type="button"
+                className={`records-role-filter-pill${selectedRoleTag === "" ? " is-active" : ""}`}
+                onClick={() => { setSelectedRoleTag(""); setPage(1); }}
+              >
+                全部
+              </button>
+              {availableRoleTags.map((item) => (
+                <button
+                  type="button"
+                  key={item.tag}
+                  className={`records-role-filter-pill is-${item.tone}${selectedRoleTag === item.tag ? " is-active" : ""}`}
+                  onClick={() => { setSelectedRoleTag((current) => current === item.tag ? "" : item.tag); setPage(1); }}
+                >
+                  <span>{item.tag}</span>
+                  <em>{item.count}</em>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {activeFilters.length || selectedRoleTag ? (
             <div className="records-active-filters" aria-label="目前篩選條件">
               <strong>目前篩選</strong>
+              {selectedRoleTag ? (
+                <button type="button" onClick={() => { setSelectedRoleTag(""); setPage(1); }} aria-label={`移除角色標籤 ${selectedRoleTag} 篩選`}>
+                  角色：{selectedRoleTag}<span aria-hidden="true">×</span>
+                </button>
+              ) : null}
               {activeFilters.map((item) => (
                 <button type="button" key={item.key} onClick={() => updateFilter(item.key, "" as never)} aria-label={`移除${item.label}篩選`}>
                   {item.label}<span aria-hidden="true">×</span>
@@ -646,9 +700,19 @@ export function TarotRecordsPage() {
                                 <div className="records-interpretation-block">
                                   <p className="records-interpretation-text">{record.interpretation}</p>
                                 </div>
-                              ) : (
-                                <p title={record.questionText}>{record.questionText}</p>
-                              )}
+                              ) : (() => {
+                                const parsedRole = parseQuestionRoleTag(record.questionText);
+                                return (
+                                  <p title={record.questionText}>
+                                    {parsedRole.roleTag ? (
+                                      <span className={`question-role-badge is-${parsedRole.roleTone}`}>
+                                        {parsedRole.roleTag}
+                                      </span>
+                                    ) : null}
+                                    {parsedRole.cleanedText}
+                                  </p>
+                                );
+                              })()}
                             </div>
                           ) : null}
                           <div className="records-card-result">

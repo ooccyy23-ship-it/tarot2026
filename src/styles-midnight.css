@@ -6243,3 +6243,444 @@ input[type="time"] {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   RNTC #2 & #3: Question Role Badges, Centrality Guardrail & Calibration Panel
+   ========================================================================== */
+.question-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  margin-right: 7px;
+  border-radius: 6px;
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.45;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.question-role-badge.is-obstacle {
+  background: rgba(244, 114, 146, 0.16);
+  border: 1px solid rgba(244, 114, 146, 0.4);
+  color: #fda4af;
+}
+
+.question-role-badge.is-condition {
+  background: rgba(86, 204, 242, 0.14);
+  border: 1px solid rgba(86, 204, 242, 0.38);
+  color: #7dd3fc;
+}
+
+.question-role-badge.is-verify {
+  background: rgba(234, 179, 100, 0.16);
+  border: 1px solid rgba(234, 179, 100, 0.44);
+  color: #fde68a;
+}
+
+.question-role-badge.is-state {
+  background: rgba(167, 139, 250, 0.16);
+  border: 1px solid rgba(167, 139, 250, 0.4);
+  color: #ddd6fe;
+}
+
+.question-role-badge.is-action {
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #86efac;
+}
+
+.question-role-badge.is-neutral {
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  color: #cbd5e1;
+}
+
+.records-role-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.records-role-filter-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #889bc0;
+  margin-right: 2px;
+}
+
+.records-role-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 174, 224, 0.24);
+  background: rgba(16, 25, 48, 0.78);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.records-role-filter-pill em {
+  font-style: normal;
+  font-size: 0.7rem;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-role-filter-pill:hover {
+  border-color: rgba(231, 194, 114, 0.48);
+  color: #f4f7ff;
+}
+
+.records-role-filter-pill.is-active {
+  border-color: rgba(231, 194, 114, 0.65);
+  background: rgba(231, 194, 114, 0.18);
+  color: #fde68a;
+}
+
+.records-role-filter-pill.is-obstacle.is-active {
+  border-color: rgba(244, 114, 146, 0.62);
+  background: rgba(244, 114, 146, 0.2);
+  color: #fda4af;
+}
+
+.records-role-filter-pill.is-condition.is-active {
+  border-color: rgba(86, 204, 242, 0.62);
+  background: rgba(86, 204, 242, 0.2);
+  color: #7dd3fc;
+}
+
+.records-role-filter-pill.is-verify.is-active {
+  border-color: rgba(234, 179, 100, 0.68);
+  background: rgba(234, 179, 100, 0.22);
+  color: #fde68a;
+}
+
+/* Centrality Small-Sample Guardrail */
+.records-centrality-leaders article.is-guarded {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.42);
+  background: rgba(251, 191, 36, 0.06);
+}
+
+.records-centrality-leaders article.is-guarded strong {
+  color: #fde68a;
+}
+
+.records-centrality-guardrail-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 11px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.records-centrality-guardrail-action {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.62);
+  background: rgba(251, 191, 36, 0.18);
+  color: #fef3c7;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.records-centrality-guardrail-action:hover {
+  background: rgba(251, 191, 36, 0.3);
+}
+
+/* RNTC Calibration Dashboard */
+.rntc-calibration-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.rntc-cal-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rntc-cal-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.rntc-cal-block-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: #f1f5ff;
+}
+
+.rntc-small-sample-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fde68a;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.rntc-cal-meta-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(86, 204, 242, 0.34);
+  background: rgba(86, 204, 242, 0.1);
+  color: #8ee1ff;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.rntc-cal-empty {
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px dashed rgba(148, 174, 224, 0.24);
+  background: rgba(11, 18, 34, 0.72);
+  color: #9bb0d4;
+  font-size: 0.84rem;
+}
+
+.rntc-cal-empty strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #e4ecff;
+}
+
+.rntc-cal-empty p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.rntc-cal-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rntc-cal-kpi {
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 174, 224, 0.18);
+  background: rgba(10, 16, 32, 0.82);
+}
+
+.rntc-cal-kpi span {
+  display: block;
+  font-size: 0.74rem;
+  color: #94a9ce;
+}
+
+.rntc-cal-kpi strong {
+  display: block;
+  margin: 4px 0 3px;
+  font-size: 1.32rem;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.rntc-cal-kpi.is-event strong {
+  color: #6ee7b7;
+}
+
+.rntc-cal-kpi.is-none strong {
+  color: #cbd5e1;
+}
+
+.rntc-cal-kpi.is-unconfirmed strong {
+  color: #fde68a;
+}
+
+.rntc-cal-kpi small {
+  display: block;
+  font-size: 0.72rem;
+  color: #8ca0c5;
+}
+
+.rntc-cal-stacked-wrap {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 174, 224, 0.14);
+  background: rgba(10, 16, 32, 0.64);
+}
+
+.rntc-cal-stacked-bar {
+  display: flex;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.14);
+  margin-bottom: 10px;
+}
+
+.rntc-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 0.76rem;
+  color: #c8d5ee;
+}
+
+.rntc-cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rntc-cal-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.rntc-cal-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rntc-cal-subcard {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 174, 224, 0.16);
+  background: rgba(10, 16, 32, 0.78);
+}
+
+.rntc-cal-subcard h4 {
+  margin: 0 0 10px;
+  font-size: 0.84rem;
+  color: #f0d08a;
+}
+
+.rntc-cal-bar-row {
+  margin-bottom: 9px;
+}
+
+.rntc-cal-bar-row:last-child {
+  margin-bottom: 0;
+}
+
+.rntc-cal-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #dbe6fb;
+  margin-bottom: 4px;
+}
+
+.rntc-cal-bar-head small {
+  color: #889bc0;
+  font-size: 0.71rem;
+}
+
+.rntc-cal-bar-head strong {
+  color: #f4f7ff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rntc-cal-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 174, 224, 0.14);
+  overflow: hidden;
+}
+
+.rntc-cal-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.rntc-role-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rntc-role-card {
+  padding: 14px 15px;
+  border-radius: 13px;
+  border: 1px solid rgba(148, 174, 224, 0.18);
+  background: rgba(10, 16, 32, 0.82);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rntc-role-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rntc-role-card-head small {
+  font-size: 0.73rem;
+  color: #93a7cc;
+}
+
+.rntc-role-stats-line {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.75rem;
+  color: #a9bcde;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(148, 174, 224, 0.12);
+}
+
+.rntc-role-stats-line b {
+  color: #edf2ff;
+}
+
+.rntc-role-constructs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 960px) {
+  .rntc-cal-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rntc-cal-compare-grid,
+  .rntc-role-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .rntc-cal-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

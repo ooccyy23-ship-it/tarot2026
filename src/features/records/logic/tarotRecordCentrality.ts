@@ -125,3 +125,52 @@ export function calculateTarotCardCentrality(
     minimumCount,
   };
 }
+
+export type TarotCentralityGuardrail = {
+  isSmallSample: boolean;
+  isSparseGraph: boolean;
+  showDegreeLeader: boolean;
+  showBridgeLeader: boolean;
+  showClosenessLeader: boolean;
+  maxDegree: number;
+  maxBetweenness: number;
+  maxCloseness: number;
+  noticeMessage: string | null;
+};
+
+export const CENTRALITY_MIN_RECOMMENDED_GROUPS = 20;
+
+export function evaluateCentralityGuardrail(result: TarotCentralityResult): TarotCentralityGuardrail {
+  const connected = result.cards.filter((card) => card.degree > 0);
+  const maxDegree = connected.reduce((max, card) => Math.max(max, card.degree), 0);
+  const maxBetweenness = connected.reduce((max, card) => Math.max(max, card.betweenness), 0);
+  const maxCloseness = connected.reduce((max, card) => Math.max(max, card.closeness), 0);
+
+  const isSmallSample = result.totalGroups < CENTRALITY_MIN_RECOMMENDED_GROUPS;
+  const isSparseGraph = connected.length <= 2 || maxDegree <= 1;
+
+  const showDegreeLeader = !isSparseGraph;
+  const showBridgeLeader = maxBetweenness > 0;
+  const showClosenessLeader = !isSparseGraph && maxCloseness >= 0.05;
+
+  let noticeMessage: string | null = null;
+  if (isSparseGraph) {
+    noticeMessage = `目前共 ${result.totalGroups} 組（最低共現 ${result.minimumCount} 次門檻下僅 ${connected.length} 張相連牌卡），尚未形成連續網絡路徑；已隱藏平手預設冠軍避免誤判，建議調降至「1 次以上」或累積至 ${CENTRALITY_MIN_RECOMMENDED_GROUPS} 組以上再做結構推論。`;
+  } else if (!showBridgeLeader) {
+    noticeMessage = `在「最低共現 ${result.minimumCount} 次以上」門檻下，全網絡中介中心性皆為 0.000（尚無跨牌群橋接路徑），「最強橋接位置」已隱藏平手預設牌。`;
+  } else if (isSmallSample) {
+    noticeMessage = `目前共 ${result.totalGroups} 組（探索期，未達建議樣本門檻 ${CENTRALITY_MIN_RECOMMENDED_GROUPS} 組），中心性排名僅供初步結構觀察，暫不建議視為長期穩定核心。`;
+  }
+
+  return {
+    isSmallSample,
+    isSparseGraph,
+    showDegreeLeader,
+    showBridgeLeader,
+    showClosenessLeader,
+    maxDegree,
+    maxBetweenness,
+    maxCloseness,
+    noticeMessage,
+  };
+}

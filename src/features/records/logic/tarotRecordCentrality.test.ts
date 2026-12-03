@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParsedTarotRecord } from "../types/tarotRecord";
-import { calculateTarotCardCentrality } from "./tarotRecordCentrality";
+import { calculateTarotCardCentrality, evaluateCentralityGuardrail } from "./tarotRecordCentrality";
 
 function record(groupId: string, cardName: string, questionOrder: number): ParsedTarotRecord {
   return {
@@ -58,5 +58,11 @@ describe("tarot record centrality", () => {
     expect(result.connectedCards).toBe(2);
     expect(metric(repeated, "愚者", 2)?.degree).toBe(1);
     expect(metric(repeated, "女祭司", 2)?.degree).toBe(0);
+
+    const guardrail = evaluateCentralityGuardrail(result);
+    expect(guardrail.isSparseGraph).toBe(true);
+    expect(guardrail.showBridgeLeader).toBe(false);
+    expect(guardrail.showDegreeLeader).toBe(false);
+    expect(guardrail.noticeMessage).toContain("已隱藏平手預設冠軍");
   });
 });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { tarotCardCatalog } from "../../../data/tarotCardCatalog";
-import { calculateTarotCardCentrality } from "../logic/tarotRecordCentrality";
+import { calculateTarotCardCentrality, evaluateCentralityGuardrail } from "../logic/tarotRecordCentrality";
 import type { ParsedTarotRecord, TarotSuit } from "../types/tarotRecord";
 
 const suitColors: Record<TarotSuit, string> = {
@@ -20,6 +20,7 @@ function decimal(value: number): string {
 export function TarotCentralitySection({ records }: { records: ParsedTarotRecord[] }) {
   const [minimumCount, setMinimumCount] = useState(1);
   const result = useMemo(() => calculateTarotCardCentrality(records, minimumCount), [minimumCount, records]);
+  const guardrail = useMemo(() => evaluateCentralityGuardrail(result), [result]);
   const connectedCards = result.cards.filter((card) => card.degree > 0);
   const displayedCards = connectedCards.slice(0, 10);
   const thresholdOptions = useMemo(() => [...new Set([1, 2, 3, 5, result.maxPairCount])]
@@ -53,10 +54,64 @@ export function TarotCentralitySection({ records }: { records: ParsedTarotRecord
       ) : (
         <>
           <div className="records-centrality-leaders" aria-label="中心性指標最高牌卡">
-            <article><small>最多直接連結</small><strong>{degreeLeader.cardName}</strong><span>{degreeLeader.degree} 張相連牌卡</span></article>
-            <article><small>最強橋接位置</small><strong>{bridgeLeader.cardName}</strong><span>中介值 {decimal(bridgeLeader.betweenness)}</span></article>
-            <article><small>最接近網絡中心</small><strong>{closenessLeader.cardName}</strong><span>接近值 {decimal(closenessLeader.closeness)}</span></article>
+            <article className={guardrail.showDegreeLeader ? "" : "is-guarded"}>
+              <small>最多直接連結</small>
+              {guardrail.showDegreeLeader ? (
+                <>
+                  <strong>{degreeLeader.cardName}</strong>
+                  <span>{degreeLeader.degree} 張相連牌卡</span>
+                </>
+              ) : (
+                <>
+                  <strong>樣本累積中</strong>
+                  <span>目前門檻僅 {result.connectedCards} 張孤立相連牌卡</span>
+                </>
+              )}
+            </article>
+            <article className={guardrail.showBridgeLeader ? "" : "is-guarded"}>
+              <small>最強橋接位置</small>
+              {guardrail.showBridgeLeader ? (
+                <>
+                  <strong>{bridgeLeader.cardName}</strong>
+                  <span>中介值 {decimal(bridgeLeader.betweenness)}</span>
+                </>
+              ) : (
+                <>
+                  <strong>尚無橋接點</strong>
+                  <span>全網絡中介值皆為 0.000，不顯示平手預設牌</span>
+                </>
+              )}
+            </article>
+            <article className={guardrail.showClosenessLeader ? "" : "is-guarded"}>
+              <small>最接近網絡中心</small>
+              {guardrail.showClosenessLeader ? (
+                <>
+                  <strong>{closenessLeader.cardName}</strong>
+                  <span>接近值 {decimal(closenessLeader.closeness)}</span>
+                </>
+              ) : (
+                <>
+                  <strong>網絡尚未連通</strong>
+                  <span>最高接近值 {decimal(guardrail.maxCloseness)}（樣本偏稀疏）</span>
+                </>
+              )}
+            </article>
           </div>
+
+          {guardrail.noticeMessage ? (
+            <div className="records-centrality-guardrail-banner" role="status">
+              <span>ℹ {guardrail.noticeMessage}</span>
+              {minimumCount > 1 ? (
+                <button
+                  type="button"
+                  className="records-centrality-guardrail-action"
+                  onClick={() => setMinimumCount(1)}
+                >
+                  切回 1 次以上檢視
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="records-centrality-layout">
             <div className="records-centrality-table-wrap">
