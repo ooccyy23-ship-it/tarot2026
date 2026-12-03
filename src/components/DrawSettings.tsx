@@ -1,10 +1,12 @@
 import type { Ref } from "react";
 import { getWeekdayFromDateKey, getWeekdayLabel, weekdayOptions } from "../logic/weekday";
 import type { DrawFormulaMode, WeekdayKey } from "../types/tarot";
+import { DrawFormulaDropdown } from "./DrawFormulaDropdown";
 import { StatusMessage } from "./StatusMessage";
 
 type DrawSettingsProps = {
   formulaMode: DrawFormulaMode;
+  formulaVariant?: "five" | "single";
   drawDateKey: string;
   timeInput: string;
   weekday: WeekdayKey;
@@ -26,6 +28,7 @@ type DrawSettingsProps = {
 
 export function DrawSettings({
   formulaMode,
+  formulaVariant = "five",
   drawDateKey,
   timeInput,
   weekday,
@@ -76,9 +79,12 @@ export function DrawSettings({
           <h2>抽牌設定</h2>
         </div>
         <div className="draw-step-head-right">
-          <span className="draw-step-meta-tag">
-            {formulaMode === "fair_datetime" ? "Plan B 公平時期 · 115 年亂序表" : "舊版純時間 · 115 年亂序表"}
-          </span>
+          <DrawFormulaDropdown
+            formulaMode={formulaMode}
+            onChange={onFormulaModeChange}
+            disabled={disabled}
+            variant={formulaVariant}
+          />
           {onToggleCollapsed ? (
             <button className="ghost-button compact-button" type="button" onClick={onToggleCollapsed}>
               收合
@@ -87,33 +93,21 @@ export function DrawSettings({
         </div>
       </div>
 
-      <div className="draw-formula-switcher" role="group" aria-label="序號公式模式">
-        <button
-          type="button"
-          className={`draw-formula-pill ${formulaMode === "fair_datetime" ? "is-active" : ""}`}
-          aria-pressed={formulaMode === "fair_datetime"}
-          disabled={disabled}
-          onClick={() => onFormulaModeChange("fair_datetime")}
-        >
-          <span className="draw-formula-pill-top">
-            <strong>公平日期時間（方案 B）</strong>
-            <em className="draw-formula-rec-tag">推薦</em>
+      {formulaMode === "legacy_time" ? (
+        <div className="draw-legacy-banner" role="status">
+          <span>
+            ⚠ 目前處於 <strong>舊版純時間公式（Plan A）</strong>，僅供歷史紀錄對照；重新整理頁面後會自動恢復為 Plan B。
           </span>
-          <small>依日期＋時間決定性均勻洗牌，100% 有效不撞號、可回推重算</small>
-        </button>
-        <button
-          type="button"
-          className={`draw-formula-pill ${formulaMode === "legacy_time" ? "is-active" : ""}`}
-          aria-pressed={formulaMode === "legacy_time"}
-          disabled={disabled}
-          onClick={() => onFormulaModeChange("legacy_time")}
-        >
-          <span className="draw-formula-pill-top">
-            <strong>舊版純時間公式</strong>
-          </span>
-          <small>僅依 HH:MM 四則運算，保留供歷史紀錄對照與回推</small>
-        </button>
-      </div>
+          <button
+            type="button"
+            className="draw-return-planb-button"
+            disabled={disabled}
+            onClick={() => onFormulaModeChange("fair_datetime")}
+          >
+            ↺ 切回 Plan B
+          </button>
+        </div>
+      ) : null}
 
       <div className={`settings-grid draw-input-well ${formulaMode === "fair_datetime" ? "is-three-col" : ""}`}>
         {formulaMode === "fair_datetime" ? (

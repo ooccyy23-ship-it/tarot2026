@@ -2,11 +2,12 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faLock } from "@fortawesome/free-solid-svg-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoinFlipCard } from "../../../components/CoinFlipCard";
+import { DrawFormulaDropdown } from "../../../components/DrawFormulaDropdown";
 import { DrawSettings } from "../../../components/DrawSettings";
 import { StatusMessage } from "../../../components/StatusMessage";
 import { getCardSuitKey, TarotCardSuitMarker } from "../../../components/ui/TarotCardSuitMarker";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
-import { loadSavedDrawFormulaMode, padTwoDigits, saveDrawFormulaMode } from "../../../logic/generateSequences";
+import { DEFAULT_DRAW_FORMULA_MODE, padTwoDigits } from "../../../logic/generateSequences";
 import { formatLocalDateKey, getSystemWeekday, getWeekdayFromDateKey, getWeekdayLabel } from "../../../logic/weekday";
 import type { DrawCard, DrawFormulaMode, SingleSequenceResult, WeekdayKey } from "../../../types/tarot";
 import { formatTimeInput, parseTimeInput } from "../logic/drawFlow";
@@ -68,7 +69,7 @@ export function SingleCardDrawModule({
   draftQuestionGroupName = "一般單抽",
 }: Props) {
   const systemWeekday = useMemo(() => getSystemWeekday(), []);
-  const [formulaMode, setFormulaMode] = useState<DrawFormulaMode>(() => loadSavedDrawFormulaMode());
+  const [formulaMode, setFormulaMode] = useState<DrawFormulaMode>(DEFAULT_DRAW_FORMULA_MODE);
   const [drawDateKey, setDrawDateKey] = useState<string>(() => formatLocalDateKey());
   const [timeInput, setTimeInput] = useState("");
   const [weekday, setWeekday] = useState<WeekdayKey>(systemWeekday);
@@ -345,7 +346,6 @@ export function SingleCardDrawModule({
   const handleFormulaModeChange = (mode: DrawFormulaMode) => {
     if (isLocked || isFlipping) return;
     setFormulaMode(mode);
-    saveDrawFormulaMode(mode);
     setFormError(null);
     setSequenceResult(null);
     setCard(null);
@@ -555,7 +555,12 @@ export function SingleCardDrawModule({
               <h2>單抽設定（Plan B 秒級鎖定）</h2>
             </div>
             <div className="draw-step-head-right">
-              <span className="draw-step-meta-tag">方案 B · 精準至秒數鎖定</span>
+              <DrawFormulaDropdown
+                formulaMode={formulaMode}
+                onChange={handleFormulaModeChange}
+                disabled={settingsDisabled}
+                variant="single"
+              />
               <button
                 className="ghost-button compact-button"
                 type="button"
@@ -567,34 +572,6 @@ export function SingleCardDrawModule({
           </div>
 
             <>
-              <div className="draw-formula-switcher" role="group" aria-label="單抽序號公式模式">
-                <button
-                  type="button"
-                  className="draw-formula-pill is-active"
-                  aria-pressed={true}
-                  disabled={settingsDisabled}
-                  onClick={() => handleFormulaModeChange("fair_datetime")}
-                >
-                  <span className="draw-formula-pill-top">
-                    <strong>公平日期時間（方案 B · 鎖定秒數）</strong>
-                    <em className="draw-formula-rec-tag">推薦</em>
-                  </span>
-                  <small>以當下 YYYY/MM/DD HH:MM:SS 即時鎖定抽牌，同分鐘連抽 2～3 次不撞號</small>
-                </button>
-                <button
-                  type="button"
-                  className="draw-formula-pill"
-                  aria-pressed={false}
-                  disabled={settingsDisabled}
-                  onClick={() => handleFormulaModeChange("legacy_time")}
-                >
-                  <span className="draw-formula-pill-top">
-                    <strong>舊版純時間公式</strong>
-                  </span>
-                  <small>手動輸入 HH:MM 四則運算，保留供早期紀錄對照與回推</small>
-                </button>
-              </div>
-
               <div className={`single-live-clock-card ${sequenceResult ? "is-locked-clock" : ""}`}>
                 <div className="single-live-clock-head">
                   <span className={`single-live-badge ${sequenceResult ? "is-frozen" : "is-ticking"}`}>
@@ -692,6 +669,7 @@ export function SingleCardDrawModule({
         <div ref={(el) => { settingsPanelRef.current = el; }}>
           <DrawSettings
             formulaMode={formulaMode}
+            formulaVariant="single"
             drawDateKey={drawDateKey}
             timeInput={timeInput}
             weekday={weekday}

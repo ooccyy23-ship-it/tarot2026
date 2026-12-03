@@ -7,7 +7,7 @@ import { FinalResults } from "../../../components/FinalResults";
 import { SequenceResults } from "../../../components/SequenceResults";
 import { StatusMessage } from "../../../components/StatusMessage";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
-import { generateSequencesByMode, loadSavedDrawFormulaMode, padTwoDigits, saveDrawFormulaMode } from "../../../logic/generateSequences";
+import { DEFAULT_DRAW_FORMULA_MODE, generateSequencesByMode, padTwoDigits } from "../../../logic/generateSequences";
 import { validateSequences } from "../../../logic/validateSequences";
 import { formatLocalDateKey, getSystemWeekday, getWeekdayFromDateKey, getWeekdayLabel, parseLocalDateKey } from "../../../logic/weekday";
 import type { DrawCard, DrawFormulaMode, DrawResult, ObservationQuestion, OrientationResult, SequenceResult, ValidationIssue, WeekdayKey } from "../../../types/tarot";
@@ -61,7 +61,7 @@ export function FiveCardDrawModule({
   const embedded = fixedTime !== undefined && fixedWeekday !== undefined;
   const systemWeekday = useMemo(() => getSystemWeekday(), []);
   const online = useOnlineStatus();
-  const [formulaMode, setFormulaMode] = useState<DrawFormulaMode>(() => loadSavedDrawFormulaMode());
+  const [formulaMode, setFormulaMode] = useState<DrawFormulaMode>(DEFAULT_DRAW_FORMULA_MODE);
   const [drawDateKey, setDrawDateKey] = useState<string>(() => formatLocalDateKey());
   const [timeInput, setTimeInput] = useState(fixedTime ?? "");
   const [weekday, setWeekday] = useState<WeekdayKey>(fixedWeekday ?? systemWeekday);
@@ -365,7 +365,6 @@ export function FiveCardDrawModule({
     if (activeFlipIndex !== null || completionSaving || operationStatus) return;
     if ((sequenceResult || cards.length > 0) && !window.confirm("切換序號公式將清除目前的序號與正逆位操作，是否繼續？")) return;
     setFormulaMode(mode);
-    saveDrawFormulaMode(mode);
     setFormError(null);
     resetDrawState();
   };

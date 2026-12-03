@@ -5700,6 +5700,179 @@ input[type="time"] {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34);
 }
 
+.draw-settings-panel {
+  overflow: visible;
+}
+
+/* Option 3: Compact Header Formula Pill Dropdown + Legacy Plan A Banner */
+.draw-formula-dropdown {
+  position: relative;
+}
+
+.draw-formula-pill-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(86, 204, 242, 0.4);
+  background: rgba(86, 204, 242, 0.1);
+  color: #9be4ff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.draw-formula-pill-trigger:hover:not(:disabled) {
+  border-color: rgba(86, 204, 242, 0.72);
+  background: rgba(86, 204, 242, 0.18);
+  color: #cff2ff;
+}
+
+.draw-formula-pill-trigger.is-legacy {
+  border-color: rgba(245, 158, 11, 0.56);
+  background: rgba(245, 158, 11, 0.15);
+  color: #fcd34d;
+}
+
+.draw-formula-pill-trigger.is-legacy:hover:not(:disabled) {
+  border-color: rgba(245, 158, 11, 0.82);
+  background: rgba(245, 158, 11, 0.24);
+}
+
+.draw-formula-pill-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.draw-formula-pill-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+}
+
+.draw-formula-pill-trigger.is-open .draw-formula-pill-chevron {
+  transform: rotate(180deg);
+}
+
+.draw-formula-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  width: min(320px, calc(100vw - 36px));
+  padding: 6px;
+  border-radius: 13px;
+  border: 1px solid rgba(231, 194, 114, 0.36);
+  background: #101a32;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.draw-formula-menu-option {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #e8eefc;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.draw-formula-menu-option:hover {
+  background: rgba(231, 194, 114, 0.11);
+}
+
+.draw-formula-menu-option.is-active {
+  background: rgba(231, 194, 114, 0.16);
+  border-color: rgba(231, 194, 114, 0.36);
+}
+
+.draw-formula-menu-option.is-legacy-option.is-active {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.draw-formula-menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.draw-formula-menu-top strong {
+  font-size: 0.84rem;
+  color: #f6f8ff;
+}
+
+.draw-formula-menu-check {
+  font-style: normal;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #f7dc9b;
+}
+
+.draw-formula-menu-option small {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: #9bb0d4;
+}
+
+.draw-legacy-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.draw-legacy-banner strong {
+  color: #fef3c7;
+}
+
+.draw-return-planb-button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(231, 194, 114, 0.65);
+  background: rgba(231, 194, 114, 0.22);
+  color: #fef3c7;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.draw-return-planb-button:hover:not(:disabled) {
+  background: rgba(231, 194, 114, 0.34);
+  border-color: rgba(247, 220, 155, 0.85);
+}
+
+.draw-return-planb-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .draw-step-heading {
   display: flex;
   flex-wrap: wrap;
