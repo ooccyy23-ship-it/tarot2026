@@ -83,7 +83,46 @@ export type CrossEraComparisonReport = {
 };
 
 const TOTAL_DECK_CARDS = 78;
+const TOP_CARDS_LIMIT = 10;
 const MINOR_SUITS: Array<Exclude<TarotSuit, "major">> = ["wands", "cups", "swords", "pentacles"];
+
+export function formatCrossEraComparisonMeta(input: {
+  id: ArchiveEraSelection;
+  rawLabel: string;
+  dateFrom?: string;
+}): { label: string; sortRank: number } {
+  const { id, rawLabel, dateFrom = "" } = input;
+  const trimmed = rawLabel.trim();
+
+  if (id === "active") {
+    return { label: "本期塔羅觀測資料", sortRank: 50 };
+  }
+
+  const isNewFormula = /plan\s*b|新公式|重算/i.test(trimmed);
+  const isPeriod1 = /第\s*1\s*期|02[–\-/]?03/.test(trimmed)
+    || dateFrom.startsWith("2026-02")
+    || dateFrom.startsWith("2026-03");
+  const isPeriod2 = /第\s*2\s*期|07[–\-/]?11/.test(trimmed)
+    || id === "legacy_firestore"
+    || /^2026-(07|08|09|10|11)/.test(dateFrom);
+
+  if (isNewFormula) {
+    if (isPeriod1) return { label: "2026/02–03 新公式時期", sortRank: 30 };
+    if (isPeriod2) return { label: "2026/07–11 新公式時期", sortRank: 40 };
+    const cleaned = trimmed
+      .replace(/^封存第\s*\d+\s*期\s*[｜|]\s*/, "")
+      .replace(/Plan\s*B\s*重算對照/i, "新公式時期");
+    return { label: cleaned || "新公式時期", sortRank: 45 };
+  }
+
+  if (isPeriod1) return { label: "2026/02–03 舊公式時期", sortRank: 10 };
+  if (isPeriod2) return { label: "2026/07–11 舊公式時期", sortRank: 20 };
+
+  const cleaned = trimmed
+    .replace(/^封存第\s*\d+\s*期\s*[｜|]\s*/, "")
+    .replace(/早期解讀時期/g, "舊公式時期");
+  return { label: cleaned || trimmed, sortRank: 25 };
+}
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
@@ -224,7 +263,7 @@ function evaluateEra(dataset: EraDatasetInput): EraComparisonMetrics {
       ratioToExpected: item.ratioToExpected,
     };
     cardMetricsByName[item.cardName] = entry;
-    if (index < 8 && item.count > 0) topCards.push(entry);
+    if (index < TOP_CARDS_LIMIT && item.count > 0) topCards.push(entry);
   });
 
   const constructShares = Object.fromEntries(

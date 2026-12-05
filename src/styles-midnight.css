@@ -3731,12 +3731,39 @@ input[type="time"] {
 }
 
 .cross-era-top-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 12px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(219, 185, 119, 0.48) rgba(16, 22, 39, 0.72);
+}
+
+.cross-era-top-grid::-webkit-scrollbar {
+  height: 8px;
+}
+
+.cross-era-top-grid::-webkit-scrollbar-track {
+  background: rgba(16, 22, 39, 0.72);
+  border-radius: 999px;
+}
+
+.cross-era-top-grid::-webkit-scrollbar-thumb {
+  background: rgba(219, 185, 119, 0.45);
+  border-radius: 999px;
+}
+
+.cross-era-top-grid::-webkit-scrollbar-thumb:hover {
+  background: rgba(219, 185, 119, 0.72);
 }
 
 .cross-era-top-card {
+  flex: 0 0 264px;
+  scroll-snap-align: start;
   display: grid;
   align-content: start;
   gap: 10px;
@@ -3757,6 +3784,7 @@ input[type="time"] {
   margin: 0;
   font-size: 0.9rem;
   color: var(--accent-hover);
+  white-space: nowrap;
 }
 
 .cross-era-top-card header small {
@@ -3845,9 +3873,12 @@ input[type="time"] {
 }
 
 @media (max-width: 720px) {
-  .cross-era-core-grid,
-  .cross-era-top-grid {
+  .cross-era-core-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cross-era-top-card {
+    flex: 0 0 248px;
   }
 }
 

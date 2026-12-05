@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
-import { buildCrossEraComparison, type EraDatasetInput, type UniformityStatus } from "../logic/crossEraComparison";
+import {
+  buildCrossEraComparison,
+  formatCrossEraComparisonMeta,
+  type EraDatasetInput,
+  type UniformityStatus,
+} from "../logic/crossEraComparison";
 import { filterFirestoreRecordsByEra, formatDisplayEraLabel } from "../logic/eraFilter";
 import {
   fetchAllImportedArchiveRecords,
@@ -71,45 +76,72 @@ export function CrossEraComparisonSection({
 
   const datasets = useMemo<EraDatasetInput[]>(() => {
     if (!hasMultipleEras) return [];
-    const list: EraDatasetInput[] = [];
+    const list: Array<EraDatasetInput & { sortRank: number; dateFrom: string }> = [];
 
-    // Chronological order: imported archived sets (oldest first) -> legacy Firestore -> active Plan B
-    const sortedSets = [...settings.archivedSets].sort((a, b) => a.dateFrom.localeCompare(b.dateFrom));
-    for (const meta of sortedSets) {
+    for (const meta of settings.archivedSets) {
       const displayLabel = formatDisplayEraLabel(meta.label);
+      const comparisonMeta = formatCrossEraComparisonMeta({
+        id: `archiveSet:${meta.id}`,
+        rawLabel: displayLabel,
+        dateFrom: meta.dateFrom,
+      });
       list.push({
         id: `archiveSet:${meta.id}`,
-        label: displayLabel,
-        shortLabel: displayLabel,
+        label: comparisonMeta.label,
+        shortLabel: comparisonMeta.label,
         records: importedBySetId[meta.id] ?? [],
+        sortRank: comparisonMeta.sortRank,
+        dateFrom: meta.dateFrom,
       });
     }
 
     if (settings.cutoffEnabled) {
       const legacyDisplay = formatDisplayEraLabel(settings.legacyEraLabel);
+      const legacyRecords = filterFirestoreRecordsByEra(firestoreRecords, settings, "legacy_firestore");
+      const legacyMeta = formatCrossEraComparisonMeta({
+        id: "legacy_firestore",
+        rawLabel: legacyDisplay,
+        dateFrom: legacyRecords[0]?.observationDate ?? "",
+      });
       const activeDisplay = formatDisplayEraLabel(settings.activeEraLabel, "active");
+      const activeMeta = formatCrossEraComparisonMeta({
+        id: "active",
+        rawLabel: activeDisplay,
+        dateFrom: settings.activeEraStartDate,
+      });
       list.push({
         id: "legacy_firestore",
-        label: legacyDisplay,
-        shortLabel: legacyDisplay,
-        records: filterFirestoreRecordsByEra(firestoreRecords, settings, "legacy_firestore"),
+        label: legacyMeta.label,
+        shortLabel: legacyMeta.label,
+        records: legacyRecords,
+        sortRank: legacyMeta.sortRank,
+        dateFrom: settings.legacyCutoffDate,
       });
       list.push({
         id: "active",
-        label: activeDisplay,
-        shortLabel: activeDisplay,
+        label: activeMeta.label,
+        shortLabel: activeMeta.label,
         records: filterFirestoreRecordsByEra(firestoreRecords, settings, "active"),
+        sortRank: activeMeta.sortRank,
+        dateFrom: settings.activeEraStartDate,
       });
     } else {
+      const activeMeta = formatCrossEraComparisonMeta({
+        id: "active",
+        rawLabel: "本期塔羅觀測資料",
+      });
       list.push({
         id: "active",
-        label: "本期塔羅觀測資料",
-        shortLabel: "本期塔羅觀測資料",
+        label: activeMeta.label,
+        shortLabel: activeMeta.label,
         records: firestoreRecords,
+        sortRank: activeMeta.sortRank,
+        dateFrom: "",
       });
     }
 
-    return list;
+    list.sort((a, b) => (a.sortRank - b.sortRank) || a.dateFrom.localeCompare(b.dateFrom));
+    return list.map(({ sortRank: _sortRank, dateFrom: _dateFrom, ...dataset }) => dataset);
   }, [firestoreRecords, hasMultipleEras, importedBySetId, settings]);
 
   const report = useMemo(() => (
@@ -299,12 +331,13 @@ export function CrossEraComparisonSection({
             )}
           </div>
 
-          {/* 3. 各期 Top 8 並排 */}
+          {/* 3. 各期 Top 10 橫幅捲軸並排 */}
           <div className="cross-era-block">
             <div className="cross-era-block-head">
-              <h3>三、各紀元 Top 8 高頻牌並排</h3>
+              <h3>三、各紀元 Top 10 高頻牌並排</h3>
+              <small>由左至右依序為舊公式時期、新公式時期與本期觀測，可左右滑動橫幅捲軸檢視完整對照。</small>
             </div>
-            <div className="cross-era-top-grid">
+            <div className="cross-era-top-grid" role="region" aria-label="各紀元 Top 10 高頻牌橫幅捲軸">
               {report.eras.map((era) => (
                 <article key={era.id} className="cross-era-top-card">
                   <header>

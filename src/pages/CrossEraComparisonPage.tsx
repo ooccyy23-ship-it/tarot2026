@@ -13,7 +13,7 @@ export function CrossEraComparisonPage() {
       <PageHeader
         eyebrow="Cross-Era Comparison"
         title="跨紀元並排對照"
-        description="並排比較各期（封存第 1 期、第 2 期、本期塔羅觀測資料等）的均勻度檢定、花色結構、跨期核心高頻牌與十大構念走勢。"
+        description="依序並排比較 2026/02–03 舊公式時期、2026/07–11 舊公式時期、2026/02–03 新公式時期、2026/07–11 新公式時期與本期塔羅觀測資料的均勻度檢定、花色結構、跨期核心高頻牌、Top 10 高頻牌與十大構念走勢。"
         actions={(
           <div className="draw-mode-segmented" role="tablist" aria-label="切換統計分析分頁">
             <a className="draw-mode-seg-btn" href="#/analytics" role="tab" aria-selected={false}>

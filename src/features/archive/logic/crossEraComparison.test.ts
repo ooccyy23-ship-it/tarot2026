@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { tarotCardCatalog } from "../../../data/tarotCardCatalog";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
-import { buildCrossEraComparison, chiSquareUpperTailPValue } from "./crossEraComparison";
+import { buildCrossEraComparison, chiSquareUpperTailPValue, formatCrossEraComparisonMeta } from "./crossEraComparison";
 
 function makeRecord(cardIndex: number, groupIdx: number, date: string, orientation: "upright" | "reversed" = "upright"): ParsedTarotRecord {
   const card = tarotCardCatalog[cardIndex % tarotCardCatalog.length];
@@ -83,6 +83,30 @@ describe("crossEraComparison", () => {
     const coreNames = report.coreCards.map((c) => c.cardName);
     expect(coreNames).toContain("愚者");
     expect(coreNames).toContain("星星");
+    expect(report.eras[0].topCards).toHaveLength(10);
     expect(report.constructRows).toHaveLength(10);
+  });
+
+  it("maps era titles and sorts old-formula, new-formula, and active eras left-to-right", () => {
+    const inputs = [
+      { id: "active" as const, rawLabel: "本期塔羅觀測資料", dateFrom: "2026-12-01" },
+      { id: "archiveSet:p2-planb" as const, rawLabel: "封存第 2 期｜Plan B 重算對照", dateFrom: "2026-07-24" },
+      { id: "archiveSet:p1-old" as const, rawLabel: "封存第 1 期｜2026/02–03 舊公式時期", dateFrom: "2026-02-12" },
+      { id: "archiveSet:p1-planb" as const, rawLabel: "封存第 1 期｜Plan B 重算對照", dateFrom: "2026-02-12" },
+      { id: "legacy_firestore" as const, rawLabel: "封存第 2 期｜2026/07–11 舊公式時期", dateFrom: "2026-07-24" },
+    ];
+
+    const ordered = inputs
+      .map((item) => formatCrossEraComparisonMeta(item))
+      .sort((a, b) => a.sortRank - b.sortRank)
+      .map((item) => item.label);
+
+    expect(ordered).toEqual([
+      "2026/02–03 舊公式時期",
+      "2026/07–11 舊公式時期",
+      "2026/02–03 新公式時期",
+      "2026/07–11 新公式時期",
+      "本期塔羅觀測資料",
+    ]);
   });
 });

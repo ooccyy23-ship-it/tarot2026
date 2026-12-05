@@ -67,6 +67,8 @@ describe("CrossEraComparisonSection", () => {
     );
     expect(standaloneHtml).toContain("is-standalone");
     expect(standaloneHtml).toContain("一、各期規模、正逆位與 78 張牌均勻度檢定");
+    expect(standaloneHtml).toContain("三、各紀元 Top 10 高頻牌並排");
+    expect(standaloneHtml).toContain("2026/07–11 舊公式時期");
     expect(standaloneHtml).not.toContain("展開跨紀元並排對照");
   });
 });
