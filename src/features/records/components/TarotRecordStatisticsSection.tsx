@@ -8,6 +8,11 @@ import { recordCompletedBackup } from "../storage/backupReminderStorage";
 import { loadRngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../../draw/storage/rngAuditCloudSync";
 import { listTimeAnalyses } from "../../timeAnalysis/storage/timeAnalysisService";
+import {
+  fetchAllImportedArchiveRecordsDetailed,
+  fetchArchiveSettings,
+} from "../../archive/storage/archiveService";
+import { createDefaultArchiveSettings } from "../../archive/types/archive";
 import { getTarotRecordService } from "../storage/tarotRecordService";
 import { sortTarotRecordsNewest } from "../logic/tarotRecordCollection";
 import {
@@ -101,26 +106,37 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
     setExportingBackup(true);
     try {
       const service = getTarotRecordService();
-      const [allGroups, allRecords, cloudFetch] = await Promise.all([
+      const [allGroups, allRecords, cloudFetch, archiveSettingsResult] = await Promise.all([
         service.listGroups(),
-        service.listRecords(),
+        service.listRecords({ forceRefresh: true }),
         fetchCloudRngAuditSummary(),
+        fetchArchiveSettings({ force: true }).catch(() => ({
+          settings: createDefaultArchiveSettings(),
+          cloudStatus: "unavailable" as const,
+        })),
       ]);
+      const latestArchiveSettings = archiveSettingsResult.settings;
       const timeAnalysisResult = await listTimeAnalyses(allRecords).catch(() => ({
         items: [],
         cloudStatus: "unavailable" as const,
       }));
+      const importedFetch = latestArchiveSettings.archivedSets.length > 0
+        ? await fetchAllImportedArchiveRecordsDetailed(latestArchiveSettings.archivedSets)
+        : { recordsBySetId: {}, failedSetIds: [], failedSetLabels: [] };
       const payload = createTarotBackupPayload({
         groups: allGroups,
         records: allRecords,
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
+        archiveSettings: latestArchiveSettings,
+        importedArchiveRecords: latestArchiveSettings.archivedSets.length > 0 ? importedFetch.recordsBySetId : undefined,
+        failedArchiveSetIds: importedFetch.failedSetIds,
       });
       downloadTarotBackupJson(payload);
-      recordCompletedBackup(payload.summary.groupCount);
-      setExportMessage(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組／${payload.summary.recordCount} 張／${payload.summary.timeAnalysisCount} 筆時間分析）。`);
-      window.setTimeout(() => setExportMessage(""), 2500);
+      recordCompletedBackup(payload.summary.totalGroupCount ?? payload.summary.groupCount);
+      setExportMessage(`已匯出完整 JSON 備份（${payload.summary.totalGroupCount ?? payload.summary.groupCount} 組／${payload.summary.totalRecordCount ?? payload.summary.recordCount} 張／${payload.summary.timeAnalysisCount} 筆時間分析）。`);
+      window.setTimeout(() => setExportMessage(""), 2800);
     } catch {
       setExportMessage("JSON 備份匯出失敗，請稍後再試。");
     } finally {
@@ -133,8 +149,17 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
       <div className="section-heading records-statistics-heading">
         <div><p className="eyebrow">Analysis</p><h2 id="records-statistics-title">牌卡出現頻率</h2><p>統計以全部已儲存紀錄計算，正位與逆位合併為同一張牌。</p></div>
         <div className="records-export-actions">
-          <button className="secondary-button" type="button" disabled={records.length === 0} onClick={exportCsv}>匯出 CSV</button>
-          <button className="ghost-button" type="button" disabled={records.length === 0 || exportingBackup} onClick={() => void exportFullBackup()}>{exportingBackup ? "備份中…" : "匯出完整 JSON 備份"}</button>
+          <div className="records-export-pill-bar" role="group" aria-label="資料匯出操作">
+            <button className="records-export-mini-btn" type="button" disabled={records.length === 0} onClick={exportCsv}>
+              <span aria-hidden="true">↓</span>
+              <span>匯出 CSV</span>
+            </button>
+            <span className="records-export-divider" aria-hidden="true" />
+            <button className="records-export-mini-btn is-backup" type="button" disabled={records.length === 0 || exportingBackup} onClick={() => void exportFullBackup()}>
+              <span aria-hidden="true">⤓</span>
+              <span>{exportingBackup ? "備份中…" : "完整 JSON 備份"}</span>
+            </button>
+          </div>
           {exportMessage ? <small role="status">{exportMessage}</small> : null}
         </div>
       </div>

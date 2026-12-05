@@ -7004,3 +7004,74 @@ a.draw-mode-seg-btn {
   padding-top: 0;
   border-top: none;
 }
+
+/* Compact single-row export pill bar (Statistics section) */
+.records-export-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.records-export-pill-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #0b1122;
+  border: 1px solid rgba(164, 190, 240, 0.22);
+}
+
+.records-export-divider {
+  width: 1px;
+  height: 15px;
+  background: rgba(164, 190, 240, 0.2);
+  flex: none;
+}
+
+.records-export-mini-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #c8d4ec;
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.records-export-mini-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f7ff;
+}
+
+.records-export-mini-btn.is-backup {
+  color: #ebd096;
+}
+
+.records-export-mini-btn.is-backup:hover:not(:disabled) {
+  background: rgba(219, 185, 119, 0.14);
+  border-color: rgba(219, 185, 119, 0.3);
+  color: #fae3b0;
+}
+
+.records-export-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .records-export-actions {
+    align-items: flex-start;
+  }
+}
