@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { tarotCardNames } from "../data/tarotCardCatalog";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
+import { CoolingGovernanceBanner } from "../features/records/components/CoolingGovernanceBanner";
+import { evaluateCoolingGovernance } from "../features/records/logic/coolingGovernance";
 import { createTarotRecordFingerprint } from "../features/records/logic/tarotRecordFingerprint";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
 import {
@@ -19,6 +21,7 @@ import {
 } from "../features/records/storage/tarotImportDraftStorage";
 import type {
   ParsedTarotGroupDraft,
+  ParsedTarotRecord,
   ParsedTarotRecordDraft,
   TarotOrientationLabel,
   TarotRecordDuplicate,
@@ -42,10 +45,35 @@ export function TarotRecordImportPage() {
   const [savedGroupId, setSavedGroupId] = useState("");
   const [savedAt, setSavedAt] = useState("");
   const [duplicate, setDuplicate] = useState<TarotRecordDuplicate | null>(null);
+  const [existingRecords, setExistingRecords] = useState<ParsedTarotRecord[]>([]);
   const online = useOnlineStatus();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
   const skipNextAutoParse = useRef(Boolean(restored?.group));
+
+  useEffect(() => {
+    let active = true;
+    const service = getTarotRecordService();
+    void service.listRecords()
+      .then((records) => {
+        if (active) setExistingRecords(records);
+      })
+      .catch(() => {
+        // Fail-open silently if unauthenticated or offline; never block import flow.
+      });
+    const unsubscribe = service.subscribeRecordsChange((records) => {
+      if (active) setExistingRecords(records);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const coolingReport = useMemo(
+    () => (draft && !savedGroupId ? evaluateCoolingGovernance(draft, existingRecords) : null),
+    [draft, existingRecords, savedGroupId],
+  );
 
   const validationIssues = useMemo(() => {
     if (!draft) return uniqueIssues(parseIssues);
@@ -253,6 +281,10 @@ export function TarotRecordImportPage() {
                   </table>
                 </div>
                 <datalist id="tarot-card-name-options">{tarotCardNames.map((name) => <option key={name} value={name} />)}</datalist>
+                <CoolingGovernanceBanner
+                  key={`${draft.observationDate}|${draft.observationTime}|${draft.groupTitle}`}
+                  report={coolingReport}
+                />
                 {duplicate ? (
                   <div className="records-duplicate-warning" role="alert">
                     <strong>發現可能重複的抽牌紀錄</strong>

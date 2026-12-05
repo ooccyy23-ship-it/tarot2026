@@ -6842,3 +6842,123 @@ input[type="time"] {
   background: rgba(219, 185, 119, 0.14);
   border: 1px solid rgba(219, 185, 119, 0.34);
 }
+
+/* Cooling governance soft reminder banner (Record Import) */
+.cooling-governance-banner {
+  margin-top: 14px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  border: 1px solid rgba(240, 185, 120, 0.36);
+  background: rgba(240, 185, 120, 0.08);
+  color: #f3d6aa;
+  display: grid;
+  gap: 10px;
+}
+
+.cooling-governance-banner.is-collapsed {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  gap: 0;
+}
+
+.cooling-governance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cooling-governance-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.cooling-governance-badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #f7d09c;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.cooling-governance-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cooling-governance-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #f7d7a6;
+  background: rgba(240, 185, 120, 0.14);
+  border: 1px solid rgba(240, 185, 120, 0.3);
+  white-space: nowrap;
+}
+
+.cooling-governance-toggle {
+  appearance: none;
+  border: 1px solid rgba(240, 185, 120, 0.34);
+  background: rgba(16, 22, 38, 0.45);
+  color: #f3d6aa;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.cooling-governance-toggle:hover {
+  background: rgba(240, 185, 120, 0.16);
+  border-color: rgba(240, 185, 120, 0.55);
+}
+
+.cooling-governance-body {
+  display: grid;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.cooling-governance-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #f3dfc0;
+}
+
+.cooling-governance-list li {
+  display: list-item;
+}
+
+.cooling-governance-link {
+  margin-left: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #7ee2d1;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.cooling-governance-link:hover {
+  color: #aef2e6;
+}
+
+.cooling-governance-footnote {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
