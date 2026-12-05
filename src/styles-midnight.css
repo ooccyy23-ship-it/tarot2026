@@ -6703,3 +6703,142 @@ input[type="time"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   Records Page Header Compact Action Row & JSON Export Dropdown
+   ============================================================ */
+
+.records-page .ui-page-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.records-page .era-dropdown-wrap.is-header .era-dropdown-trigger {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 0.81rem;
+  gap: 6px;
+}
+
+.records-header-compact-btn {
+  min-height: 36px !important;
+  height: 36px;
+  padding: 0 13px !important;
+  border-radius: 10px !important;
+  font-size: 0.81rem !important;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.records-export-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.records-export-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.records-export-chevron {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.78;
+  transition: transform 0.16s ease;
+}
+
+.records-export-dropdown.is-open .records-export-chevron {
+  transform: rotate(180deg);
+}
+
+.records-export-dropdown.is-open .records-export-trigger {
+  border-color: rgba(219, 185, 119, 0.58);
+  box-shadow: 0 0 0 2px rgba(219, 185, 119, 0.2);
+}
+
+.records-export-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 65;
+  width: min(312px, calc(100vw - 28px));
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(219, 185, 119, 0.3);
+  background: rgba(15, 22, 40, 0.98);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  backdrop-filter: blur(12px);
+}
+
+.records-export-item {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 4px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 174, 224, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.records-export-item:hover:not(:disabled) {
+  border-color: rgba(219, 185, 119, 0.45);
+  background: rgba(219, 185, 119, 0.1);
+}
+
+.records-export-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.records-export-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.records-export-item-head strong {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #f4f7ff;
+}
+
+.records-export-item small {
+  font-size: 0.73rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.records-export-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.records-export-tag.is-research {
+  color: #7ee2d1;
+  background: rgba(68, 210, 189, 0.14);
+  border: 1px solid rgba(68, 210, 189, 0.32);
+}
+
+.records-export-tag.is-backup {
+  color: #ebd096;
+  background: rgba(219, 185, 119, 0.14);
+  border: 1px solid rgba(219, 185, 119, 0.34);
+}

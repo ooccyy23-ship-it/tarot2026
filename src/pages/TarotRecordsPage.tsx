@@ -5,6 +5,7 @@ import { StatCard } from "../components/ui/StatCard";
 import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
+import { JsonExportDropdown } from "../features/records/components/JsonExportDropdown";
 import { tarotCardNames } from "../data/tarotCardCatalog";
 import {
   DEFAULT_TAROT_RECORD_FILTERS,
@@ -478,31 +479,24 @@ export function TarotRecordsPage() {
               />
             ) : null}
             <button
-              className="secondary-button"
+              className="secondary-button records-header-compact-btn"
               type="button"
               aria-expanded={archiveManagerOpen}
               onClick={() => setArchiveManagerOpen((open) => !open)}
             >
               {archiveManagerOpen ? "收合封存管理" : "封存與歸零"}
             </button>
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={loadingRecords || archive.loadingArchiveData || exportingSelectedJson || exportingBackup || records.length === 0}
-              title={`依目前勾選時期匯出研究用 JSON：${archive.selectionSummary.fullTitle}`}
-              onClick={() => void exportSelectedErasJson()}
-            >
-              {exportingSelectedJson ? "研究 JSON 匯出中…" : "匯出目前檢視 JSON"}
-            </button>
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={loadingRecords || exportingBackup || exportingSelectedJson || (rawRecords.length === 0 && archive.settings.archivedSets.length === 0)}
-              title="匯出完整備份（包含雲端主庫全部紀錄、全部歷史封存集、時間分析與 RNG 稽核）"
-              onClick={() => void exportFullBackup()}
-            >
-              {exportingBackup ? "備份匯出中…" : "匯出完整 JSON 備份"}
-            </button>
+            <JsonExportDropdown
+              selectionLabel={archive.selectionSummary.pillLabel || archive.selectionSummary.fullTitle}
+              selectedGroupCount={groupOptions.length}
+              selectedRecordCount={records.length}
+              exportingSelected={exportingSelectedJson}
+              exportingFull={exportingBackup}
+              disabledSelected={loadingRecords || archive.loadingArchiveData || records.length === 0}
+              disabledFull={loadingRecords || (rawRecords.length === 0 && archive.settings.archivedSets.length === 0)}
+              onExportSelected={() => void exportSelectedErasJson()}
+              onExportFull={() => void exportFullBackup()}
+            />
           </>
         )}
       />
