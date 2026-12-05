@@ -24,6 +24,7 @@ const routeTitles: Record<string, string> = {
   "/records": "抽牌資料庫",
   "/records/detail": "紀錄詳情",
   "/analytics": "統計分析",
+  "/analytics/cross-era": "跨紀元並排對照",
   "/analytics/daily": "每日統計",
   "/cooccurrence": "共現分析",
   "/trends": "趨勢分析",

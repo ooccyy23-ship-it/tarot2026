@@ -6962,3 +6962,14 @@ input[type="time"] {
   font-size: 0.76rem;
   color: var(--text-muted);
 }
+
+/* Segmented anchor links & standalone Cross-Era page */
+a.draw-mode-seg-btn {
+  text-decoration: none;
+}
+
+.cross-era-panel.is-standalone .cross-era-body {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}

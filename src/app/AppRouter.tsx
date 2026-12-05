@@ -5,6 +5,7 @@ import { NetworkStatusNotice } from "../components/NetworkStatusNotice";
 
 const DrawToolPage = lazy(() => import("../App"));
 const TarotAnalysisPage = lazy(() => import("../pages/TarotAnalysisPage").then((module) => ({ default: module.TarotAnalysisPage })));
+const CrossEraComparisonPage = lazy(() => import("../pages/CrossEraComparisonPage").then((module) => ({ default: module.CrossEraComparisonPage })));
 const TarotCooccurrencePage = lazy(() => import("../pages/TarotCooccurrencePage").then((module) => ({ default: module.TarotCooccurrencePage })));
 const DailyTarotStatisticsPage = lazy(() => import("../pages/DailyTarotStatisticsPage").then((module) => ({ default: module.DailyTarotStatisticsPage })));
 const TarotRecordImportPage = lazy(() => import("../pages/TarotRecordImportPage").then((module) => ({ default: module.TarotRecordImportPage })));
@@ -13,7 +14,7 @@ const TarotRecordDetailPage = lazy(() => import("../pages/TarotRecordDetailPage"
 const TarotTrendAnalysisPage = lazy(() => import("../pages/TarotTrendAnalysisPage").then((module) => ({ default: module.TarotTrendAnalysisPage })));
 const TimeAnalysisPage = lazy(() => import("../pages/TimeAnalysisPage").then((module) => ({ default: module.TimeAnalysisPage })));
 
-const routes = ["/", "/draw", "/open-observation", "/import", "/records", "/records/detail", "/analytics", "/analytics/daily", "/cooccurrence", "/trends", "/time-analysis"] as const;
+const routes = ["/", "/draw", "/open-observation", "/import", "/records", "/records/detail", "/analytics", "/analytics/cross-era", "/analytics/daily", "/cooccurrence", "/trends", "/time-analysis"] as const;
 export type AppRoute = (typeof routes)[number];
 
 function getRoute(): string {
@@ -59,6 +60,9 @@ export function AppRouter() {
   switch (route) {
     case "/analytics/daily":
       page = <DailyTarotStatisticsPage />;
+      break;
+    case "/analytics/cross-era":
+      page = <CrossEraComparisonPage />;
       break;
     case "/import":
       page = <TarotRecordImportPage />;

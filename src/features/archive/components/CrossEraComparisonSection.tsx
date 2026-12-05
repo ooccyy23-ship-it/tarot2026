@@ -11,6 +11,7 @@ import type { ArchiveSettings } from "../types/archive";
 type CrossEraComparisonSectionProps = {
   firestoreRecords: ParsedTarotRecord[];
   settings: ArchiveSettings;
+  standalone?: boolean;
 };
 
 const UNIFORMITY_LABELS: Record<UniformityStatus, string> = {
@@ -33,8 +34,9 @@ function formatDateSpan(from: string, to: string): string {
 export function CrossEraComparisonSection({
   firestoreRecords,
   settings,
+  standalone = false,
 }: CrossEraComparisonSectionProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(standalone);
   const [importedBySetId, setImportedBySetId] = useState<Record<string, ParsedTarotRecord[]>>(
     () => getAllCachedImportedArchiveRecords(),
   );
@@ -117,22 +119,28 @@ export function CrossEraComparisonSection({
   if (!hasMultipleEras) return null;
 
   return (
-    <section className="panel cross-era-panel" aria-labelledby="cross-era-title">
-      <div className="section-heading cross-era-heading">
-        <div>
-          <p className="eyebrow">Cross-Era Comparison</p>
-          <h2 id="cross-era-title">跨紀元並排對照</h2>
-          <p>並排比較各期（封存第 1 期舊公式、第 2 期舊公式、本期塔羅觀測資料等）的均勻度檢定、花色結構、真正跨期核心高頻牌與十大構念走勢。</p>
+    <section
+      className={`panel cross-era-panel${standalone ? " is-standalone" : ""}`}
+      aria-labelledby={standalone ? undefined : "cross-era-title"}
+      aria-label={standalone ? "跨紀元並排對照結果" : undefined}
+    >
+      {!standalone ? (
+        <div className="section-heading cross-era-heading">
+          <div>
+            <p className="eyebrow">Cross-Era Comparison</p>
+            <h2 id="cross-era-title">跨紀元並排對照</h2>
+            <p>並排比較各期（封存第 1 期舊公式、第 2 期舊公式、本期塔羅觀測資料等）的均勻度檢定、花色結構、真正跨期核心高頻牌與十大構念走勢。</p>
+          </div>
+          <button
+            type="button"
+            className={expanded ? "ghost-button compact-button" : "secondary-button compact-button"}
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "收合跨期對照" : "展開跨紀元並排對照"}
+          </button>
         </div>
-        <button
-          type="button"
-          className={expanded ? "ghost-button compact-button" : "secondary-button compact-button"}
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded ? "收合跨期對照" : "展開跨紀元並排對照"}
-        </button>
-      </div>
+      ) : null}
 
       {!expanded ? null : loadError ? (
         <p className="status-message error" role="alert">{loadError}</p>
