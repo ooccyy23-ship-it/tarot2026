@@ -456,7 +456,7 @@ export function ArchiveManagerPanel({
           <h3>三、JSON 備份檔完整性檢核</h3>
         </div>
         <p className="archive-manager-desc">
-          選擇過去下載的 <code>tarot-backup-YYYYMMDD.json</code>，系統會直接在瀏覽器本機檢查格式版本、題組與單牌筆數、時間分析、歷史封存集與 RNG 稽核摘要是否完整無損。
+          選擇過去下載的 <code>tarot-backup-YYYYMMDD.json</code> 或 <code>tarot-research-YYYYMMDD.json</code>，系統會直接在瀏覽器本機檢查格式版本、匯出範圍、題組與單牌筆數、時間分析、歷史封存集與 RNG 稽核摘要是否完整無損。
         </p>
         <div className="archive-upload-box">
           <input
@@ -470,17 +470,29 @@ export function ArchiveManagerPanel({
           backupInspection.valid ? (
             <div className="archive-import-preview">
               <div className="archive-import-preview-meta">
-                <strong>備份檔結構完整 ✓</strong>
+                <strong>
+                  {backupInspection.exportScope === "selected_eras"
+                    ? "研究用 JSON 結構完整 ✓"
+                    : "完整備份檔結構完整 ✓"}
+                </strong>
                 <span>schemaVersion v{backupInspection.schemaVersion}</span>
               </div>
+              {backupInspection.exportScope === "selected_eras" && backupInspection.selectionLabel ? (
+                <p>
+                  匯出時期範圍：<strong>{backupInspection.selectionLabel}</strong>
+                </p>
+              ) : null}
               <p>
                 匯出時間：<strong>{backupInspection.exportedAt ? new Date(backupInspection.exportedAt).toLocaleString("zh-TW", { hour12: false }) : "未標記"}</strong>
-                {" · "}日期範圍：<strong>{backupInspection.dateFrom ? `${backupInspection.dateFrom.replace(/-/g, "/")} – ${backupInspection.dateTo.replace(/-/g, "/")}` : "—"}</strong>
+                {" · "}日期範圍：<strong>{backupInspection.allDataDateFrom ? `${backupInspection.allDataDateFrom.replace(/-/g, "/")} – ${backupInspection.allDataDateTo.replace(/-/g, "/")}` : "—"}</strong>
               </p>
               <p>
-                正式紀錄：<strong>{backupInspection.groupCount} 組</strong>（題組 {backupInspection.questionedGroupCount}／無題 {backupInspection.openObservationGroupCount}）／ <strong>{backupInspection.recordCount} 張牌</strong>
+                {backupInspection.exportScope === "selected_eras" ? "檢視紀錄：" : "雲端主庫："}
+                <strong>{backupInspection.groupCount} 組</strong>（題組 {backupInspection.questionedGroupCount}／無題 {backupInspection.openObservationGroupCount}）／ <strong>{backupInspection.recordCount} 張牌</strong>
                 {" · "}時間分析：<strong>{backupInspection.timeAnalysisCount} 筆</strong>
-                {backupInspection.importedArchiveSetCount > 0 ? ` · 歷史封存集：${backupInspection.importedArchiveSetCount} 份（${backupInspection.importedArchiveRecordCount} 張牌）` : ""}
+                {backupInspection.importedArchiveSetCount > 0
+                  ? ` · 歷史封存集：${backupInspection.importedArchiveSetCount} 份（${backupInspection.importedArchiveGroupCount} 組／${backupInspection.importedArchiveRecordCount} 張牌，總計 ${backupInspection.totalGroupCount} 組／${backupInspection.totalRecordCount} 張牌）`
+                  : ""}
               </p>
               {backupInspection.warnings.length > 0 ? (
                 <ul className="archive-warning-list">

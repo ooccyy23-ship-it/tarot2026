@@ -26,7 +26,13 @@ import {
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
-import { createTarotBackupPayload, downloadTarotBackupJson } from "../features/records/logic/tarotRecordBackup";
+import {
+  createSelectedErasResearchJsonPayload,
+  createTarotBackupPayload,
+  downloadSelectedErasResearchJson,
+  downloadTarotBackupJson,
+  type TarotBackupEraBreakdownItem,
+} from "../features/records/logic/tarotRecordBackup";
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
 import {
   getQuestionRoleSortOrder,
@@ -46,7 +52,11 @@ import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisS
 import { ArchiveManagerPanel } from "../features/archive/components/ArchiveManagerPanel";
 import { EraFilterDropdown } from "../features/archive/components/EraFilterDropdown";
 import { useArchiveEra } from "../features/archive/hooks/useArchiveEra";
-import { fetchAllImportedArchiveRecords } from "../features/archive/storage/archiveService";
+import {
+  fetchAllImportedArchiveRecordsDetailed,
+  fetchArchiveSettings,
+} from "../features/archive/storage/archiveService";
+import { extractArchiveSetId } from "../features/archive/types/archive";
 import type {
   ParsedTarotRecord,
   TarotArcanaType,
@@ -74,6 +84,7 @@ export function TarotRecordsPage() {
   const [rawRecords, setRawRecords] = useState<ParsedTarotRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
   const [exportingBackup, setExportingBackup] = useState(false);
+  const [exportingSelectedJson, setExportingSelectedJson] = useState(false);
   const [backupReminderState, setBackupReminderState] = useState(() => loadBackupReminderState());
   const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
   const [busyRecordId, setBusyRecordId] = useState("");
@@ -259,39 +270,113 @@ export function TarotRecordsPage() {
   };
 
   const exportFullBackup = async () => {
-    if (exportingBackup) return;
+    if (exportingBackup || exportingSelectedJson) return;
     setExportingBackup(true);
     setError("");
     try {
       const service = getTarotRecordService();
-      const [allGroups, allRecords, cloudFetch] = await Promise.all([
+      const [allGroups, allRecords, cloudFetch, archiveSettingsResult] = await Promise.all([
         service.listGroups(),
         service.listRecords({ forceRefresh: true }),
         fetchCloudRngAuditSummary(),
+        fetchArchiveSettings({ force: true }).catch(() => ({
+          settings: archive.settings,
+          cloudStatus: archive.cloudStatus,
+        })),
       ]);
+      const latestArchiveSettings = archiveSettingsResult.settings;
       const timeAnalysisResult = await listTimeAnalyses(allRecords).catch(() => ({
         items: [],
         cloudStatus: "unavailable" as const,
       }));
-      const importedArchiveRecords = archive.settings.archivedSets.length > 0
-        ? await fetchAllImportedArchiveRecords(archive.settings.archivedSets).catch(() => ({}))
-        : undefined;
+      const importedFetch = latestArchiveSettings.archivedSets.length > 0
+        ? await fetchAllImportedArchiveRecordsDetailed(latestArchiveSettings.archivedSets)
+        : { recordsBySetId: {}, failedSetIds: [], failedSetLabels: [] };
       const payload = createTarotBackupPayload({
         groups: allGroups,
         records: allRecords,
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
-        archiveSettings: archive.settings,
-        importedArchiveRecords,
+        archiveSettings: latestArchiveSettings,
+        importedArchiveRecords: latestArchiveSettings.archivedSets.length > 0 ? importedFetch.recordsBySetId : undefined,
+        failedArchiveSetIds: importedFetch.failedSetIds,
       });
       downloadTarotBackupJson(payload);
-      setBackupReminderState(recordCompletedBackup(payload.summary.groupCount));
-      setNotice(`已匯出完整 JSON 備份（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.timeAnalysisCount} 筆時間分析${payload.summary.importedArchiveSetCount ? `、${payload.summary.importedArchiveSetCount} 份歷史封存集` : ""}）。`);
+      setBackupReminderState(recordCompletedBackup(payload.summary.totalGroupCount ?? payload.summary.groupCount));
+      const importedRecordCount = payload.summary.importedArchiveRecordCount ?? 0;
+      const importedGroupCount = payload.summary.importedArchiveGroupCount ?? 0;
+      const importedText = latestArchiveSettings.archivedSets.length > 0
+        ? `、歷史封存集 ${latestArchiveSettings.archivedSets.length - importedFetch.failedSetIds.length}/${latestArchiveSettings.archivedSets.length} 份（${importedGroupCount} 組／${importedRecordCount} 張牌，合計 ${payload.summary.totalGroupCount ?? payload.summary.groupCount} 組／${payload.summary.totalRecordCount ?? payload.summary.recordCount} 張牌）`
+        : "";
+      setNotice(`已匯出完整 JSON 備份（雲端主庫 ${payload.summary.groupCount} 組／${payload.summary.recordCount} 張牌${importedText}、時間分析 ${payload.summary.timeAnalysisCount} 筆）。`);
+      if (importedFetch.failedSetLabels.length > 0) {
+        setError(`注意：有 ${importedFetch.failedSetLabels.length} 份歷史封存集讀取失敗，未納入此備份檔：${importedFetch.failedSetLabels.join("、")}。請檢查網路或權限後重新匯出。`);
+      }
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
     } finally {
       setExportingBackup(false);
+    }
+  };
+
+  const exportSelectedErasJson = async () => {
+    if (exportingSelectedJson || exportingBackup || records.length === 0) return;
+    setExportingSelectedJson(true);
+    setError("");
+    try {
+      const [cloudFetch, timeAnalysisResult] = await Promise.all([
+        fetchCloudRngAuditSummary(),
+        listTimeAnalyses(rawRecords).catch(() => ({
+          items: [],
+          cloudStatus: "unavailable" as const,
+        })),
+      ]);
+      const eraBreakdown: TarotBackupEraBreakdownItem[] = archive.selectionSummary.selectedOptions.map((option) => {
+        const archiveSetId = extractArchiveSetId(option.id);
+        let matched: ParsedTarotRecord[];
+        let source: TarotBackupEraBreakdownItem["source"];
+        if (archiveSetId) {
+          matched = records.filter((item) => item.archiveSetId === archiveSetId);
+          source = "imported_archive";
+        } else if (option.id === "legacy_firestore") {
+          matched = records.filter((item) => !item.archiveSetId && item.observationDate <= archive.settings.legacyCutoffDate);
+          source = "firestore_legacy";
+        } else if (archive.settings.cutoffEnabled) {
+          matched = records.filter((item) => !item.archiveSetId && item.observationDate >= archive.settings.activeEraStartDate);
+          source = "firestore_active";
+        } else {
+          matched = records.filter((item) => !item.archiveSetId);
+          source = "firestore_all";
+        }
+        const dates = matched.map((item) => item.observationDate).filter(Boolean).sort();
+        return {
+          eraId: option.id,
+          label: option.label,
+          source,
+          groupCount: new Set(matched.map((item) => item.groupId)).size,
+          recordCount: matched.length,
+          dateFrom: dates[0] ?? "",
+          dateTo: dates[dates.length - 1] ?? "",
+        };
+      });
+      const payload = createSelectedErasResearchJsonPayload({
+        records,
+        selectedEraIds: archive.selectedEras,
+        selectionLabel: archive.selectionSummary.fullTitle,
+        eraLabels: archive.selectionSummary.selectedOptions.map((option) => option.label),
+        eraBreakdown,
+        localRngAudit: loadRngAuditSummary(),
+        cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
+        timeAnalyses: timeAnalysisResult.items,
+        archiveSettings: archive.settings,
+      });
+      downloadSelectedErasResearchJson(payload);
+      setNotice(`已依目前勾選時期（${archive.selectionSummary.fullTitle}）匯出研究用 JSON（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.timeAnalysisCount} 筆時間分析）。`);
+    } catch (reason) {
+      setError(tarotRecordStorageErrorMessage(reason));
+    } finally {
+      setExportingSelectedJson(false);
     }
   };
 
@@ -403,10 +488,20 @@ export function TarotRecordsPage() {
             <button
               className="secondary-button"
               type="button"
-              disabled={loadingRecords || exportingBackup || rawRecords.length === 0}
+              disabled={loadingRecords || archive.loadingArchiveData || exportingSelectedJson || exportingBackup || records.length === 0}
+              title={`依目前勾選時期匯出研究用 JSON：${archive.selectionSummary.fullTitle}`}
+              onClick={() => void exportSelectedErasJson()}
+            >
+              {exportingSelectedJson ? "研究 JSON 匯出中…" : "匯出目前檢視 JSON"}
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={loadingRecords || exportingBackup || exportingSelectedJson || (rawRecords.length === 0 && archive.settings.archivedSets.length === 0)}
+              title="匯出完整備份（包含雲端主庫全部紀錄、全部歷史封存集、時間分析與 RNG 稽核）"
               onClick={() => void exportFullBackup()}
             >
-              {exportingBackup ? "備份匯出中…" : "匯出 JSON 備份"}
+              {exportingBackup ? "備份匯出中…" : "匯出完整 JSON 備份"}
             </button>
           </>
         )}

@@ -563,13 +563,43 @@ export async function fetchImportedArchiveRecords(archiveId: string): Promise<Pa
   return promise;
 }
 
+export type ImportedArchiveFetchReport = {
+  recordsBySetId: Record<string, ParsedTarotRecord[]>;
+  failedSetIds: string[];
+  failedSetLabels: string[];
+};
+
+export async function fetchAllImportedArchiveRecordsDetailed(
+  sets: ImportedArchiveSetMeta[],
+): Promise<ImportedArchiveFetchReport> {
+  const settled = await Promise.allSettled(
+    sets.map(async (meta) => ({
+      meta,
+      records: await fetchImportedArchiveRecords(meta.id),
+    })),
+  );
+  const recordsBySetId: Record<string, ParsedTarotRecord[]> = {};
+  const failedSetIds: string[] = [];
+  const failedSetLabels: string[] = [];
+
+  settled.forEach((result, index) => {
+    const meta = sets[index];
+    if (result.status === "fulfilled") {
+      recordsBySetId[meta.id] = result.value.records;
+    } else {
+      failedSetIds.push(meta.id);
+      failedSetLabels.push(meta.label || meta.id);
+    }
+  });
+
+  return { recordsBySetId, failedSetIds, failedSetLabels };
+}
+
 export async function fetchAllImportedArchiveRecords(
   sets: ImportedArchiveSetMeta[],
 ): Promise<Record<string, ParsedTarotRecord[]>> {
-  const entries = await Promise.all(
-    sets.map(async (meta) => [meta.id, await fetchImportedArchiveRecords(meta.id)] as const),
-  );
-  return Object.fromEntries(entries);
+  const { recordsBySetId } = await fetchAllImportedArchiveRecordsDetailed(sets);
+  return recordsBySetId;
 }
 
 export async function findArchivedGroupRecords(groupId: string): Promise<ParsedTarotRecord[]> {

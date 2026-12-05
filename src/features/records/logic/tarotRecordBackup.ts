@@ -1,13 +1,33 @@
-import type { ArchiveSettings } from "../../archive/types/archive";
+import type { ArchiveSettings, SelectableArchiveEraId } from "../../archive/types/archive";
 import type { RngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import type { TimeAnalysisRecord } from "../../timeAnalysis/types/timeAnalysis";
 import type { ParsedTarotRecord, TarotRecordGroupSummary } from "../types/tarotRecord";
 import { sortTarotRecordsNewest } from "./tarotRecordCollection";
 
+export type TarotBackupExportScope = "full_backup" | "selected_eras";
+
+export type TarotBackupEraBreakdownItem = {
+  eraId: string;
+  label: string;
+  source: "firestore_active" | "firestore_legacy" | "firestore_all" | "imported_archive";
+  groupCount: number;
+  recordCount: number;
+  dateFrom: string;
+  dateTo: string;
+};
+
+export type TarotBackupSelectionMeta = {
+  selectedEraIds: SelectableArchiveEraId[];
+  label: string;
+  eraLabels: string[];
+};
+
 export type TarotFullBackupPayload = {
   schemaVersion: 1;
   app: "tarot2026";
+  exportScope?: TarotBackupExportScope;
   exportedAt: string;
+  selection?: TarotBackupSelectionMeta;
   summary: {
     groupCount: number;
     recordCount: number;
@@ -15,8 +35,16 @@ export type TarotFullBackupPayload = {
     openObservationGroupCount: number;
     timeAnalysisCount: number;
     importedArchiveSetCount?: number;
+    importedArchiveGroupCount?: number;
+    importedArchiveRecordCount?: number;
+    totalGroupCount?: number;
+    totalRecordCount?: number;
     dateFrom: string;
     dateTo: string;
+    allDataDateFrom?: string;
+    allDataDateTo?: string;
+    eraBreakdown?: TarotBackupEraBreakdownItem[];
+    failedArchiveSetIds?: string[];
   };
   rngAudit: {
     local: RngAuditSummary;
@@ -29,6 +57,118 @@ export type TarotFullBackupPayload = {
   timeAnalyses: TimeAnalysisRecord[];
 };
 
+function countDistinctGroups(records: ParsedTarotRecord[]): number {
+  return new Set(records.map((record) => record.groupId).filter(Boolean)).size;
+}
+
+function getDateBounds(records: ParsedTarotRecord[]): { dateFrom: string; dateTo: string } {
+  const dates = records.map((record) => record.observationDate).filter(Boolean).sort();
+  return {
+    dateFrom: dates[0] ?? "",
+    dateTo: dates[dates.length - 1] ?? "",
+  };
+}
+
+export function buildGroupSummariesFromRecords(records: ParsedTarotRecord[]): TarotRecordGroupSummary[] {
+  const byGroupId = new Map<string, ParsedTarotRecord[]>();
+  for (const record of records) {
+    const list = byGroupId.get(record.groupId) ?? [];
+    list.push(record);
+    byGroupId.set(record.groupId, list);
+  }
+
+  const summaries: TarotRecordGroupSummary[] = [];
+  for (const [groupId, groupRecords] of byGroupId.entries()) {
+    const ordered = [...groupRecords].sort(
+      (left, right) => (left.position ?? left.questionOrder) - (right.position ?? right.questionOrder),
+    );
+    const first = ordered[0];
+    summaries.push({
+      groupId,
+      groupTitle: first.groupTitle,
+      recordType: first.recordType ?? "questioned",
+      observationCode: first.observationCode,
+      observationDate: first.observationDate,
+      observationTime: first.observationTime,
+      observationDateTime: first.observationDateTime,
+      recordCount: ordered.length,
+      importSource: first.importSource,
+      drawResultId: first.drawResultId,
+      drawMethod: first.drawMethod,
+      note: first.note,
+      fingerprint: first.fingerprint,
+      createdAt: first.createdAt,
+      updatedAt: first.updatedAt,
+    });
+  }
+
+  return summaries.sort((left, right) =>
+    right.observationDateTime.localeCompare(left.observationDateTime)
+    || right.groupId.localeCompare(left.groupId),
+  );
+}
+
+function buildFullBackupEraBreakdown(
+  mainRecords: ParsedTarotRecord[],
+  archiveSettings?: ArchiveSettings,
+  importedArchiveRecords?: Record<string, ParsedTarotRecord[]>,
+): TarotBackupEraBreakdownItem[] {
+  const items: TarotBackupEraBreakdownItem[] = [];
+  if (archiveSettings?.cutoffEnabled) {
+    const activeRecords = mainRecords.filter((record) => record.observationDate >= archiveSettings.activeEraStartDate);
+    const legacyRecords = mainRecords.filter((record) => record.observationDate <= archiveSettings.legacyCutoffDate);
+    const activeBounds = getDateBounds(activeRecords);
+    const legacyBounds = getDateBounds(legacyRecords);
+    items.push({
+      eraId: "active",
+      label: archiveSettings.activeEraLabel,
+      source: "firestore_active",
+      groupCount: countDistinctGroups(activeRecords),
+      recordCount: activeRecords.length,
+      dateFrom: activeBounds.dateFrom,
+      dateTo: activeBounds.dateTo,
+    });
+    items.push({
+      eraId: "legacy_firestore",
+      label: archiveSettings.legacyEraLabel,
+      source: "firestore_legacy",
+      groupCount: countDistinctGroups(legacyRecords),
+      recordCount: legacyRecords.length,
+      dateFrom: legacyBounds.dateFrom,
+      dateTo: legacyBounds.dateTo,
+    });
+  } else {
+    const mainBounds = getDateBounds(mainRecords);
+    items.push({
+      eraId: "active",
+      label: archiveSettings?.activeEraLabel || "雲端主庫全部紀錄",
+      source: "firestore_all",
+      groupCount: countDistinctGroups(mainRecords),
+      recordCount: mainRecords.length,
+      dateFrom: mainBounds.dateFrom,
+      dateTo: mainBounds.dateTo,
+    });
+  }
+
+  if (archiveSettings && importedArchiveRecords) {
+    for (const meta of archiveSettings.archivedSets) {
+      const setRecords = importedArchiveRecords[meta.id] ?? [];
+      const bounds = getDateBounds(setRecords);
+      items.push({
+        eraId: `archiveSet:${meta.id}`,
+        label: meta.label,
+        source: "imported_archive",
+        groupCount: countDistinctGroups(setRecords),
+        recordCount: setRecords.length,
+        dateFrom: bounds.dateFrom || meta.dateFrom,
+        dateTo: bounds.dateTo || meta.dateTo,
+      });
+    }
+  }
+
+  return items;
+}
+
 export function createTarotBackupPayload(input: {
   groups: TarotRecordGroupSummary[];
   records: ParsedTarotRecord[];
@@ -37,6 +177,7 @@ export function createTarotBackupPayload(input: {
   timeAnalyses?: TimeAnalysisRecord[];
   archiveSettings?: ArchiveSettings;
   importedArchiveRecords?: Record<string, ParsedTarotRecord[]>;
+  failedArchiveSetIds?: string[];
   exportedAt?: Date;
 }): TarotFullBackupPayload {
   const sortedRecords = sortTarotRecordsNewest(input.records);
@@ -46,13 +187,28 @@ export function createTarotBackupPayload(input: {
   const sortedTimeAnalyses = [...(input.timeAnalyses ?? [])].sort((left, right) =>
     right.observationDateTime.localeCompare(left.observationDateTime),
   );
-  const dates = sortedRecords.map((record) => record.observationDate).filter(Boolean).sort();
+  const { dateFrom, dateTo } = getDateBounds(sortedRecords);
   const questionedGroupCount = sortedGroups.filter((group) => group.recordType !== "open_observation").length;
   const openObservationGroupCount = sortedGroups.filter((group) => group.recordType === "open_observation").length;
+
+  const hasArchiveContext = Boolean(input.archiveSettings || input.importedArchiveRecords);
+  const flatImportedRecords = input.importedArchiveRecords
+    ? Object.values(input.importedArchiveRecords).flat()
+    : [];
+  const importedArchiveGroupCount = countDistinctGroups(flatImportedRecords);
+  const importedArchiveRecordCount = flatImportedRecords.length;
+  const allCombinedRecords = hasArchiveContext
+    ? [...sortedRecords, ...flatImportedRecords]
+    : sortedRecords;
+  const allBounds = getDateBounds(allCombinedRecords);
+  const eraBreakdown = hasArchiveContext
+    ? buildFullBackupEraBreakdown(sortedRecords, input.archiveSettings, input.importedArchiveRecords)
+    : undefined;
 
   return {
     schemaVersion: 1,
     app: "tarot2026",
+    ...(hasArchiveContext ? { exportScope: "full_backup" as const } : {}),
     exportedAt: (input.exportedAt ?? new Date()).toISOString(),
     summary: {
       groupCount: sortedGroups.length,
@@ -61,8 +217,26 @@ export function createTarotBackupPayload(input: {
       openObservationGroupCount,
       timeAnalysisCount: sortedTimeAnalyses.length,
       ...(input.archiveSettings ? { importedArchiveSetCount: input.archiveSettings.archivedSets.length } : {}),
-      dateFrom: dates[0] ?? "",
-      dateTo: dates[dates.length - 1] ?? "",
+      ...(hasArchiveContext
+        ? {
+          importedArchiveGroupCount,
+          importedArchiveRecordCount,
+          totalGroupCount: sortedGroups.length + importedArchiveGroupCount,
+          totalRecordCount: sortedRecords.length + importedArchiveRecordCount,
+        }
+        : {}),
+      dateFrom,
+      dateTo,
+      ...(hasArchiveContext
+        ? {
+          allDataDateFrom: allBounds.dateFrom,
+          allDataDateTo: allBounds.dateTo,
+          eraBreakdown,
+        }
+        : {}),
+      ...(input.failedArchiveSetIds && input.failedArchiveSetIds.length > 0
+        ? { failedArchiveSetIds: input.failedArchiveSetIds }
+        : {}),
     },
     rngAudit: {
       local: input.localRngAudit,
@@ -76,27 +250,99 @@ export function createTarotBackupPayload(input: {
   };
 }
 
+export function createSelectedErasResearchJsonPayload(input: {
+  records: ParsedTarotRecord[];
+  selectedEraIds: SelectableArchiveEraId[];
+  selectionLabel: string;
+  eraLabels: string[];
+  eraBreakdown?: TarotBackupEraBreakdownItem[];
+  localRngAudit: RngAuditSummary;
+  cloudRngAudit?: RngAuditSummary | null;
+  timeAnalyses?: TimeAnalysisRecord[];
+  archiveSettings?: ArchiveSettings;
+  exportedAt?: Date;
+}): TarotFullBackupPayload {
+  const sortedRecords = sortTarotRecordsNewest(input.records);
+  const groups = buildGroupSummariesFromRecords(sortedRecords);
+  const selectedGroupIds = new Set(groups.map((group) => group.groupId));
+  const matchedTimeAnalyses = [...(input.timeAnalyses ?? [])]
+    .filter((item) => selectedGroupIds.has(item.groupId))
+    .sort((left, right) => right.observationDateTime.localeCompare(left.observationDateTime));
+  const { dateFrom, dateTo } = getDateBounds(sortedRecords);
+  const questionedGroupCount = groups.filter((group) => group.recordType !== "open_observation").length;
+  const openObservationGroupCount = groups.filter((group) => group.recordType === "open_observation").length;
+
+  return {
+    schemaVersion: 1,
+    app: "tarot2026",
+    exportScope: "selected_eras",
+    exportedAt: (input.exportedAt ?? new Date()).toISOString(),
+    selection: {
+      selectedEraIds: [...input.selectedEraIds],
+      label: input.selectionLabel,
+      eraLabels: [...input.eraLabels],
+    },
+    summary: {
+      groupCount: groups.length,
+      recordCount: sortedRecords.length,
+      questionedGroupCount,
+      openObservationGroupCount,
+      timeAnalysisCount: matchedTimeAnalyses.length,
+      totalGroupCount: groups.length,
+      totalRecordCount: sortedRecords.length,
+      dateFrom,
+      dateTo,
+      allDataDateFrom: dateFrom,
+      allDataDateTo: dateTo,
+      ...(input.eraBreakdown && input.eraBreakdown.length > 0 ? { eraBreakdown: input.eraBreakdown } : {}),
+    },
+    rngAudit: {
+      local: input.localRngAudit,
+      cloud: input.cloudRngAudit ?? null,
+    },
+    ...(input.archiveSettings ? { archiveSettings: input.archiveSettings } : {}),
+    groups,
+    records: sortedRecords,
+    timeAnalyses: matchedTimeAnalyses,
+  };
+}
+
 export function serializeTarotBackupJson(payload: TarotFullBackupPayload): string {
   return JSON.stringify(payload, null, 2);
 }
 
-export function tarotBackupFilename(date = new Date()): string {
-  const dateKey = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+function formatBackupDateKey(date = new Date()): string {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
     .map((part, index) => (index === 0 ? String(part) : String(part).padStart(2, "0")))
     .join("");
-  return `tarot-backup-${dateKey}.json`;
 }
 
-export function downloadTarotBackupJson(payload: TarotFullBackupPayload, date = new Date()): void {
+export function tarotBackupFilename(date = new Date()): string {
+  return `tarot-backup-${formatBackupDateKey(date)}.json`;
+}
+
+export function tarotSelectedErasJsonFilename(date = new Date()): string {
+  return `tarot-research-${formatBackupDateKey(date)}.json`;
+}
+
+function triggerJsonDownload(payload: TarotFullBackupPayload, filename: string): void {
   const blob = new Blob([serializeTarotBackupJson(payload)], {
     type: "application/json;charset=utf-8",
   });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = tarotBackupFilename(date);
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+export function downloadTarotBackupJson(payload: TarotFullBackupPayload, date = new Date()): void {
+  triggerJsonDownload(payload, tarotBackupFilename(date));
+}
+
+export function downloadSelectedErasResearchJson(payload: TarotFullBackupPayload, date = new Date()): void {
+  triggerJsonDownload(payload, tarotSelectedErasJsonFilename(date));
 }

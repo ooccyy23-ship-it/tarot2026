@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { RNG_AUDIT_VERSION, type RngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import type { ParsedTarotRecord, TarotRecordGroupSummary } from "../types/tarotRecord";
 import {
+  buildGroupSummariesFromRecords,
+  createSelectedErasResearchJsonPayload,
   createTarotBackupPayload,
   serializeTarotBackupJson,
   tarotBackupFilename,
+  tarotSelectedErasJsonFilename,
 } from "./tarotRecordBackup";
 
 const emptyRng: RngAuditSummary = {
@@ -97,5 +100,142 @@ describe("tarotRecordBackup", () => {
 
   it("formats a stable date-based JSON backup filename", () => {
     expect(tarotBackupFilename(new Date(2026, 10, 29))).toBe("tarot-backup-20261129.json");
+    expect(tarotSelectedErasJsonFilename(new Date(2026, 11, 5))).toBe("tarot-research-20261205.json");
+  });
+
+  it("includes imported archive counts, eraBreakdown, and failedArchiveSetIds in full backup summary", () => {
+    const importedRecord: ParsedTarotRecord = {
+      ...records[0],
+      id: "ARC-20260212-0119-01",
+      groupId: "ARC-20260212-0119",
+      observationDate: "2026-02-12",
+      observationTime: "01:19",
+      observationDateTime: "2026-02-12T01:19:00",
+      archiveSetId: "arc-p1-planb",
+    };
+    const payload = createTarotBackupPayload({
+      groups,
+      records,
+      localRngAudit: emptyRng,
+      archiveSettings: {
+        schemaVersion: 1,
+        cutoffEnabled: true,
+        legacyCutoffDate: "2026-11-30",
+        activeEraStartDate: "2026-12-01",
+        activeEraLabel: "第三期 Plan B",
+        legacyEraLabel: "第二期舊公式",
+        archivedSets: [
+          {
+            id: "arc-p1-planb",
+            label: "第一期 Plan B",
+            groupCount: 1,
+            recordCount: 1,
+            dateFrom: "2026-02-12",
+            dateTo: "2026-02-12",
+            hasInterpretations: false,
+            chunkCount: 1,
+            importedAt: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+      importedArchiveRecords: {
+        "arc-p1-planb": [importedRecord],
+      },
+      failedArchiveSetIds: ["arc-failed"],
+      exportedAt: new Date("2026-12-05T12:00:00.000Z"),
+    });
+
+    expect(payload.exportScope).toBe("full_backup");
+    expect(payload.summary.importedArchiveSetCount).toBe(1);
+    expect(payload.summary.importedArchiveGroupCount).toBe(1);
+    expect(payload.summary.importedArchiveRecordCount).toBe(1);
+    expect(payload.summary.totalGroupCount).toBe(3);
+    expect(payload.summary.totalRecordCount).toBe(2);
+    expect(payload.summary.allDataDateFrom).toBe("2026-02-12");
+    expect(payload.summary.allDataDateTo).toBe("2026-11-28");
+    expect(payload.summary.failedArchiveSetIds).toEqual(["arc-failed"]);
+    expect(payload.summary.eraBreakdown?.map((item) => item.eraId)).toEqual([
+      "active",
+      "legacy_firestore",
+      "archiveSet:arc-p1-planb",
+    ]);
+  });
+
+  it("builds a clean selected-eras research JSON with synthesized groups and matched timeAnalyses", () => {
+    const p3Record: ParsedTarotRecord = {
+      ...records[0],
+      id: "GRP-20261205-1253-01",
+      groupId: "GRP-20261205-1253",
+      observationDate: "2026-12-05",
+      observationTime: "12:53",
+      observationDateTime: "2026-12-05T12:53:00",
+    };
+    const p1ArchiveRecord: ParsedTarotRecord = {
+      ...records[0],
+      id: "ARC-20260212-0119-01",
+      groupId: "ARC-20260212-0119",
+      observationDate: "2026-02-12",
+      observationTime: "01:19",
+      observationDateTime: "2026-02-12T01:19:00",
+      archiveSetId: "arc-p1-planb",
+    };
+
+    const synthesized = buildGroupSummariesFromRecords([p1ArchiveRecord, p3Record]);
+    expect(synthesized.map((g) => g.groupId)).toEqual(["GRP-20261205-1253", "ARC-20260212-0119"]);
+
+    const payload = createSelectedErasResearchJsonPayload({
+      records: [p1ArchiveRecord, p3Record],
+      selectedEraIds: ["active", "archiveSet:arc-p1-planb"],
+      selectionLabel: "第三期 Plan B ＋ 第一期 Plan B",
+      eraLabels: ["第三期 Plan B", "第一期 Plan B"],
+      localRngAudit: emptyRng,
+      timeAnalyses: [
+        {
+          groupId: "GRP-20261205-1253",
+          ruleVersion: "T-v1.0",
+          spreadType: "five_condition",
+          title: "匹配到的時間分析",
+          observationDate: "2026-12-05",
+          observationTime: "12:53",
+          observationDateTime: "2026-12-05T12:53:00",
+          windows: [],
+          reserveCards: [],
+          overallSummary: "",
+          analysisSource: "system",
+          rawInput: "",
+          linkedToTarotRecords: true,
+          createdAt: "2026-12-05T12:53:00.000Z",
+          updatedAt: "2026-12-05T12:53:00.000Z",
+        },
+        {
+          groupId: "GRP-UNSELECTED",
+          ruleVersion: "T-v1.0",
+          spreadType: "five_condition",
+          title: "未選中的時間分析",
+          observationDate: "2026-11-12",
+          observationTime: "17:04",
+          observationDateTime: "2026-11-12T17:04:00",
+          windows: [],
+          reserveCards: [],
+          overallSummary: "",
+          analysisSource: "system",
+          rawInput: "",
+          linkedToTarotRecords: true,
+          createdAt: "2026-11-12T17:04:00.000Z",
+          updatedAt: "2026-11-12T17:04:00.000Z",
+        },
+      ],
+      exportedAt: new Date("2026-12-05T12:55:00.000Z"),
+    });
+
+    expect(payload.exportScope).toBe("selected_eras");
+    expect(payload.selection?.selectedEraIds).toEqual(["active", "archiveSet:arc-p1-planb"]);
+    expect(payload.summary.groupCount).toBe(2);
+    expect(payload.summary.recordCount).toBe(2);
+    expect(payload.summary.timeAnalysisCount).toBe(1);
+    expect(payload.summary.dateFrom).toBe("2026-02-12");
+    expect(payload.summary.dateTo).toBe("2026-12-05");
+    expect(payload.timeAnalyses.map((item) => item.groupId)).toEqual(["GRP-20261205-1253"]);
   });
 });
