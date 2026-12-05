@@ -7,6 +7,7 @@ import { createTarotBackupPayload, downloadTarotBackupJson } from "../logic/taro
 import { recordCompletedBackup } from "../storage/backupReminderStorage";
 import { loadRngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../../draw/storage/rngAuditCloudSync";
+import { listAnswerCoverageAssessments } from "../../answerCoverage/storage/answerCoverageStorage";
 import { listTimeAnalyses } from "../../timeAnalysis/storage/timeAnalysisService";
 import {
   fetchAllImportedArchiveRecordsDetailed,
@@ -129,6 +130,7 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
+        answerCoverageAssessments: listAnswerCoverageAssessments(),
         archiveSettings: latestArchiveSettings,
         importedArchiveRecords: latestArchiveSettings.archivedSets.length > 0 ? importedFetch.recordsBySetId : undefined,
         failedArchiveSetIds: importedFetch.failedSetIds,

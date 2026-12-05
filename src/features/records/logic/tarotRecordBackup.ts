@@ -1,3 +1,5 @@
+import type { AnswerCoverageAssessment } from "../../answerCoverage/types/answerCoverage";
+import { makeAnswerCoverageSlotKey } from "../../answerCoverage/types/answerCoverage";
 import type { ArchiveSettings, SelectableArchiveEraId } from "../../archive/types/archive";
 import type { RngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import type { TimeAnalysisRecord } from "../../timeAnalysis/types/timeAnalysis";
@@ -34,6 +36,7 @@ export type TarotFullBackupPayload = {
     questionedGroupCount: number;
     openObservationGroupCount: number;
     timeAnalysisCount: number;
+    answerCoverageCount?: number;
     importedArchiveSetCount?: number;
     importedArchiveGroupCount?: number;
     importedArchiveRecordCount?: number;
@@ -55,6 +58,7 @@ export type TarotFullBackupPayload = {
   groups: TarotRecordGroupSummary[];
   records: ParsedTarotRecord[];
   timeAnalyses: TimeAnalysisRecord[];
+  answerCoverageAssessments?: AnswerCoverageAssessment[];
 };
 
 function countDistinctGroups(records: ParsedTarotRecord[]): number {
@@ -175,6 +179,7 @@ export function createTarotBackupPayload(input: {
   localRngAudit: RngAuditSummary;
   cloudRngAudit?: RngAuditSummary | null;
   timeAnalyses?: TimeAnalysisRecord[];
+  answerCoverageAssessments?: AnswerCoverageAssessment[];
   archiveSettings?: ArchiveSettings;
   importedArchiveRecords?: Record<string, ParsedTarotRecord[]>;
   failedArchiveSetIds?: string[];
@@ -187,6 +192,7 @@ export function createTarotBackupPayload(input: {
   const sortedTimeAnalyses = [...(input.timeAnalyses ?? [])].sort((left, right) =>
     right.observationDateTime.localeCompare(left.observationDateTime),
   );
+  const acList = [...(input.answerCoverageAssessments ?? [])];
   const { dateFrom, dateTo } = getDateBounds(sortedRecords);
   const questionedGroupCount = sortedGroups.filter((group) => group.recordType !== "open_observation").length;
   const openObservationGroupCount = sortedGroups.filter((group) => group.recordType === "open_observation").length;
@@ -216,6 +222,7 @@ export function createTarotBackupPayload(input: {
       questionedGroupCount,
       openObservationGroupCount,
       timeAnalysisCount: sortedTimeAnalyses.length,
+      ...(acList.length > 0 ? { answerCoverageCount: acList.length } : {}),
       ...(input.archiveSettings ? { importedArchiveSetCount: input.archiveSettings.archivedSets.length } : {}),
       ...(hasArchiveContext
         ? {
@@ -247,6 +254,7 @@ export function createTarotBackupPayload(input: {
     groups: sortedGroups,
     records: sortedRecords,
     timeAnalyses: sortedTimeAnalyses,
+    ...(acList.length > 0 ? { answerCoverageAssessments: acList } : {}),
   };
 }
 
@@ -259,15 +267,22 @@ export function createSelectedErasResearchJsonPayload(input: {
   localRngAudit: RngAuditSummary;
   cloudRngAudit?: RngAuditSummary | null;
   timeAnalyses?: TimeAnalysisRecord[];
+  answerCoverageAssessments?: AnswerCoverageAssessment[];
   archiveSettings?: ArchiveSettings;
   exportedAt?: Date;
 }): TarotFullBackupPayload {
   const sortedRecords = sortTarotRecordsNewest(input.records);
   const groups = buildGroupSummariesFromRecords(sortedRecords);
   const selectedGroupIds = new Set(groups.map((group) => group.groupId));
+  const selectedSlotKeys = new Set(
+    sortedRecords.map((record) => makeAnswerCoverageSlotKey(record.id, record.archiveSetId ?? null)),
+  );
   const matchedTimeAnalyses = [...(input.timeAnalyses ?? [])]
     .filter((item) => selectedGroupIds.has(item.groupId))
     .sort((left, right) => right.observationDateTime.localeCompare(left.observationDateTime));
+  const matchedAcAssessments = [...(input.answerCoverageAssessments ?? [])].filter((item) =>
+    selectedSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId)),
+  );
   const { dateFrom, dateTo } = getDateBounds(sortedRecords);
   const questionedGroupCount = groups.filter((group) => group.recordType !== "open_observation").length;
   const openObservationGroupCount = groups.filter((group) => group.recordType === "open_observation").length;
@@ -288,6 +303,7 @@ export function createSelectedErasResearchJsonPayload(input: {
       questionedGroupCount,
       openObservationGroupCount,
       timeAnalysisCount: matchedTimeAnalyses.length,
+      ...(matchedAcAssessments.length > 0 ? { answerCoverageCount: matchedAcAssessments.length } : {}),
       totalGroupCount: groups.length,
       totalRecordCount: sortedRecords.length,
       dateFrom,
@@ -304,6 +320,7 @@ export function createSelectedErasResearchJsonPayload(input: {
     groups,
     records: sortedRecords,
     timeAnalyses: matchedTimeAnalyses,
+    ...(matchedAcAssessments.length > 0 ? { answerCoverageAssessments: matchedAcAssessments } : {}),
   };
 }
 

@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { findArchivedGroupRecords } from "../features/archive/storage/archiveService";
+import { CardAnswerCoveragePanel } from "../features/answerCoverage/components/CardAnswerCoveragePanel";
+import { GroupAnswerCoverageJsonModal } from "../features/answerCoverage/components/GroupAnswerCoverageJsonModal";
+import {
+  AC_ASSESSMENTS_CHANGED_EVENT,
+  listAssessmentsForGroup,
+} from "../features/answerCoverage/storage/answerCoverageStorage";
+import type { AnswerCoverageAssessment } from "../features/answerCoverage/types/answerCoverage";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
@@ -32,6 +39,8 @@ export function TarotRecordDetailPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
+  const [acAssessments, setAcAssessments] = useState<AnswerCoverageAssessment[]>([]);
+  const [acJsonOpen, setAcJsonOpen] = useState(false);
   const copyResetTimer = useRef<number | null>(null);
 
   useEffect(() => () => {
@@ -78,6 +87,21 @@ export function TarotRecordDetailPage() {
   const first = records[0];
   const isOpenObservation = first?.recordType === "open_observation";
   const isArchivedReadOnly = Boolean(first?.archiveSetId);
+  const activeArchiveSetId = first?.archiveSetId ?? null;
+
+  useEffect(() => {
+    if (!first) return;
+    const refreshAc = () => {
+      setAcAssessments(listAssessmentsForGroup(first.groupId, activeArchiveSetId));
+    };
+    refreshAc();
+    window.addEventListener(AC_ASSESSMENTS_CHANGED_EVENT, refreshAc);
+    window.addEventListener("storage", refreshAc);
+    return () => {
+      window.removeEventListener(AC_ASSESSMENTS_CHANGED_EVENT, refreshAc);
+      window.removeEventListener("storage", refreshAc);
+    };
+  }, [activeArchiveSetId, first]);
 
   const saveNote = async () => {
     if (!first || !isOpenObservation || isArchivedReadOnly || savingNote) return;
@@ -104,13 +128,23 @@ export function TarotRecordDetailPage() {
         actions={(
           <>
             {records.length > 0 ? (
-              <button
-                className={`secondary-button records-copy-button${copied ? " is-copied" : ""}`}
-                type="button"
-                onClick={() => void copyGroupText()}
-              >
-                {copied ? "已複製" : "複製"}
-              </button>
+              <>
+                <button
+                  className={`secondary-button records-copy-button${copied ? " is-copied" : ""}`}
+                  type="button"
+                  onClick={() => void copyGroupText()}
+                >
+                  {copied ? "已複製" : "複製"}
+                </button>
+                <button
+                  className="ghost-button compact-button"
+                  type="button"
+                  aria-expanded={acJsonOpen}
+                  onClick={() => setAcJsonOpen((value) => !value)}
+                >
+                  AC JSON
+                </button>
+              </>
             ) : null}
             <a className="secondary-button button-link" href={returnHash}>返回原篩選結果</a>
           </>
@@ -118,6 +152,15 @@ export function TarotRecordDetailPage() {
       />
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}
+      {first ? (
+        <GroupAnswerCoverageJsonModal
+          open={acJsonOpen}
+          groupRecords={records}
+          groupAssessments={acAssessments}
+          onClose={() => setAcJsonOpen(false)}
+          onImported={() => setAcAssessments(listAssessmentsForGroup(first.groupId, activeArchiveSetId))}
+        />
+      ) : null}
       {loading ? (
         <section className="panel"><p>正在讀取紀錄…</p></section>
       ) : !first ? (
@@ -167,6 +210,11 @@ export function TarotRecordDetailPage() {
                 {record.interpretation ? (
                   <p className="records-detail-interpretation">{record.interpretation}</p>
                 ) : null}
+                <CardAnswerCoveragePanel
+                  record={record}
+                  assessments={acAssessments}
+                  onSaved={() => setAcAssessments(listAssessmentsForGroup(first.groupId, activeArchiveSetId))}
+                />
               </article>
               );
             })}

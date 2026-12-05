@@ -49,6 +49,7 @@ import {
 } from "../features/records/storage/backupReminderStorage";
 import { loadRngAuditSummary } from "../features/draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../features/draw/storage/rngAuditCloudSync";
+import { listAnswerCoverageAssessments } from "../features/answerCoverage/storage/answerCoverageStorage";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
 import { ArchiveManagerPanel } from "../features/archive/components/ArchiveManagerPanel";
 import { EraFilterDropdown } from "../features/archive/components/EraFilterDropdown";
@@ -299,6 +300,7 @@ export function TarotRecordsPage() {
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
+        answerCoverageAssessments: listAnswerCoverageAssessments(),
         archiveSettings: latestArchiveSettings,
         importedArchiveRecords: latestArchiveSettings.archivedSets.length > 0 ? importedFetch.recordsBySetId : undefined,
         failedArchiveSetIds: importedFetch.failedSetIds,
@@ -370,6 +372,7 @@ export function TarotRecordsPage() {
         localRngAudit: loadRngAuditSummary(),
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
+        answerCoverageAssessments: listAnswerCoverageAssessments(),
         archiveSettings: archive.settings,
       });
       downloadSelectedErasResearchJson(payload);

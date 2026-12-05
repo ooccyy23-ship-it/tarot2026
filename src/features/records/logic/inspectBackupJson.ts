@@ -13,6 +13,7 @@ export type BackupInspectionResult = {
   questionedGroupCount: number;
   openObservationGroupCount: number;
   timeAnalysisCount: number;
+  answerCoverageCount: number;
   importedArchiveSetCount: number;
   importedArchiveGroupCount: number;
   importedArchiveRecordCount: number;
@@ -40,6 +41,7 @@ export function inspectTarotBackupJson(rawText: string): BackupInspectionResult 
     questionedGroupCount: 0,
     openObservationGroupCount: 0,
     timeAnalysisCount: 0,
+    answerCoverageCount: 0,
     importedArchiveSetCount: 0,
     importedArchiveGroupCount: 0,
     importedArchiveRecordCount: 0,
@@ -93,6 +95,9 @@ export function inspectTarotBackupJson(rawText: string): BackupInspectionResult 
   const groups = data.groups!;
   const records = data.records!;
   const timeAnalyses = Array.isArray(data.timeAnalyses) ? data.timeAnalyses : [];
+  const answerCoverageAssessments = Array.isArray(data.answerCoverageAssessments)
+    ? data.answerCoverageAssessments
+    : [];
   const importedArchiveSets = Array.isArray(data.archiveSettings?.archivedSets)
     ? data.archiveSettings!.archivedSets
     : [];
@@ -158,6 +163,7 @@ export function inspectTarotBackupJson(rawText: string): BackupInspectionResult 
     questionedGroupCount,
     openObservationGroupCount,
     timeAnalysisCount: timeAnalyses.length,
+    answerCoverageCount: answerCoverageAssessments.length,
     importedArchiveSetCount: exportScope === "selected_eras" ? 0 : importedArchiveSets.length,
     importedArchiveGroupCount: exportScope === "selected_eras" ? 0 : importedArchiveGroupCount,
     importedArchiveRecordCount: exportScope === "selected_eras" ? 0 : importedArchiveRecordCount,
