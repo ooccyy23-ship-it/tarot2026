@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParsedTarotRecord } from "../types/tarotRecord";
-import { calculateTarotRecordTrend } from "./tarotRecordTrend";
+import { calculateActiveDaysTarotTrend, calculateTarotRecordTrend } from "./tarotRecordTrend";
 
 function record(groupId: string, date: string, cardName: string, questionOrder = 1): ParsedTarotRecord {
   return {
@@ -62,5 +62,13 @@ describe("tarot record time trend", () => {
     const trend = calculateTarotRecordTrend([record("BAD", "invalid", "愚者")]);
     expect(trend.series).toEqual([]);
     expect(trend.dateFrom).toBe("");
+  });
+
+  it("auto-fits only active observation dates up to maxActiveDays without empty leading gaps", () => {
+    const trend = calculateActiveDaysTarotTrend(records, 5, 3);
+    expect(trend.days).toBe(3);
+    expect(trend.dateFrom).toBe("2026-08-05");
+    expect(trend.dateTo).toBe("2026-08-08");
+    expect(trend.series[0]?.points.map((p) => p.date)).toEqual(["2026-08-05", "2026-08-07", "2026-08-08"]);
   });
 });

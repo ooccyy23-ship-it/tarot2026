@@ -46,24 +46,15 @@ function buildDateRange(end: Date, days: number): string[] {
   return Array.from({ length: days }, (_, index) => dateKey(addDays(start, index)));
 }
 
-export function calculateTarotRecordTrend(
-  records: ParsedTarotRecord[],
-  days = 30,
-  limit = 5,
-  endDate?: string,
+function buildTrendFromDates(
+  datedRecords: ParsedTarotRecord[],
+  dates: string[],
+  limit: number,
 ): TarotRecordTrend {
-  const safeDays = Math.max(1, Math.floor(days));
-  const datedRecords = records.filter((record) => parseDateKey(record.observationDate));
-  const latestDate = datedRecords.reduce(
-    (latest, record) => record.observationDate > latest ? record.observationDate : latest,
-    "",
-  );
-  const resolvedEnd = parseDateKey(endDate ?? "") ?? parseDateKey(latestDate);
-  if (!resolvedEnd) {
-    return { dateFrom: "", dateTo: "", days: safeDays, totalRecords: 0, totalGroups: 0, maxDailyCount: 0, series: [] };
+  if (dates.length === 0) {
+    return { dateFrom: "", dateTo: "", days: 0, totalRecords: 0, totalGroups: 0, maxDailyCount: 0, series: [] };
   }
 
-  const dates = buildDateRange(resolvedEnd, safeDays);
   const dateSet = new Set(dates);
   const included = datedRecords.filter((record) => dateSet.has(record.observationDate));
   const totals = new Map<string, number>();
@@ -91,10 +82,46 @@ export function calculateTarotRecordTrend(
   return {
     dateFrom: dates[0],
     dateTo: dates[dates.length - 1],
-    days: safeDays,
+    days: dates.length,
     totalRecords: included.length,
     totalGroups: new Set(included.map((record) => record.groupId)).size,
     maxDailyCount: Math.max(0, ...series.flatMap((item) => item.points.map((point) => point.count))),
     series,
   };
+}
+
+export function calculateTarotRecordTrend(
+  records: ParsedTarotRecord[],
+  days = 30,
+  limit = 5,
+  endDate?: string,
+): TarotRecordTrend {
+  const safeDays = Math.max(1, Math.floor(days));
+  const datedRecords = records.filter((record) => parseDateKey(record.observationDate));
+  const latestDate = datedRecords.reduce(
+    (latest, record) => record.observationDate > latest ? record.observationDate : latest,
+    "",
+  );
+  const resolvedEnd = parseDateKey(endDate ?? "") ?? parseDateKey(latestDate);
+  if (!resolvedEnd) {
+    return { dateFrom: "", dateTo: "", days: safeDays, totalRecords: 0, totalGroups: 0, maxDailyCount: 0, series: [] };
+  }
+
+  const dates = buildDateRange(resolvedEnd, safeDays);
+  return buildTrendFromDates(datedRecords, dates, limit);
+}
+
+/** Auto-fit to distinct active observation dates (up to maxActiveDays most recent dates), eliminating empty leading zero-lines. */
+export function calculateActiveDaysTarotTrend(
+  records: ParsedTarotRecord[],
+  limit = 5,
+  maxActiveDays = 14,
+): TarotRecordTrend {
+  const datedRecords = records.filter((record) => parseDateKey(record.observationDate));
+  const distinctDates = [...new Set(datedRecords.map((record) => record.observationDate))].sort();
+  if (distinctDates.length === 0) {
+    return { dateFrom: "", dateTo: "", days: 0, totalRecords: 0, totalGroups: 0, maxDailyCount: 0, series: [] };
+  }
+  const activeDates = distinctDates.slice(-Math.max(1, Math.floor(maxActiveDays)));
+  return buildTrendFromDates(datedRecords, activeDates, limit);
 }
