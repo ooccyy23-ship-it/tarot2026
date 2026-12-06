@@ -1,4 +1,5 @@
 import type { AnswerCoverageAssessment } from "../../answerCoverage/types/answerCoverage";
+import type { SelfReflectionSupplement } from "../../selfReflection/types/selfReflection";
 import { makeAnswerCoverageSlotKey } from "../../answerCoverage/types/answerCoverage";
 import type { ArchiveSettings, SelectableArchiveEraId } from "../../archive/types/archive";
 import type { RngAuditSummary } from "../../draw/storage/rngAuditStorage";
@@ -37,6 +38,7 @@ export type TarotFullBackupPayload = {
     openObservationGroupCount: number;
     timeAnalysisCount: number;
     answerCoverageCount?: number;
+    selfReflectionSupplementCount?: number;
     importedArchiveSetCount?: number;
     importedArchiveGroupCount?: number;
     importedArchiveRecordCount?: number;
@@ -59,6 +61,7 @@ export type TarotFullBackupPayload = {
   records: ParsedTarotRecord[];
   timeAnalyses: TimeAnalysisRecord[];
   answerCoverageAssessments?: AnswerCoverageAssessment[];
+  selfReflectionSupplements?: SelfReflectionSupplement[];
 };
 
 function countDistinctGroups(records: ParsedTarotRecord[]): number {
@@ -180,6 +183,7 @@ export function createTarotBackupPayload(input: {
   cloudRngAudit?: RngAuditSummary | null;
   timeAnalyses?: TimeAnalysisRecord[];
   answerCoverageAssessments?: AnswerCoverageAssessment[];
+  selfReflectionSupplements?: SelfReflectionSupplement[];
   archiveSettings?: ArchiveSettings;
   importedArchiveRecords?: Record<string, ParsedTarotRecord[]>;
   failedArchiveSetIds?: string[];
@@ -193,6 +197,7 @@ export function createTarotBackupPayload(input: {
     right.observationDateTime.localeCompare(left.observationDateTime),
   );
   const acList = [...(input.answerCoverageAssessments ?? [])];
+  const srfList = [...(input.selfReflectionSupplements ?? [])];
   const { dateFrom, dateTo } = getDateBounds(sortedRecords);
   const questionedGroupCount = sortedGroups.filter((group) => group.recordType !== "open_observation").length;
   const openObservationGroupCount = sortedGroups.filter((group) => group.recordType === "open_observation").length;
@@ -223,6 +228,7 @@ export function createTarotBackupPayload(input: {
       openObservationGroupCount,
       timeAnalysisCount: sortedTimeAnalyses.length,
       ...(acList.length > 0 ? { answerCoverageCount: acList.length } : {}),
+      ...(srfList.length > 0 ? { selfReflectionSupplementCount: srfList.length } : {}),
       ...(input.archiveSettings ? { importedArchiveSetCount: input.archiveSettings.archivedSets.length } : {}),
       ...(hasArchiveContext
         ? {
@@ -255,6 +261,7 @@ export function createTarotBackupPayload(input: {
     records: sortedRecords,
     timeAnalyses: sortedTimeAnalyses,
     ...(acList.length > 0 ? { answerCoverageAssessments: acList } : {}),
+    ...(srfList.length > 0 ? { selfReflectionSupplements: srfList } : {}),
   };
 }
 
@@ -268,6 +275,7 @@ export function createSelectedErasResearchJsonPayload(input: {
   cloudRngAudit?: RngAuditSummary | null;
   timeAnalyses?: TimeAnalysisRecord[];
   answerCoverageAssessments?: AnswerCoverageAssessment[];
+  selfReflectionSupplements?: SelfReflectionSupplement[];
   archiveSettings?: ArchiveSettings;
   exportedAt?: Date;
 }): TarotFullBackupPayload {

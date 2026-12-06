@@ -4,6 +4,7 @@ import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { findArchivedGroupRecords } from "../features/archive/storage/archiveService";
 import { CardAnswerCoveragePanel } from "../features/answerCoverage/components/CardAnswerCoveragePanel";
 import { GroupAnswerCoverageJsonModal } from "../features/answerCoverage/components/GroupAnswerCoverageJsonModal";
+import { GroupSelfReflectionDrawer } from "../features/selfReflection/components/GroupSelfReflectionDrawer";
 import {
   AC_ASSESSMENTS_CHANGED_EVENT,
   listAssessmentsForGroup,
@@ -243,6 +244,13 @@ export function TarotRecordDetailPage() {
           ) : null}
         </section>
       )}
+      {first ? (
+        <GroupSelfReflectionDrawer
+          groupId={first.groupId}
+          observationCode={first.observationCode}
+          returnHash={returnHash}
+        />
+      ) : null}
     </main>
   );
 }

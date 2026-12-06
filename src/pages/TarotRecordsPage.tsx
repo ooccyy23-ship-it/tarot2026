@@ -60,6 +60,7 @@ import {
   type GroupAcCompletionStatus,
 } from "../features/answerCoverage/logic/answerCoverageMetrics";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
+import { listSelfReflectionSupplements } from "../features/selfReflection/storage/selfReflectionStorage";
 import { ArchiveManagerPanel } from "../features/archive/components/ArchiveManagerPanel";
 import { EraFilterDropdown } from "../features/archive/components/EraFilterDropdown";
 import { useArchiveEra } from "../features/archive/hooks/useArchiveEra";
@@ -336,6 +337,7 @@ export function TarotRecordsPage() {
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
         answerCoverageAssessments: listAnswerCoverageAssessments(),
+        selfReflectionSupplements: listSelfReflectionSupplements(),
         archiveSettings: latestArchiveSettings,
         importedArchiveRecords: latestArchiveSettings.archivedSets.length > 0 ? importedFetch.recordsBySetId : undefined,
         failedArchiveSetIds: importedFetch.failedSetIds,
@@ -408,6 +410,7 @@ export function TarotRecordsPage() {
         cloudRngAudit: cloudFetch.status === "ready" ? cloudFetch.summary : null,
         timeAnalyses: timeAnalysisResult.items,
         answerCoverageAssessments: listAnswerCoverageAssessments(),
+        selfReflectionSupplements: listSelfReflectionSupplements(),
         archiveSettings: archive.settings,
       });
       downloadSelectedErasResearchJson(payload);
