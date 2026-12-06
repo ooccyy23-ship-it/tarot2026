@@ -231,7 +231,28 @@ export function finalizeParsedTarotGroup(group: ParsedTarotGroupDraft): ParsedTa
       orientation: record.orientationLabel === "正位" ? "upright" : "reversed",
     };
   });
-  const finalized = { ...group, records };
+  const primaryResearchDirection = group.primaryResearchDirection ?? null;
+  const secondaryResearchDirections = [...new Set(
+    (group.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection),
+  )].sort();
+  const hasResearchDirection = Boolean(primaryResearchDirection) || secondaryResearchDirections.length > 0;
+  const researchDirectionCodingSource = hasResearchDirection
+    ? (group.researchDirectionCodingSource ?? null)
+    : null;
+
+  const recordsWithDirections = records.map((rec) => ({
+    ...rec,
+    primaryResearchDirection,
+    secondaryResearchDirections,
+    researchDirectionCodingSource,
+  }));
+  const finalized = {
+    ...group,
+    primaryResearchDirection,
+    secondaryResearchDirections,
+    researchDirectionCodingSource,
+    records: recordsWithDirections,
+  };
   finalized.fingerprint = createTarotRecordFingerprint(finalized);
   return finalized;
 }

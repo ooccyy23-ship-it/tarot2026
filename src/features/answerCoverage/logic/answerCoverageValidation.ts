@@ -16,7 +16,6 @@ import {
   type RntcFunctionalRoleCode,
   type RntcResearchDirectionCode,
 } from "../types/answerCoverage";
-import { parseQuestionRoleTag } from "../../records/logic/questionRoleTag";
 
 const COVERAGE_SET = new Set<string>(ANSWER_COVERAGE_CODES);
 const REASON_SET = new Set<string>(ANSWER_LIMITATION_REASON_CODES);
@@ -42,15 +41,104 @@ export type AnswerCoverageValidationResult = {
   warnings: string[];
 };
 
-/** 唯讀解析原始題目功能位，不修改原始題目文字 */
-export function resolveReadOnlyFunctionalRole(questionText: string, isOpenObservation = false): RntcFunctionalRoleCode {
-  if (isOpenObservation || !questionText.trim()) return "UNSPECIFIED";
-  const parsed = parseQuestionRoleTag(questionText);
-  const roleTag = parsed.roleTag;
-  if (roleTag && ROLE_SET.has(roleTag)) {
-    return roleTag as RntcFunctionalRoleCode;
+const STRICT_LEGAL_ROLES = new Set<Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">>([
+  "STATE",
+  "OBSTACLE",
+  "CONDITION",
+  "ACTION",
+  "VERIFY",
+]);
+
+const STRICT_BRACKET_ROLE_PATTERN = /[（(]\s*([A-Za-z]+)\s*[）)]/g;
+
+export type StrictFunctionalRoleResolution = {
+  role: RntcFunctionalRoleCode;
+  source: "record_field" | "question_tag" | "none" | "conflict";
+  conflictMessage?: string;
+  recordRole: Exclude<RntcFunctionalRoleCode, "UNSPECIFIED"> | null;
+  questionTagRole: Exclude<RntcFunctionalRoleCode, "UNSPECIFIED"> | null;
+};
+
+/**
+ * 嚴格唯讀解析功能位：
+ * 1. 優先讀取原始紀錄中合法之事前記錄功能位（STATE / OBSTACLE / CONDITION / ACTION / VERIFY）
+ * 2. 若由題目文字解析，僅承認全形或半形括號內之明確英文功能位標記
+ * 3. 禁止依中文關鍵字、題名、題序或牌位自動推論
+ * 4. 原始欄位與題目標記衝突時明確回報衝突，不得靜默選擇
+ * 5. 無明確標記時輸出 UNSPECIFIED（不等於備用牌或 AC-X）
+ */
+export function resolveStrictReadOnlyFunctionalRole(input: {
+  questionText: string;
+  isOpenObservation?: boolean;
+  storedFunctionalRole?: string | null;
+}): StrictFunctionalRoleResolution {
+  if (input.isOpenObservation) {
+    return { role: "UNSPECIFIED", source: "none", recordRole: null, questionTagRole: null };
   }
-  return "UNSPECIFIED";
+
+  const rawStored = typeof input.storedFunctionalRole === "string"
+    ? input.storedFunctionalRole.trim().toUpperCase()
+    : "";
+  const recordRole = STRICT_LEGAL_ROLES.has(rawStored as Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">)
+    ? (rawStored as Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">)
+    : null;
+
+  const text = (input.questionText ?? "").trim();
+  const matchedTagRoles = new Set<Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">>();
+  if (text) {
+    STRICT_BRACKET_ROLE_PATTERN.lastIndex = 0;
+    let match: RegExpExecArray | null = STRICT_BRACKET_ROLE_PATTERN.exec(text);
+    while (match !== null) {
+      const candidate = match[1].toUpperCase();
+      if (STRICT_LEGAL_ROLES.has(candidate as Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">)) {
+        matchedTagRoles.add(candidate as Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">);
+      }
+      match = STRICT_BRACKET_ROLE_PATTERN.exec(text);
+    }
+  }
+
+  if (matchedTagRoles.size > 1) {
+    return {
+      role: "UNSPECIFIED",
+      source: "conflict",
+      recordRole,
+      questionTagRole: null,
+      conflictMessage: `題目文字包含多個互相衝突的括號功能位標記（${[...matchedTagRoles].join("、")}），不得靜默選擇。`,
+    };
+  }
+
+  const questionTagRole = matchedTagRoles.size === 1 ? [...matchedTagRoles][0] : null;
+
+  if (recordRole && questionTagRole && recordRole !== questionTagRole) {
+    return {
+      role: "UNSPECIFIED",
+      source: "conflict",
+      recordRole,
+      questionTagRole,
+      conflictMessage: `原始紀錄功能位（${recordRole}）與題目明確括號標記（${questionTagRole}）衝突，不得靜默選擇，請核對原始紀錄。`,
+    };
+  }
+
+  if (recordRole) {
+    return { role: recordRole, source: "record_field", recordRole, questionTagRole };
+  }
+  if (questionTagRole) {
+    return { role: questionTagRole, source: "question_tag", recordRole: null, questionTagRole };
+  }
+  return { role: "UNSPECIFIED", source: "none", recordRole: null, questionTagRole: null };
+}
+
+/** 唯讀解析原始題目功能位，不修改原始題目文字（嚴格模式：僅承認原始欄位或括號英文標記） */
+export function resolveReadOnlyFunctionalRole(
+  questionText: string,
+  isOpenObservation = false,
+  storedFunctionalRole?: string | null,
+): RntcFunctionalRoleCode {
+  return resolveStrictReadOnlyFunctionalRole({
+    questionText,
+    isOpenObservation,
+    storedFunctionalRole,
+  }).role;
 }
 
 export function normalizeReasonCodes(codes: ReadonlyArray<string>): AnswerLimitationReasonCode[] {

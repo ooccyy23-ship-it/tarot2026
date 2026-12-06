@@ -14,7 +14,11 @@ import {
   commitAnswerCoverageJsonImport,
   previewAnswerCoverageJsonImport,
 } from "./answerCoverageJson";
-import { validateAnswerCoverageDraft } from "./answerCoverageValidation";
+import {
+  resolveReadOnlyFunctionalRole,
+  resolveStrictReadOnlyFunctionalRole,
+  validateAnswerCoverageDraft,
+} from "./answerCoverageValidation";
 import {
   appendAnswerCoverageAssessment,
   listAnswerCoverageAssessments,
@@ -534,6 +538,100 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       functionalRole: "UNSPECIFIED",
       coverageCode: "AC-X",
       limitationReasonCodes: [],
+    });
+  });
+
+  it("enforces strict read-only functionalRole resolution (no Chinese keyword inference, explicit conflict blocking, UNSPECIFIED != AC-X)", () => {
+    // 1. Full-width and half-width explicit bracket tags resolve strictly
+    expect(resolveReadOnlyFunctionalRole("家庭角色（STATE）｜互動如何？")).toBe("STATE");
+    expect(resolveReadOnlyFunctionalRole("自主落實(VERIFY)｜如何辨識？")).toBe("VERIFY");
+
+    // 2. Chinese prefix WITHOUT explicit bracket tag MUST return UNSPECIFIED (no keyword inference!)
+    expect(resolveReadOnlyFunctionalRole("自主選擇｜小峰是否能自行決定？")).toBe("UNSPECIFIED");
+    expect(resolveReadOnlyFunctionalRole("界線建立｜需要什麼條件？")).toBe("UNSPECIFIED");
+    expect(resolveReadOnlyFunctionalRole("深層擔憂｜內心在擔心什麼？")).toBe("UNSPECIFIED");
+
+    // 3. Conflict between stored record functionalRole and explicit bracket tag is reported and blocks import
+    const conflictRec = makeRecord({
+      id: "REC-CONFLICT",
+      groupId: "GRP-CONFLICT",
+      questionOrder: 1,
+      functionalRole: "OBSTACLE",
+      questionText: "自主選擇（STATE）｜目前狀態？",
+    });
+    const resolution = resolveStrictReadOnlyFunctionalRole({
+      questionText: conflictRec.questionText,
+      storedFunctionalRole: conflictRec.functionalRole,
+    });
+    expect(resolution.source).toBe("conflict");
+    expect(resolution.role).toBe("UNSPECIFIED");
+
+    const blockedPreview = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        groupId: conflictRec.groupId,
+        questionOrder: 1,
+        expectedCardName: conflictRec.normalizedCardName,
+        expectedOrientation: conflictRec.orientation,
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "測試衝突阻擋",
+        evaluator: "chatgpt",
+      },
+    ]), [conflictRec]);
+    expect(blockedPreview.hasBlockingErrors).toBe(true);
+    expect(blockedPreview.items[0].errors.some((e) => e.includes("衝突"))).toBe(true);
+
+    // 4. UNSPECIFIED functionalRole on a normal questioned card MUST NOT become AC-X
+    const unlabelledQuestionRec = makeRecord({
+      id: "REC-UNSPEC",
+      groupId: "GRP-UNSPEC",
+      questionOrder: 5,
+      questionText: "自主落實｜這張牌呈現什麼現象？",
+    });
+    const tpl = buildGroupAnswerCoverageJsonTemplate([unlabelledQuestionRec]);
+    expect(tpl.assessments[0]).toMatchObject({
+      recordId: "REC-UNSPEC",
+      functionalRole: "UNSPECIFIED",
+      coverageCode: "",
+      limitationReasonCodes: [],
+      primaryResearchDirection: null,
+      secondaryResearchDirections: [],
+      researchDirectionCodingSource: null,
+    });
+  });
+
+  it("propagates pre-registered research directions into AC JSON template without fabricating PRE_REGISTERED when unset", () => {
+    const preRegisteredRec = makeRecord({
+      id: "REC-PRE-1",
+      groupId: "GRP-PRE",
+      questionOrder: 1,
+      primaryResearchDirection: "D10",
+      secondaryResearchDirections: ["D06", "D10", "D06"],
+      researchDirectionCodingSource: "PRE_REGISTERED",
+    });
+    const unsetRec = makeRecord({
+      id: "REC-UNSET-1",
+      groupId: "GRP-UNSET",
+      questionOrder: 1,
+    });
+
+    const preTpl = buildGroupAnswerCoverageJsonTemplate([preRegisteredRec]);
+    expect(preTpl.assessments[0]).toMatchObject({
+      recordId: "REC-PRE-1",
+      expectedCardName: "星幣皇后",
+      expectedOrientation: "upright",
+      primaryResearchDirection: "D10",
+      secondaryResearchDirections: ["D06"],
+      researchDirectionCodingSource: "PRE_REGISTERED",
+    });
+
+    const unsetTpl = buildGroupAnswerCoverageJsonTemplate([unsetRec]);
+    expect(unsetTpl.assessments[0]).toMatchObject({
+      primaryResearchDirection: null,
+      secondaryResearchDirections: [],
+      researchDirectionCodingSource: null,
     });
   });
 });

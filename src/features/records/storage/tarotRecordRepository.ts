@@ -25,6 +25,7 @@ import type {
   TarotRecordGroupSummary,
   TarotRecordDuplicate,
   TarotOrientationLabel,
+  TarotResearchDirectionCode,
 } from "../types/tarotRecord";
 
 const RECORD_COLLECTION = "tarotRecords";
@@ -65,6 +66,19 @@ function toGroupSummary(data: DocumentData, id: string): TarotRecordGroupSummary
     observationCode: typeof data.observationCode === "string" ? data.observationCode : undefined,
     drawMethod: typeof data.drawMethod === "string" ? data.drawMethod : undefined,
     note: typeof data.note === "string" ? data.note : undefined,
+    primaryResearchDirection:
+      typeof data.primaryResearchDirection === "string" && /^D(0[1-9]|1[0-2])$/.test(data.primaryResearchDirection)
+        ? (data.primaryResearchDirection as TarotResearchDirectionCode)
+        : null,
+    secondaryResearchDirections: Array.isArray(data.secondaryResearchDirections)
+      ? data.secondaryResearchDirections.filter(
+          (item): item is TarotResearchDirectionCode => typeof item === "string" && /^D(0[1-9]|1[0-2])$/.test(item),
+        )
+      : [],
+    researchDirectionCodingSource:
+      data.researchDirectionCodingSource === "PRE_REGISTERED" || data.researchDirectionCodingSource === "POST_HOC"
+        ? data.researchDirectionCodingSource
+        : null,
     createdAt: timestampToIso(data.createdAt),
     updatedAt: timestampToIso(data.updatedAt),
   };
@@ -120,6 +134,14 @@ export class TarotRecordRepository {
     const batch = writeBatch(this.database);
     const timestamp = serverTimestamp();
     const recordType = group.recordType ?? "questioned";
+    const primaryResearchDirection = group.primaryResearchDirection ?? null;
+    const secondaryResearchDirections = [...new Set(
+      (group.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection),
+    )].sort();
+    const hasResearchDirection = Boolean(primaryResearchDirection) || secondaryResearchDirections.length > 0;
+    const researchDirectionCodingSource = hasResearchDirection
+      ? (group.researchDirectionCodingSource ?? null)
+      : null;
     const storedRecords = group.records.map((record) => ({
       ...record,
       id: `${resolvedGroupId}-${String(record.questionOrder).padStart(2, "0")}`,
@@ -130,6 +152,9 @@ export class TarotRecordRepository {
       weekdayLabel: group.weekdayLabel ?? null,
       drawMethod: group.drawMethod ?? null,
       note: group.note ?? "",
+      primaryResearchDirection,
+      secondaryResearchDirections,
+      researchDirectionCodingSource,
       cardName: record.normalizedCardName,
       importSource: group.importSource ?? "manual_text",
       drawResultId: group.drawResultId ?? null,
@@ -154,6 +179,9 @@ export class TarotRecordRepository {
       sequences: group.sequences ?? null,
       drawMethod: group.drawMethod ?? null,
       note: group.note ?? "",
+      primaryResearchDirection,
+      secondaryResearchDirections,
+      researchDirectionCodingSource,
       fingerprint: group.fingerprint ?? null,
       createdAt: timestamp,
       updatedAt: timestamp,

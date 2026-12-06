@@ -2,7 +2,12 @@ import { getTarotCardMetadata } from "../../../data/tarotCardCatalog";
 import { createObservationId } from "../../draw/logic/observationMetadata";
 import type { DrawCard, ObservationQuestion, WeekdayKey } from "../../../types/tarot";
 import { getWeekdayLabel } from "../../../logic/weekday";
-import type { ParsedTarotGroupDraft, TarotRecordParseIssue } from "../types/tarotRecord";
+import type {
+  ParsedTarotGroupDraft,
+  TarotRecordParseIssue,
+  TarotResearchDirectionCode,
+  TarotResearchDirectionCodingSource,
+} from "../types/tarotRecord";
 import { createTarotRecordFingerprint } from "./tarotRecordFingerprint";
 
 function localDate(date: Date): string {
@@ -20,6 +25,9 @@ export type DrawResultImportInput = {
   questions?: ObservationQuestion[];
   questionGroupId?: string;
   questionGroupName?: string;
+  primaryResearchDirection?: TarotResearchDirectionCode | null;
+  secondaryResearchDirections?: TarotResearchDirectionCode[];
+  researchDirectionCodingSource?: TarotResearchDirectionCodingSource | null;
 };
 
 export function createDrawResultImportDraft(input: DrawResultImportInput): ParsedTarotGroupDraft {
@@ -65,6 +73,14 @@ export function createDrawResultImportDraft(input: DrawResultImportInput): Parse
       issues,
     };
   });
+  const primaryResearchDirection = input.primaryResearchDirection ?? null;
+  const secondaryResearchDirections = [...new Set(
+    (input.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection),
+  )].sort();
+  const hasResearchDirection = Boolean(primaryResearchDirection) || secondaryResearchDirections.length > 0;
+  const researchDirectionCodingSource = hasResearchDirection
+    ? (input.researchDirectionCodingSource ?? null)
+    : null;
   const draft: ParsedTarotGroupDraft = {
     groupId: drawResultId,
     groupTitle,
@@ -78,7 +94,15 @@ export function createDrawResultImportDraft(input: DrawResultImportInput): Parse
     drawMode: "five",
     weekdayLabel: getWeekdayLabel(input.weekday),
     sequences: input.cards.map((card) => card.sequenceValue),
-    records,
+    primaryResearchDirection,
+    secondaryResearchDirections,
+    researchDirectionCodingSource,
+    records: records.map((rec) => ({
+      ...rec,
+      primaryResearchDirection,
+      secondaryResearchDirections,
+      researchDirectionCodingSource,
+    })),
   };
   draft.fingerprint = createTarotRecordFingerprint(draft);
   return draft;

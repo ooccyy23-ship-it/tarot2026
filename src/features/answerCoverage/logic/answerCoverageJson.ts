@@ -12,7 +12,7 @@ import {
   buildAnswerCoverageContentFingerprint,
   normalizeReasonCodes,
   normalizeSecondaryDirections,
-  resolveReadOnlyFunctionalRole,
+  resolveStrictReadOnlyFunctionalRole,
   validateAnswerCoverageDraft,
 } from "./answerCoverageValidation";
 import {
@@ -100,21 +100,32 @@ export function buildGroupAnswerCoverageJsonTemplate(
       const isOpen = rec.recordType === "open_observation" || !rec.questionText.trim();
       const isSpare = !isOpen && isNonQuestionedOrSpareSlot(rec);
       const isNonApplicable = isOpen || isSpare;
-      const lockedRole: RntcFunctionalRoleCode = isNonApplicable
-        ? "UNSPECIFIED"
-        : resolveReadOnlyFunctionalRole(rec.questionText, false);
+      const roleResolution = isNonApplicable
+        ? { role: "UNSPECIFIED" as RntcFunctionalRoleCode }
+        : resolveStrictReadOnlyFunctionalRole({
+            questionText: rec.questionText,
+            isOpenObservation: false,
+            storedFunctionalRole: rec.functionalRole,
+          });
+      const recPrimary = rec.primaryResearchDirection ?? null;
+      const recSecondary = normalizeSecondaryDirections(recPrimary, rec.secondaryResearchDirections);
+      const hasRecDirection = Boolean(recPrimary) || recSecondary.length > 0;
+      const recCodingSource = hasRecDirection
+        ? (isArchived ? ("POST_HOC" as const) : (rec.researchDirectionCodingSource ?? null))
+        : null;
       return {
         observationId: rec.observationCode ?? rec.groupId,
+        recordId: rec.id,
         groupId: rec.groupId,
         questionOrder: rec.questionOrder,
         expectedCardName: rec.normalizedCardName || rec.cardName,
         expectedOrientation: rec.orientation,
         archiveSetId: rec.archiveSetId ?? null,
-        functionalRole: lockedRole,
+        functionalRole: roleResolution.role,
         postHocFunctionalRole: null,
-        primaryResearchDirection: null,
-        secondaryResearchDirections: [] as string[],
-        researchDirectionCodingSource: isArchived ? ("POST_HOC" as const) : null,
+        primaryResearchDirection: recPrimary,
+        secondaryResearchDirections: recSecondary,
+        researchDirectionCodingSource: recCodingSource,
         coverageCode: isNonApplicable ? "AC-X" : "",
         answeredContent: "",
         unansweredContent: "",
@@ -415,19 +426,24 @@ export function previewAnswerCoverageJsonImport(
       || matchedRecord?.observationCode
       || resolvedGroupId;
 
-    // 原始功能位唯讀核對：若可對應到原始題目，以原始題目解析結果為準，不允許覆寫
+    // 原始功能位嚴格唯讀核對：禁止依中文關鍵字或題序推論；原始欄位與題目標記衝突時直接阻擋
     let resolvedFunctionalRole: RntcFunctionalRoleCode =
-      (typeof obj.functionalRole === "string" ? (obj.functionalRole.trim().toUpperCase() as RntcFunctionalRoleCode) : "UNSPECIFIED");
+      (typeof obj.functionalRole === "string" && obj.functionalRole.trim()
+        ? (obj.functionalRole.trim().toUpperCase() as RntcFunctionalRoleCode)
+        : "UNSPECIFIED");
     if (matchedRecord) {
-      const lockedRole = resolveReadOnlyFunctionalRole(
-        matchedRecord.questionText,
-        matchedRecord.recordType === "open_observation",
-      );
-      if (lockedRole !== "UNSPECIFIED" && resolvedFunctionalRole !== "UNSPECIFIED" && resolvedFunctionalRole !== lockedRole) {
-        warnings.push(`匯入功能位（${resolvedFunctionalRole}）與原始鎖定功能位（${lockedRole}）不同，已依唯讀核對原則保留原始功能位 ${lockedRole}。`);
-      }
-      if (lockedRole !== "UNSPECIFIED") {
-        resolvedFunctionalRole = lockedRole;
+      const roleResolution = resolveStrictReadOnlyFunctionalRole({
+        questionText: matchedRecord.questionText,
+        isOpenObservation: matchedRecord.recordType === "open_observation",
+        storedFunctionalRole: matchedRecord.functionalRole,
+      });
+      if (roleResolution.source === "conflict") {
+        matchingErrors.push(roleResolution.conflictMessage ?? "原始功能位欄位與題目明確標記衝突，已阻擋匯入。");
+      } else if (roleResolution.role !== "UNSPECIFIED") {
+        if (resolvedFunctionalRole !== "UNSPECIFIED" && resolvedFunctionalRole !== roleResolution.role) {
+          warnings.push(`匯入功能位（${resolvedFunctionalRole}）與原始鎖定功能位（${roleResolution.role}）不同，已依唯讀核對原則保留原始功能位 ${roleResolution.role}。`);
+        }
+        resolvedFunctionalRole = roleResolution.role;
       }
     }
 

@@ -30,6 +30,11 @@ import { buildOpenObservationGroup, createOpenObservationCode, validateOpenObser
 import { requestGeminiOpenObservationNote } from "../../records/logic/geminiOpenObservation";
 import { tarotRecordStorageErrorMessage } from "../../records/storage/tarotRecordError";
 import { loadGeminiApiKey, loadGeminiModel, saveGeminiApiKey } from "../../timeAnalysis/logic/geminiTimeAnalysis";
+import { ResearchDirectionSelector } from "../../records/components/ResearchDirectionSelector";
+import type {
+  TarotResearchDirectionCode,
+  TarotResearchDirectionCodingSource,
+} from "../../records/types/tarotRecord";
 
 type Props = {
   fixedTime?: string;
@@ -88,6 +93,9 @@ export function FiveCardDrawModule({
   const [openObservationSavedGroupId, setOpenObservationSavedGroupId] = useState<string | null>(null);
   const [openObservationSavedCode, setOpenObservationSavedCode] = useState<string | null>(null);
   const [openObservationError, setOpenObservationError] = useState<string | null>(null);
+  const [primaryResearchDirection, setPrimaryResearchDirection] = useState<TarotResearchDirectionCode | null>(null);
+  const [secondaryResearchDirections, setSecondaryResearchDirections] = useState<TarotResearchDirectionCode[]>([]);
+  const [researchDirectionCodingSource, setResearchDirectionCodingSource] = useState<TarotResearchDirectionCodingSource | null>(null);
   const [recoveryResult, setRecoveryResult] = useState<DrawDraftLoadResult>({ status: "none" });
   const [recoveryResolved, setRecoveryResolved] = useState(false);
   const completionSent = useRef(false);
@@ -159,12 +167,15 @@ export function FiveCardDrawModule({
             : sequenceResult
               ? "sequences_ready"
               : "time_entered",
+        primaryResearchDirection,
+        secondaryResearchDirections,
+        researchDirectionCodingSource,
       });
       setDraftError(null);
     } catch (reason) {
       setDraftError(reason instanceof Error ? `未完成抽牌暫存失敗：${reason.message}` : "未完成抽牌暫存失敗。");
     }
-  }, [allCoinsCompleted, cards, draftContextId, draftQuestionGroupId, draftQuestionGroupName, embedded, isActive, lockedCount, observationDate, onComplete, recoveryResolved, sequenceResult, timeInput, validationIssues, weekday]);
+  }, [allCoinsCompleted, cards, draftContextId, draftQuestionGroupId, draftQuestionGroupName, embedded, isActive, lockedCount, observationDate, onComplete, primaryResearchDirection, recoveryResolved, researchDirectionCodingSource, secondaryResearchDirections, sequenceResult, timeInput, validationIssues, weekday]);
 
   useEffect(() => {
     if (allCoinsCompleted && !onComplete) clearDraftDraw(draftContextId);
@@ -303,6 +314,9 @@ export function FiveCardDrawModule({
     setSequenceCollapsed(false);
     setCoinCollapsed(false);
     setSuccessMessage(null);
+    setPrimaryResearchDirection(null);
+    setSecondaryResearchDirections([]);
+    setResearchDirectionCodingSource(null);
     previousLockedCount.current = 0;
     guideToCoins.current = false;
     completionSent.current = false;
@@ -439,6 +453,9 @@ export function FiveCardDrawModule({
     setValidationIssues(draft.validationIssues);
     setCards(draft.cards);
     setObservationDate(new Date(draft.observationDate));
+    setPrimaryResearchDirection((draft.primaryResearchDirection as TarotResearchDirectionCode | null) ?? null);
+    setSecondaryResearchDirections((draft.secondaryResearchDirections as TarotResearchDirectionCode[] | undefined) ?? []);
+    setResearchDirectionCodingSource(draft.researchDirectionCodingSource ?? null);
     setSettingsCollapsed(Boolean(draft.sequenceResult));
     setSequenceCollapsed(Boolean(draft.sequenceResult));
     setCoinCollapsed(false);
@@ -498,6 +515,9 @@ export function FiveCardDrawModule({
       questions,
       questionGroupId: draftQuestionGroupId,
       questionGroupName: draftQuestionGroupName,
+      primaryResearchDirection,
+      secondaryResearchDirections,
+      researchDirectionCodingSource,
     });
     saveTarotImportDraft({ source: "draw_result", input: "", group });
     window.location.hash = "/import";
@@ -662,6 +682,22 @@ export function FiveCardDrawModule({
           onSubmit={() => void handleCalculate()}
         />
       )}
+      {!embedded ? (
+        <section className="panel" aria-label="抽牌前研究面向事前登記">
+          <ResearchDirectionSelector
+            primary={primaryResearchDirection}
+            secondary={secondaryResearchDirections}
+            codingSource={researchDirectionCodingSource}
+            locked={step1Done}
+            mode="pre_draw"
+            onChange={(next) => {
+              setPrimaryResearchDirection(next.primaryResearchDirection);
+              setSecondaryResearchDirections(next.secondaryResearchDirections);
+              setResearchDirectionCodingSource(next.researchDirectionCodingSource);
+            }}
+          />
+        </section>
+      ) : null}
 
       {successMessage ? <StatusMessage tone="success" message={successMessage} /> : null}
       {operationStatus ? <StatusMessage tone="info" message={operationStatus} /> : null}

@@ -27,6 +27,9 @@ export type DrawDraft = {
   validationIssues: ValidationIssue[];
   cards: DrawCard[];
   progress: "time_entered" | "sequences_ready" | "orientations_in_progress" | "awaiting_save";
+  primaryResearchDirection?: string | null;
+  secondaryResearchDirections?: string[];
+  researchDirectionCodingSource?: "PRE_REGISTERED" | "POST_HOC" | null;
   createdAt: string;
   updatedAt: string;
 };

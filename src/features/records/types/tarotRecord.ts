@@ -5,6 +5,12 @@ export type TarotOrientationLabel = "正位" | "逆位";
 export type TarotRecordImportSource = "draw_result" | "manual_text";
 export type TarotRecordImportSourceFilter = TarotRecordImportSource | "unknown" | "";
 export type TarotRecordType = "questioned" | "open_observation";
+export type TarotResearchDirectionCode =
+  | "D01" | "D02" | "D03" | "D04" | "D05" | "D06"
+  | "D07" | "D08" | "D09" | "D10" | "D11" | "D12";
+export type TarotResearchDirectionCodingSource = "PRE_REGISTERED" | "POST_HOC";
+export type TarotFunctionalRoleCode =
+  | "STATE" | "OBSTACLE" | "CONDITION" | "ACTION" | "VERIFY" | "UNSPECIFIED";
 
 export type ParsedTarotGroup = {
   groupId: string;
@@ -24,6 +30,9 @@ export type ParsedTarotGroup = {
   observationCode?: string;
   drawMethod?: string;
   note?: string;
+  primaryResearchDirection?: TarotResearchDirectionCode | null;
+  secondaryResearchDirections?: TarotResearchDirectionCode[];
+  researchDirectionCodingSource?: TarotResearchDirectionCodingSource | null;
   records: ParsedTarotRecord[];
 };
 
@@ -55,6 +64,10 @@ export type ParsedTarotRecord = {
   orientationLabel: TarotOrientationLabel;
   interpretation?: string;
   archiveSetId?: string;
+  functionalRole?: TarotFunctionalRoleCode;
+  primaryResearchDirection?: TarotResearchDirectionCode | null;
+  secondaryResearchDirections?: TarotResearchDirectionCode[];
+  researchDirectionCodingSource?: TarotResearchDirectionCodingSource | null;
   createdAt: string;
   updatedAt?: string;
 };
@@ -73,6 +86,9 @@ export type TarotRecordGroupSummary = {
   observationCode?: string;
   drawMethod?: string;
   note?: string;
+  primaryResearchDirection?: TarotResearchDirectionCode | null;
+  secondaryResearchDirections?: TarotResearchDirectionCode[];
+  researchDirectionCodingSource?: TarotResearchDirectionCodingSource | null;
   createdAt: string;
   updatedAt?: string;
 };

@@ -3,6 +3,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { tarotCardNames } from "../data/tarotCardCatalog";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { CoolingGovernanceBanner } from "../features/records/components/CoolingGovernanceBanner";
+import { ResearchDirectionSelector } from "../features/records/components/ResearchDirectionSelector";
 import { evaluateCoolingGovernance } from "../features/records/logic/coolingGovernance";
 import { createTarotRecordFingerprint } from "../features/records/logic/tarotRecordFingerprint";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
@@ -281,6 +282,22 @@ export function TarotRecordImportPage() {
                   </table>
                 </div>
                 <datalist id="tarot-card-name-options">{tarotCardNames.map((name) => <option key={name} value={name} />)}</datalist>
+                <ResearchDirectionSelector
+                  primary={draft.primaryResearchDirection ?? null}
+                  secondary={draft.secondaryResearchDirections ?? []}
+                  codingSource={draft.researchDirectionCodingSource ?? null}
+                  locked={draft.importSource === "draw_result"}
+                  mode={draft.importSource === "draw_result" ? "pre_draw" : "post_hoc"}
+                  onChange={(next) => {
+                    setDuplicate(null);
+                    setDraft((current) => current ? {
+                      ...current,
+                      primaryResearchDirection: next.primaryResearchDirection,
+                      secondaryResearchDirections: next.secondaryResearchDirections,
+                      researchDirectionCodingSource: next.researchDirectionCodingSource,
+                    } : current);
+                  }}
+                />
                 <CoolingGovernanceBanner
                   key={`${draft.observationDate}|${draft.observationTime}|${draft.groupTitle}`}
                   report={coolingReport}
