@@ -59,6 +59,45 @@ export function sortTarotRecords(
   return direction === "desc" ? newest : newest.reverse();
 }
 
+export type TarotRecordGroupPageSize = 5 | 10 | 20;
+
+export type GroupedTarotRecords = {
+  groupId: string;
+  records: ParsedTarotRecord[];
+};
+
+export function groupTarotRecords(records: ParsedTarotRecord[]): GroupedTarotRecords[] {
+  const groups = new Map<string, ParsedTarotRecord[]>();
+  records.forEach((record) => {
+    const group = groups.get(record.groupId) ?? [];
+    group.push(record);
+    groups.set(record.groupId, group);
+  });
+  return [...groups.entries()].map(([groupId, groupRecords]) => ({
+    groupId,
+    records: [...groupRecords].sort((left, right) =>
+      (left.position ?? left.questionOrder) - (right.position ?? right.questionOrder)),
+  }));
+}
+
+export function paginateTarotRecordGroups(
+  records: ParsedTarotRecord[],
+  page: number,
+  pageSize: number,
+): { groups: GroupedTarotRecords[]; page: number; totalPages: number; totalGroups: number } {
+  const allGroups = groupTarotRecords(records);
+  const safePageSize = [5, 10, 20].includes(pageSize) ? pageSize : 5;
+  const totalPages = Math.max(1, Math.ceil(allGroups.length / safePageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * safePageSize;
+  return {
+    groups: allGroups.slice(start, start + safePageSize),
+    page: safePage,
+    totalPages,
+    totalGroups: allGroups.length,
+  };
+}
+
 export function paginateTarotRecords(
   records: ParsedTarotRecord[],
   page: number,

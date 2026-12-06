@@ -3,6 +3,7 @@ import type { ParsedTarotRecord } from "../types/tarotRecord";
 import {
   DEFAULT_TAROT_RECORD_FILTERS,
   filterTarotRecords,
+  paginateTarotRecordGroups,
   paginateTarotRecords,
   resolveUniqueGroupId,
   sortTarotRecordsNewest,
@@ -60,6 +61,42 @@ describe("tarot record collection helpers", () => {
     expect(sorted[0].id).toBe("29");
     expect(paginateTarotRecords(sorted, 2, 25)).toMatchObject({ page: 2, totalPages: 2, total: 30 });
     expect(paginateTarotRecords(sorted, 99, 25).records).toHaveLength(5);
+  });
+
+  it("paginates by complete groups (5 groups per page) without splitting mixed 3-card and 5-card spreads", () => {
+    const records: ParsedTarotRecord[] = [];
+    for (let order = 1; order <= 3; order += 1) {
+      records.push(record({
+        id: `G6-0${order}`,
+        groupId: "G6",
+        observationDateTime: "2026-12-06T16:20:00",
+        questionOrder: order,
+      }));
+    }
+    for (let groupIndex = 5; groupIndex >= 1; groupIndex -= 1) {
+      for (let order = 1; order <= 5; order += 1) {
+        records.push(record({
+          id: `G${groupIndex}-0${order}`,
+          groupId: `G${groupIndex}`,
+          observationDateTime: `2026-12-0${groupIndex}T22:00:00`,
+          questionOrder: order,
+        }));
+      }
+    }
+    const sorted = sortTarotRecordsNewest(records);
+    const page1 = paginateTarotRecordGroups(sorted, 1, 5);
+    const page2 = paginateTarotRecordGroups(sorted, 2, 5);
+
+    expect(page1.totalGroups).toBe(6);
+    expect(page1.totalPages).toBe(2);
+    expect(page1.groups).toHaveLength(5);
+    expect(page1.groups[0].groupId).toBe("G6");
+    expect(page1.groups[0].records.map((item) => item.questionOrder)).toEqual([1, 2, 3]);
+    expect(page1.groups[4].groupId).toBe("G2");
+    expect(page1.groups[4].records.map((item) => item.questionOrder)).toEqual([1, 2, 3, 4, 5]);
+    expect(page2.groups).toHaveLength(1);
+    expect(page2.groups[0].groupId).toBe("G1");
+    expect(page2.groups[0].records.map((item) => item.questionOrder)).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("adds an incremental suffix when a group id already exists", async () => {

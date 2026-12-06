@@ -12,7 +12,7 @@ export type TarotRecordViewState = {
   version: 1;
   filters: TarotRecordFilters;
   page: number;
-  pageSize: 25 | 50 | 100;
+  pageSize: 5 | 10 | 20;
   sortDirection: TarotRecordSortDirection;
   scrollY: number;
   restoreOnReturn: boolean;
@@ -146,7 +146,12 @@ export function readTarotRecordViewState(storage: Storage = window.sessionStorag
   try {
     const parsed = JSON.parse(storage.getItem(TAROT_RECORD_VIEW_STATE_KEY) ?? "null") as Partial<TarotRecordViewState> | null;
     if (!parsed || parsed.version !== TAROT_RECORD_VIEW_STATE_VERSION) return null;
-    const pageSize = [25, 50, 100].includes(Number(parsed.pageSize)) ? Number(parsed.pageSize) as 25 | 50 | 100 : 25;
+    const rawPageSize = Number(parsed.pageSize);
+    const pageSize: 5 | 10 | 20 = rawPageSize === 10 || rawPageSize === 50
+      ? 10
+      : rawPageSize === 20 || rawPageSize === 100
+        ? 20
+        : 5;
     return {
       version: 1,
       filters: parsed.filters && typeof parsed.filters === "object"

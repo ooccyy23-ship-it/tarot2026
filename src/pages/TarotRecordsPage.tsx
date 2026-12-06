@@ -10,9 +10,10 @@ import { tarotCardNames } from "../data/tarotCardCatalog";
 import {
   DEFAULT_TAROT_RECORD_FILTERS,
   filterTarotRecords,
-  paginateTarotRecords,
+  paginateTarotRecordGroups,
   sortTarotRecords,
   sortTarotRecordsNewest,
+  type TarotRecordGroupPageSize,
 } from "../features/records/logic/tarotRecordCollection";
 import {
   buildRecordDetailHash,
@@ -95,7 +96,7 @@ export function TarotRecordsPage() {
   const [filters, setFilters] = useState<TarotRecordFilters>(initialFilters);
   const [searchInput, setSearchInput] = useState(initialFilters.keyword);
   const [page, setPage] = useState(shouldRestoreView ? initialView?.page ?? 1 : 1);
-  const [pageSize, setPageSize] = useState<25 | 50 | 100>(initialView?.pageSize ?? 25);
+  const [pageSize, setPageSize] = useState<TarotRecordGroupPageSize>(initialView?.pageSize ?? 5);
   const [sortDirection, setSortDirection] = useState<TarotRecordSortDirection>(initialView?.sortDirection ?? "desc");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
@@ -209,20 +210,8 @@ export function TarotRecordsPage() {
     return baseFilteredRecords.filter((record) =>
       record.recordType !== "open_observation" && parseQuestionRoleTag(record.questionText).roleTag === selectedRoleTag);
   }, [baseFilteredRecords, selectedRoleTag]);
-  const paginated = useMemo(() => paginateTarotRecords(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
-  const groupedPageRecords = useMemo(() => {
-    const groups = new Map<string, ParsedTarotRecord[]>();
-    paginated.records.forEach((record) => {
-      const group = groups.get(record.groupId) ?? [];
-      group.push(record);
-      groups.set(record.groupId, group);
-    });
-    return [...groups.entries()].map(([groupId, groupRecords]) => ({
-      groupId,
-      records: [...groupRecords].sort((left, right) =>
-        (left.position ?? left.questionOrder) - (right.position ?? right.questionOrder)),
-    }));
-  }, [paginated.records]);
+  const paginated = useMemo(() => paginateTarotRecordGroups(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
+  const groupedPageRecords = paginated.groups;
   const recentRecord = useMemo(() => sortTarotRecordsNewest(records)[0], [records]);
   const filteredSummary = useMemo(() => summarizeFilteredRecords(filteredRecords), [filteredRecords]);
 
@@ -728,7 +717,7 @@ export function TarotRecordsPage() {
               </div>
             )}
           />
-        ) : paginated.total === 0 ? (
+        ) : paginated.totalGroups === 0 ? (
           <EmptyState
             title="沒有符合篩選條件的紀錄"
             description="請調整或清除篩選條件；尚未建立資料時可先匯入一個完整題組。"
@@ -860,8 +849,8 @@ export function TarotRecordsPage() {
           </div>
         )}
         <div className="records-pagination">
-          <label>每頁 <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as 25 | 50 | 100); setPage(1); }}><option value="25">25</option><option value="50">50</option><option value="100">100</option></select> 筆</label>
-          <span>第 {paginated.page} / {paginated.totalPages} 頁</span>
+          <label>每頁 <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as TarotRecordGroupPageSize); setPage(1); }}><option value="5">5</option><option value="10">10</option><option value="20">20</option></select> 組題組</label>
+          <span>第 {paginated.page} / {paginated.totalPages} 頁（共 {paginated.totalGroups} 組）</span>
           <div>
             <button className="ghost-button compact-button" type="button" disabled={paginated.page <= 1} onClick={() => setPage((current) => current - 1)}>上一頁</button>
             <button className="ghost-button compact-button" type="button" disabled={paginated.page >= paginated.totalPages} onClick={() => setPage((current) => current + 1)}>下一頁</button>
