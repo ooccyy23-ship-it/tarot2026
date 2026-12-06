@@ -12,6 +12,10 @@ import {
   summarizeGroupAcStatus,
 } from "./answerCoverageMetrics";
 import {
+  buildAcDashboardReport,
+  DEFAULT_AC_DASHBOARD_FILTERS,
+} from "./answerCoverageDashboard";
+import {
   buildGroupAnswerCoverageJsonTemplate,
   commitAnswerCoverageJsonImport,
   previewAnswerCoverageJsonImport,
@@ -715,5 +719,115 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       status: "na",
       label: "AC 不適用",
     });
+  });
+
+  it("builds AC Phase 2 dashboard report with filters, dimensional breakdowns, AR ranking, and dual-AI comparison", () => {
+    const rec1 = makeRecord({
+      id: "D-1",
+      groupId: "GRP-D",
+      questionOrder: 1,
+      questionText: "家庭角色（STATE）｜互動如何？",
+      orientation: "upright",
+      orientationLabel: "正位",
+      primaryResearchDirection: "D10",
+      secondaryResearchDirections: ["D06"],
+      drawMethod: "公平日期時間五序號抽牌",
+    });
+    const rec2 = makeRecord({
+      id: "D-2",
+      groupId: "GRP-D",
+      questionOrder: 2,
+      questionText: "外部阻力（OBSTACLE）｜主要阻力？",
+      orientation: "reversed",
+      orientationLabel: "逆位",
+      primaryResearchDirection: "D10",
+      secondaryResearchDirections: [],
+      drawMethod: "公平日期時間五序號抽牌",
+    });
+    const rec3 = makeRecord({
+      id: "D-3",
+      groupId: "GRP-D",
+      questionOrder: 3,
+      questionText: "自主落實（VERIFY）｜如何辨識？",
+      orientation: "upright",
+      orientationLabel: "正位",
+      drawMethod: "公平日期時間五序號抽牌",
+    });
+
+    appendAnswerCoverageAssessment({
+      observationId: "GRP-D",
+      recordId: "D-1",
+      groupId: "GRP-D",
+      questionOrder: 1,
+      functionalRole: "STATE",
+      primaryResearchDirection: "D10",
+      secondaryResearchDirections: ["D06"],
+      coverageCode: "AC-F",
+      answeredContent: "完整",
+      unansweredContent: "",
+      limitationReasonCodes: [],
+      rationale: "完整回答",
+      evaluator: "chatgpt",
+    });
+    appendAnswerCoverageAssessment({
+      observationId: "GRP-D",
+      recordId: "D-2",
+      groupId: "GRP-D",
+      questionOrder: 2,
+      functionalRole: "OBSTACLE",
+      primaryResearchDirection: "D10",
+      coverageCode: "AC-P",
+      answeredContent: "部分",
+      unansweredContent: "缺對象",
+      limitationReasonCodes: ["AR04", "AR07"],
+      rationale: "部分回答",
+      evaluator: "chatgpt",
+    });
+    appendAnswerCoverageAssessment({
+      observationId: "GRP-D",
+      recordId: "D-2",
+      groupId: "GRP-D",
+      questionOrder: 2,
+      functionalRole: "OBSTACLE",
+      primaryResearchDirection: "D10",
+      coverageCode: "AC-F",
+      answeredContent: "完整",
+      unansweredContent: "",
+      limitationReasonCodes: [],
+      rationale: "Gemini 首評完整",
+      evaluator: "gemini",
+    });
+
+    const report = buildAcDashboardReport({
+      records: [rec1, rec2, rec3],
+      assessments: listAnswerCoverageAssessments(),
+      filters: DEFAULT_AC_DASHBOARD_FILTERS,
+    });
+
+    expect(report.summary.nTotal).toBe(3);
+    expect(report.summary.nEval).toBe(2);
+    expect(report.summary.nValid).toBe(2);
+    expect(report.summary.unassessedCount).toBe(1);
+    expect(report.summary.fullCoverageRatePct).toBe(50);
+    expect(report.reasonRanking.map((r) => r.code)).toEqual(["AR04", "AR07"]);
+    expect(report.byFunctionalRole).toHaveLength(3);
+    expect(report.dualAi.sharedSlotCount).toBe(1);
+    expect(report.dualAi.exactMatchCount).toBe(0);
+    expect(report.dualAi.divergentRows[0]).toMatchObject({
+      groupId: "GRP-D",
+      questionOrder: 2,
+      chatgptCode: "AC-P",
+      geminiCode: "AC-F",
+    });
+
+    // Filtering by functionalRole narrows denominator strictly
+    const verifyOnly = buildAcDashboardReport({
+      records: [rec1, rec2, rec3],
+      assessments: listAnswerCoverageAssessments(),
+      filters: { ...DEFAULT_AC_DASHBOARD_FILTERS, functionalRole: "VERIFY" },
+    });
+    expect(verifyOnly.summary.nTotal).toBe(1);
+    expect(verifyOnly.summary.nValid).toBe(0);
+    expect(verifyOnly.summary.fullCoverageRatePct).toBeNull();
   });
 });

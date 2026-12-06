@@ -24,6 +24,10 @@ export function CrossEraComparisonPage() {
               <span aria-hidden="true">⊞</span>
               <span>跨紀元對照</span>
             </a>
+            <a className="draw-mode-seg-btn" href="#/analytics/ac" role="tab" aria-selected={false}>
+              <span aria-hidden="true">◎</span>
+              <span>AC 回答涵蓋</span>
+            </a>
           </div>
         )}
       />
