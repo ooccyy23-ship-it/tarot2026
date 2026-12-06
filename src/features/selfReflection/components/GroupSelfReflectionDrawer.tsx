@@ -26,8 +26,28 @@ function formatDirectionLabel(code: string | null): string {
 }
 
 function formatRecordTypeLabel(type: string): string {
-  return type === "REALITY_VERIFICATION_SUPPLEMENT" ? "現實驗證補充" : "自我檢核補充";
+  if (type === "REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM") return "現實驗證追加補遺";
+  if (type === "SELF_REFLECTION_SUPPLEMENT_ADDENDUM") return "自我檢核追加補遺";
+  if (type === "REALITY_VERIFICATION_SUPPLEMENT") return "現實驗證補充";
+  return "自我檢核補充";
 }
+
+const UPDATED_SUMMARY_LABELS: Record<string, string> = {
+  total: "總項",
+  explicitRecord: "明確紀錄",
+  unstable: "不穩定",
+  contrary: "相反紀錄",
+  verbalCommitmentOnly: "僅口頭承諾",
+  insufficientData: "資料不足",
+  unanswered: "未填寫",
+  achieved: "能做到",
+  partiallyAchieved: "部分",
+  notAchieved: "未做到",
+  uncertain: "不確定",
+  reportedPresent: "有",
+  reportedAbsent: "無",
+  unknown: "不清楚",
+};
 
 function getCriterionResultTone(result: string): string {
   if (result === "能做到" || result === "有") return "is-ok";
@@ -156,7 +176,7 @@ export function GroupSelfReflectionDrawer({ groupId, observationCode, returnHash
           {importOpen ? (
             <div className="srf-import-box">
               <label className="ac-field">
-                <span>貼上 SELF_REFLECTION_SUPPLEMENT 或 REALITY_VERIFICATION_SUPPLEMENT JSON（僅存本機並隨完整備份匯出，絕不修改原始 AC 與時間窗口）</span>
+                <span>貼上 SELF_REFLECTION / REALITY_VERIFICATION 或其 _ADDENDUM JSON（追加式存於本機並隨完整備份匯出，絕不覆寫原始紀錄、AC 或時間窗口）</span>
                 <textarea
                   rows={6}
                   value={rawJson}
@@ -248,26 +268,89 @@ export function GroupSelfReflectionDrawer({ groupId, observationCode, returnHash
                     </div>
                   ) : null}
 
-                  <div className="srf-criteria-box">
-                    <div className="srf-criteria-head">
-                      <h4>{item.recordType === "REALITY_VERIFICATION_SUPPLEMENT" ? `現實行為檢核（${item.criteria.length} 項）` : `本人認知基準檢核（${item.criteria.length} 項）`}</h4>
-                      {item.summary ? (
-                        <span className="srf-pill is-ok">{formatSummaryLine(item.summary)}</span>
+                  {item.criterionContent ? (
+                    <div className="srf-criteria-box">
+                      <div className="srf-criteria-head">
+                        <h4>
+                          追加補遺項目
+                          {item.criterionOrder ? `（第 ${String(item.criterionOrder).padStart(2, "0")} 題）` : ""}
+                        </h4>
+                        {item.preserveOriginalRecord !== false ? (
+                          <span className="srf-pill is-posthoc">保留原始紀錄（Append-Only）</span>
+                        ) : null}
+                      </div>
+                      <div className="srf-addendum-delta">
+                        <p>{item.criterionContent}</p>
+                        <div className="srf-addendum-transition">
+                          <span className="srf-pill is-muted">原紀錄：{item.originalResult || "—"}</span>
+                          <span aria-hidden="true">→</span>
+                          <span className="srf-pill is-self">追加補充：{item.supplementedResult || "—"}</span>
+                        </div>
+                        {item.additionalDetails ? (
+                          <small className="srf-evidence-tag">補充細節：{item.additionalDetails}</small>
+                        ) : null}
+                      </div>
+                      {item.updatedSummary ? (
+                        <div className="srf-limits-list">
+                          {Object.entries(item.updatedSummary).map(([key, count]) => (
+                            <span className="srf-limit-tag" key={key}>
+                              {UPDATED_SUMMARY_LABELS[key] ?? key}：{count}
+                            </span>
+                          ))}
+                        </div>
                       ) : null}
                     </div>
-                    <div className="srf-criteria-grid">
-                      {item.criteria.map((c) => (
-                        <div className="srf-criterion-item" key={`${item.supplementId}-${c.questionOrder}`}>
-                          <div>
-                            <strong className="srf-criterion-num">{String(c.questionOrder).padStart(2, "0")}</strong>
-                            <span>{c.content}</span>
-                            {c.evidenceType ? <small className="srf-evidence-tag">{c.evidenceType}</small> : null}
+                  ) : null}
+
+                  {item.criteria.length > 0 ? (
+                    <div className="srf-criteria-box">
+                      <div className="srf-criteria-head">
+                        <h4>{item.recordType.startsWith("REALITY_VERIFICATION") ? `現實行為檢核（${item.criteria.length} 項）` : `本人認知基準檢核（${item.criteria.length} 項）`}</h4>
+                        {item.summary ? (
+                          <span className="srf-pill is-ok">{formatSummaryLine(item.summary)}</span>
+                        ) : null}
+                      </div>
+                      <div className="srf-criteria-grid">
+                        {item.criteria.map((c) => (
+                          <div className="srf-criterion-item" key={`${item.supplementId}-${c.questionOrder}`}>
+                            <div>
+                              <strong className="srf-criterion-num">{String(c.questionOrder).padStart(2, "0")}</strong>
+                              <span>{c.content}</span>
+                              {c.evidenceType ? <small className="srf-evidence-tag">{c.evidenceType}</small> : null}
+                            </div>
+                            <span className={`srf-pill ${getCriterionResultTone(c.result)}`}>{c.result || "—"}</span>
                           </div>
-                          <span className={`srf-pill ${getCriterionResultTone(c.result)}`}>{c.result || "—"}</span>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  ) : null}
+
+                  {item.exploratoryFinding ? (
+                    <div className="srf-scenario-box">
+                      <div className="srf-criteria-head">
+                        <h4>探索性發現：{item.exploratoryFinding.name}</h4>
+                        <div className="srf-scenario-badges">
+                          <span className="srf-pill is-posthoc">{item.exploratoryFinding.registrationSource}</span>
+                          <span className="srf-pill is-self">{item.exploratoryFinding.status}</span>
+                          {!item.exploratoryFinding.causalityEstablished ? <span className="srf-pill is-muted">未建立因果</span> : null}
+                          {!item.exploratoryFinding.isFixedNConstruct ? <span className="srf-pill is-muted">非固定 N 構念</span> : null}
+                        </div>
+                      </div>
+                      {item.exploratoryFinding.description ? (
+                        <p className="srf-finding-desc">{item.exploratoryFinding.description}</p>
+                      ) : null}
+                      {item.alternativeExplanations && item.alternativeExplanations.length > 0 ? (
+                        <div className="srf-limits-wrap">
+                          <small>保留之競爭解釋（{item.alternativeExplanations.length} 項）：</small>
+                          <div className="srf-limits-list">
+                            {item.alternativeExplanations.map((exp) => (
+                              <span className="srf-limit-tag" key={exp}>{exp}</span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   {((item.scenarioAssessment && item.scenarioAssessment.length > 0) || item.additionalScenario) ? (
                     <div className="srf-scenario-box">

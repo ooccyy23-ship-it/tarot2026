@@ -9018,3 +9018,28 @@ a.draw-mode-seg-btn {
     gap: 0.45rem;
   }
 }
+
+/* Supplement Addendum delta & exploratory finding */
+.srf-addendum-delta {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(21, 31, 54, 0.72);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+}
+
+.srf-addendum-delta p,
+.srf-finding-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.srf-addendum-transition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-muted, #9aa5bf);
+}

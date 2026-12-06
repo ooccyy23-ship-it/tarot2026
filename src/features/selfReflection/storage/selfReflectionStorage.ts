@@ -7,13 +7,21 @@ import type {
   SelfReflectionSummary,
   SelfReflectionSupplement,
   SelfReflectionWindowSnapshot,
+  SupplementExploratoryFinding,
   SupplementRecordType,
 } from "../types/selfReflection";
 
 const SUPPORTED_RECORD_TYPES = new Set<SupplementRecordType>([
   "SELF_REFLECTION_SUPPLEMENT",
   "REALITY_VERIFICATION_SUPPLEMENT",
+  "REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM",
+  "SELF_REFLECTION_SUPPLEMENT_ADDENDUM",
 ]);
+
+function isAddendumType(type: SupplementRecordType): boolean {
+  return type === "REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM"
+    || type === "SELF_REFLECTION_SUPPLEMENT_ADDENDUM";
+}
 
 const STORAGE_KEY = "tarot2026:self-reflection-supplements:v1";
 export const SELF_REFLECTION_CHANGED_EVENT = "tarot:self-reflection-changed";
@@ -52,6 +60,14 @@ function buildFingerprint(draft: SelfReflectionDraftInput): string {
     sdir: draft.secondaryResearchDirections ?? [],
     win: draft.window ?? null,
     crit: draft.criteria.map((c) => [c.questionOrder, c.content.trim(), c.result.trim(), c.evidenceType ?? ""]),
+    addOrder: draft.criterionOrder ?? null,
+    addContent: (draft.criterionContent ?? "").trim(),
+    addOrig: (draft.originalResult ?? "").trim(),
+    addSupp: (draft.supplementedResult ?? "").trim(),
+    addDetails: (draft.additionalDetails ?? "").trim(),
+    updSum: draft.updatedSummary ?? null,
+    exp: draft.exploratoryFinding ?? null,
+    altExp: draft.alternativeExplanations ?? [],
     scen: draft.scenarioAssessment ?? [],
     addScen: draft.additionalScenario ?? null,
     interp: draft.provisionalInterpretation.trim(),
@@ -131,11 +147,12 @@ export function previewSelfReflectionJsonImport(
     const obj = entry as Record<string, unknown>;
     const rawType = typeof obj.recordType === "string" ? obj.recordType.trim() : "";
     if (!SUPPORTED_RECORD_TYPES.has(rawType as SupplementRecordType)) {
-      errors.push(`${prefix}recordType 必須為 "SELF_REFLECTION_SUPPLEMENT" 或 "REALITY_VERIFICATION_SUPPLEMENT"（目前為 "${rawType || "空"}"）。`);
+      errors.push(`${prefix}recordType 不受支援（目前為 "${rawType || "空"}"），請使用 SELF_REFLECTION_SUPPLEMENT / REALITY_VERIFICATION_SUPPLEMENT 或其 _ADDENDUM 類型。`);
     }
     const recordType: SupplementRecordType = SUPPORTED_RECORD_TYPES.has(rawType as SupplementRecordType)
       ? (rawType as SupplementRecordType)
       : "SELF_REFLECTION_SUPPLEMENT";
+    const isAddendum = isAddendumType(recordType);
 
     const relatedObservationId = typeof obj.relatedObservationId === "string" ? obj.relatedObservationId.trim() : "";
     if (!relatedObservationId) {
@@ -160,9 +177,54 @@ export function previewSelfReflectionJsonImport(
       const questionOrder = Number.isInteger(c.questionOrder) ? Number(c.questionOrder) : cIdx + 1;
       if (content) criteria.push({ questionOrder, content, result, ...(evidenceType ? { evidenceType } : {}) });
     });
-    if (criteria.length === 0) {
+    const criterionOrder = Number.isInteger(obj.criterionOrder) ? Number(obj.criterionOrder) : null;
+    const criterionContent = typeof obj.criterionContent === "string" ? obj.criterionContent.trim() : "";
+    const originalResult = typeof obj.originalResult === "string" ? obj.originalResult.trim() : "";
+    const supplementedResult = typeof obj.supplementedResult === "string" ? obj.supplementedResult.trim() : "";
+    const additionalDetails = typeof obj.additionalDetails === "string" && obj.additionalDetails.trim()
+      ? obj.additionalDetails.trim()
+      : null;
+    const preserveOriginalRecord = obj.preserveOriginalRecord !== false;
+
+    if (isAddendum) {
+      if (criteria.length === 0 && (!criterionContent || !supplementedResult)) {
+        errors.push(`${prefix}追加補遺紀錄須提供 criterionContent 與 supplementedResult（或 criteria）。`);
+      }
+    } else if (criteria.length === 0) {
       errors.push(`${prefix}criteria 至少須包含 1 項檢核項目。`);
     }
+
+    let updatedSummary: Record<string, number> | null = null;
+    if (obj.updatedSummary && typeof obj.updatedSummary === "object" && !Array.isArray(obj.updatedSummary)) {
+      const entries: Array<[string, number]> = [];
+      for (const [k, v] of Object.entries(obj.updatedSummary as Record<string, unknown>)) {
+        if (typeof v === "number" && Number.isFinite(v)) entries.push([k, v]);
+      }
+      if (entries.length > 0) updatedSummary = Object.fromEntries(entries);
+    }
+
+    let exploratoryFinding: SupplementExploratoryFinding | null = null;
+    if (obj.exploratoryFinding && typeof obj.exploratoryFinding === "object" && !Array.isArray(obj.exploratoryFinding)) {
+      const e = obj.exploratoryFinding as Record<string, unknown>;
+      exploratoryFinding = {
+        name: typeof e.name === "string" ? e.name.trim() : "",
+        status: typeof e.status === "string" ? e.status.trim() : "EXPLORATORY",
+        registrationSource: typeof e.registrationSource === "string" ? e.registrationSource.trim() : "POST_HOC",
+        description: typeof e.description === "string" ? e.description.trim() : "",
+        causalityEstablished: Boolean(e.causalityEstablished),
+        isFixedNConstruct: Boolean(e.isFixedNConstruct),
+      };
+    }
+
+    const alternativeExplanations = Array.isArray(obj.alternativeExplanations)
+      ? obj.alternativeExplanations.filter((v): v is string => typeof v === "string" && Boolean(v.trim())).map((v) => v.trim())
+      : [];
+
+    const unverifiedDimensions = {
+      ...(typeof obj.currentPsychologicalState === "string" ? { currentPsychologicalState: obj.currentPsychologicalState.trim() } : {}),
+      ...(typeof obj.currentRepairIntention === "string" ? { currentRepairIntention: obj.currentRepairIntention.trim() } : {}),
+      ...(typeof obj.behavioralTransformation === "string" ? { behavioralTransformation: obj.behavioralTransformation.trim() } : {}),
+    };
 
     let windowSnap: SelfReflectionWindowSnapshot | null = null;
     if (obj.window && typeof obj.window === "object" && !Array.isArray(obj.window)) {
@@ -252,6 +314,18 @@ export function previewSelfReflectionJsonImport(
       window: windowSnap,
       criteria,
       summary: summarySnap,
+      ...(isAddendum ? {
+        criterionOrder,
+        criterionContent,
+        originalResult,
+        supplementedResult,
+        additionalDetails,
+        preserveOriginalRecord,
+      } : {}),
+      ...(updatedSummary ? { updatedSummary } : {}),
+      ...(exploratoryFinding ? { exploratoryFinding } : {}),
+      ...(alternativeExplanations.length > 0 ? { alternativeExplanations } : {}),
+      ...(Object.keys(unverifiedDimensions).length > 0 ? { unverifiedDimensions } : {}),
       ...(scenarioAssessment.length > 0 ? { scenarioAssessment } : {}),
       ...(additionalScenario ? { additionalScenario } : {}),
       originalAC: originalAcSnap,

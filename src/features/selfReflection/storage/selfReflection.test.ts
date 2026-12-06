@@ -115,4 +115,52 @@ describe("selfReflectionStorage", () => {
     expect(stored[0].additionalScenario?.scenarioId).toBe("E");
     expect(stored[0].realityConclusion).toContain("家庭反對");
   });
+
+  it("supports REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM in append-only mode without overwriting original records", () => {
+    const addendumJson = JSON.stringify({
+      relatedObservationId: "GRP-20261206-2113",
+      recordType: "REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM",
+      assessmentDate: "2026-12-06",
+      assessmentStage: "POST_HOC",
+      dataSource: "USER_HISTORICAL_BEHAVIORAL_SELF_REPORT",
+      independentlyVerified: false,
+      criterionOrder: 4,
+      criterionContent: "對方曾主動提出不同於過去的溝通或相處方式。",
+      originalResult: "未填寫",
+      supplementedResult: "只有道歉或口頭承諾",
+      additionalDetails: null,
+      preserveOriginalRecord: true,
+      updatedSummary: { total: 6, explicitRecord: 0, unstable: 3, contrary: 0, verbalCommitmentOnly: 1, insufficientData: 2, unanswered: 0 },
+      originalAC: { "AC-F": 2, "AC-P": 3, "AC-N": 0, "AC-U": 0, "AC-X": 0, fullCoverageRate: 0.4, modified: false },
+      exploratoryFinding: {
+        name: "責任表達與具體修復方案之間的落差",
+        status: "EXPLORATORY",
+        registrationSource: "POST_HOC",
+        description: "改善表達主要停留於道歉或口頭承諾。",
+        causalityEstablished: false,
+        isFixedNConstruct: false,
+      },
+      alternativeExplanations: ["缺乏具體修復方法", "不願承擔持續改善成本"],
+      currentPsychologicalState: "UNVERIFIED",
+      currentRepairIntention: "UNVERIFIED",
+      behavioralTransformation: "UNVERIFIED",
+      limitations: ["未補充具體對話或事件紀錄"],
+      handlingRecommendation: "保留競爭解釋。",
+    });
+
+    const preview = previewSelfReflectionJsonImport(addendumJson, ["GRP-20261206-2113"]);
+    expect(preview.valid).toBe(true);
+    expect(preview.newCount).toBe(1);
+    expect(commitSelfReflectionJsonImport(preview)).toEqual({ added: 1, duplicateSkipped: 0 });
+
+    const stored = listSelfReflectionsForObservation("GRP-20261206-2113");
+    expect(stored).toHaveLength(1);
+    expect(stored[0].recordType).toBe("REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM");
+    expect(stored[0].criterionOrder).toBe(4);
+    expect(stored[0].originalResult).toBe("未填寫");
+    expect(stored[0].supplementedResult).toBe("只有道歉或口頭承諾");
+    expect(stored[0].exploratoryFinding?.name).toBe("責任表達與具體修復方案之間的落差");
+    expect(stored[0].alternativeExplanations).toHaveLength(2);
+    expect(stored[0].updatedSummary?.verbalCommitmentOnly).toBe(1);
+  });
 });

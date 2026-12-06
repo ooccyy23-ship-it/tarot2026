@@ -1,6 +1,8 @@
 export type SupplementRecordType =
   | "SELF_REFLECTION_SUPPLEMENT"
-  | "REALITY_VERIFICATION_SUPPLEMENT";
+  | "REALITY_VERIFICATION_SUPPLEMENT"
+  | "REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM"
+  | "SELF_REFLECTION_SUPPLEMENT_ADDENDUM";
 
 export type SelfReflectionWindowSnapshot = {
   number: number;
@@ -43,6 +45,15 @@ export type RealityAdditionalScenario = {
   causalityEstablished: boolean;
 };
 
+export type SupplementExploratoryFinding = {
+  name: string;
+  status: string;
+  registrationSource: string;
+  description: string;
+  causalityEstablished: boolean;
+  isFixedNConstruct: boolean;
+};
+
 export type SelfReflectionOriginalAcSnapshot = {
   "AC-F": number;
   "AC-P": number;
@@ -68,6 +79,21 @@ export type SelfReflectionSupplement = {
   window?: SelfReflectionWindowSnapshot | null;
   criteria: SelfReflectionCriterion[];
   summary?: SelfReflectionSummary | null;
+  /** Addendum-specific fields (Append-Only; never overwrites original record) */
+  criterionOrder?: number | null;
+  criterionContent?: string;
+  originalResult?: string;
+  supplementedResult?: string;
+  additionalDetails?: string | null;
+  preserveOriginalRecord?: boolean;
+  updatedSummary?: Record<string, number> | null;
+  exploratoryFinding?: SupplementExploratoryFinding | null;
+  alternativeExplanations?: string[];
+  unverifiedDimensions?: {
+    currentPsychologicalState?: string;
+    currentRepairIntention?: string;
+    behavioralTransformation?: string;
+  };
   scenarioAssessment?: RealityScenarioAssessment[];
   additionalScenario?: RealityAdditionalScenario | null;
   originalAC?: SelfReflectionOriginalAcSnapshot | null;
