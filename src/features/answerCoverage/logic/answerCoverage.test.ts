@@ -5,9 +5,11 @@ import { inspectTarotBackupJson } from "../../records/logic/inspectBackupJson";
 import { createTarotBackupPayload, serializeTarotBackupJson } from "../../records/logic/tarotRecordBackup";
 import { AC_RULE_VERSION, RNTC_RESEARCH_DIRECTIONS } from "../types/answerCoverage";
 import {
+  buildAcSlotEvaluatorMap,
   calculateAnswerCoverageSummary,
   compareDualAiInitialAssessments,
   formatAcPercentage,
+  summarizeGroupAcStatus,
 } from "./answerCoverageMetrics";
 import {
   buildGroupAnswerCoverageJsonTemplate,
@@ -632,6 +634,86 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       primaryResearchDirection: null,
       secondaryResearchDirections: [],
       researchDirectionCodingSource: null,
+    });
+  });
+
+  it("summarizes per-group AC completion status for records list badges (unassessed / partial / complete / dual-AI / open)", () => {
+    const slots = [
+      makeRecord({ id: "G-1-01", groupId: "G-1", questionOrder: 1 }),
+      makeRecord({ id: "G-1-02", groupId: "G-1", questionOrder: 2 }),
+      makeRecord({ id: "G-1-03", groupId: "G-1", questionOrder: 3 }),
+    ];
+
+    expect(summarizeGroupAcStatus(slots, buildAcSlotEvaluatorMap([]))).toMatchObject({
+      status: "unassessed",
+      label: "未評估 AC",
+    });
+
+    appendAnswerCoverageAssessment({
+      observationId: "G-1",
+      recordId: "G-1-01",
+      groupId: "G-1",
+      questionOrder: 1,
+      functionalRole: "STATE",
+      coverageCode: "AC-F",
+      answeredContent: "完整",
+      unansweredContent: "",
+      limitationReasonCodes: [],
+      rationale: "第1題完成",
+      evaluator: "chatgpt",
+    });
+    expect(summarizeGroupAcStatus(slots, buildAcSlotEvaluatorMap(listAnswerCoverageAssessments()))).toMatchObject({
+      status: "partial",
+      label: "AC 進行中 1/3",
+    });
+
+    for (const order of [2, 3]) {
+      appendAnswerCoverageAssessment({
+        observationId: "G-1",
+        recordId: `G-1-0${order}`,
+        groupId: "G-1",
+        questionOrder: order,
+        functionalRole: "STATE",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: `第${order}題完成`,
+        evaluator: "chatgpt",
+      });
+    }
+    expect(summarizeGroupAcStatus(slots, buildAcSlotEvaluatorMap(listAnswerCoverageAssessments()))).toMatchObject({
+      status: "complete",
+      isDualAiComplete: false,
+      label: "✓ 已完成 AC 3/3",
+    });
+
+    // Adding Gemini assessments on all 3 slots upgrades label to dual-AI complete
+    for (const order of [1, 2, 3]) {
+      appendAnswerCoverageAssessment({
+        observationId: "G-1",
+        recordId: `G-1-0${order}`,
+        groupId: "G-1",
+        questionOrder: order,
+        functionalRole: "STATE",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: `Gemini 第${order}題完成`,
+        evaluator: "gemini",
+      });
+    }
+    expect(summarizeGroupAcStatus(slots, buildAcSlotEvaluatorMap(listAnswerCoverageAssessments()))).toMatchObject({
+      status: "complete",
+      isDualAiComplete: true,
+      label: "✓ AC 雙評 3/3",
+    });
+
+    const openSlots = [makeRecord({ id: "OPEN-1", groupId: "OPEN", recordType: "open_observation", questionText: "" })];
+    expect(summarizeGroupAcStatus(openSlots, buildAcSlotEvaluatorMap([]))).toMatchObject({
+      status: "na",
+      label: "AC 不適用",
     });
   });
 });

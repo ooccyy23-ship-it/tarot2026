@@ -50,7 +50,15 @@ import {
 } from "../features/records/storage/backupReminderStorage";
 import { loadRngAuditSummary } from "../features/draw/storage/rngAuditStorage";
 import { fetchCloudRngAuditSummary } from "../features/draw/storage/rngAuditCloudSync";
-import { listAnswerCoverageAssessments } from "../features/answerCoverage/storage/answerCoverageStorage";
+import {
+  AC_ASSESSMENTS_CHANGED_EVENT,
+  listAnswerCoverageAssessments,
+} from "../features/answerCoverage/storage/answerCoverageStorage";
+import {
+  buildAcSlotEvaluatorMap,
+  summarizeGroupAcStatus,
+  type GroupAcCompletionStatus,
+} from "../features/answerCoverage/logic/answerCoverageMetrics";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
 import { ArchiveManagerPanel } from "../features/archive/components/ArchiveManagerPanel";
 import { EraFilterDropdown } from "../features/archive/components/EraFilterDropdown";
@@ -102,6 +110,8 @@ export function TarotRecordsPage() {
   const [editingId, setEditingId] = useState("");
   const [editFields, setEditFields] = useState<TarotRecordEditableFields | null>(null);
   const [selectedRoleTag, setSelectedRoleTag] = useState("");
+  const [acStatusFilter, setAcStatusFilter] = useState<GroupAcCompletionStatus | "">("");
+  const [acAssessments, setAcAssessments] = useState(() => listAnswerCoverageAssessments());
   const [copiedGroupId, setCopiedGroupId] = useState("");
   const copyResetTimer = useRef<number | null>(null);
 
@@ -140,6 +150,16 @@ export function TarotRecordsPage() {
     return () => {
       active = false;
       unsub();
+    };
+  }, []);
+
+  useEffect(() => {
+    const refreshAc = () => setAcAssessments(listAnswerCoverageAssessments());
+    window.addEventListener(AC_ASSESSMENTS_CHANGED_EVENT, refreshAc);
+    window.addEventListener("storage", refreshAc);
+    return () => {
+      window.removeEventListener(AC_ASSESSMENTS_CHANGED_EVENT, refreshAc);
+      window.removeEventListener("storage", refreshAc);
     };
   }, []);
 
@@ -205,11 +225,36 @@ export function TarotRecordsPage() {
         tone: getQuestionRoleTone(tag),
       }));
   }, [baseFilteredRecords]);
+  const acSlotEvaluatorMap = useMemo(() => buildAcSlotEvaluatorMap(acAssessments), [acAssessments]);
+  const fullGroupRecordsByGroupId = useMemo(() => {
+    const map = new Map<string, ParsedTarotRecord[]>();
+    records.forEach((record) => {
+      const list = map.get(record.groupId) ?? [];
+      list.push(record);
+      map.set(record.groupId, list);
+    });
+    return map;
+  }, [records]);
   const filteredRecords = useMemo(() => {
-    if (!selectedRoleTag) return baseFilteredRecords;
-    return baseFilteredRecords.filter((record) =>
-      record.recordType !== "open_observation" && parseQuestionRoleTag(record.questionText).roleTag === selectedRoleTag);
-  }, [baseFilteredRecords, selectedRoleTag]);
+    let list = selectedRoleTag
+      ? baseFilteredRecords.filter((record) =>
+          record.recordType !== "open_observation" && parseQuestionRoleTag(record.questionText).roleTag === selectedRoleTag)
+      : baseFilteredRecords;
+    if (acStatusFilter) {
+      const matchingGroupIds = new Set<string>();
+      const seenGroups = new Set<string>();
+      for (const rec of list) {
+        if (seenGroups.has(rec.groupId)) continue;
+        seenGroups.add(rec.groupId);
+        const fullGroup = fullGroupRecordsByGroupId.get(rec.groupId) ?? [rec];
+        if (summarizeGroupAcStatus(fullGroup, acSlotEvaluatorMap).status === acStatusFilter) {
+          matchingGroupIds.add(rec.groupId);
+        }
+      }
+      list = list.filter((rec) => matchingGroupIds.has(rec.groupId));
+    }
+    return list;
+  }, [acSlotEvaluatorMap, acStatusFilter, baseFilteredRecords, fullGroupRecordsByGroupId, selectedRoleTag]);
   const paginated = useMemo(() => paginateTarotRecordGroups(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
   const groupedPageRecords = paginated.groups;
   const recentRecord = useMemo(() => sortTarotRecordsNewest(records)[0], [records]);
@@ -253,6 +298,7 @@ export function TarotRecordsPage() {
     setFilters(DEFAULT_TAROT_RECORD_FILTERS);
     setSearchInput("");
     setSelectedRoleTag("");
+    setAcStatusFilter("");
     setPage(1);
   };
 
@@ -612,6 +658,17 @@ export function TarotRecordsPage() {
             </select>
             <select
               className="records-inline-select"
+              aria-label="AC 評估狀態"
+              value={acStatusFilter}
+              onChange={(event) => { setAcStatusFilter(event.target.value as GroupAcCompletionStatus | ""); setPage(1); }}
+            >
+              <option value="">全部 AC 狀態</option>
+              <option value="unassessed">未評估 AC</option>
+              <option value="partial">AC 進行中</option>
+              <option value="complete">已完成 AC</option>
+            </select>
+            <select
+              className="records-inline-select"
               aria-label="日期排序"
               value={sortDirection}
               onChange={(event) => { setSortDirection(event.target.value as TarotRecordSortDirection); setPage(1); }}
@@ -731,6 +788,8 @@ export function TarotRecordsPage() {
               const isArchivedReadOnly = isReadOnlyEra || Boolean(summary.archiveSetId);
               const observationTitle = isOpenObservation ? summary.observationCode ?? "無題觀測" : summary.groupTitle;
               const detailHash = buildRecordDetailHash(groupId, buildRecordsHash(filters, containedCardNames));
+              const fullGroupForAc = fullGroupRecordsByGroupId.get(groupId) ?? groupRecords;
+              const acStatus = summarizeGroupAcStatus(fullGroupForAc, acSlotEvaluatorMap);
               return (
                 <article className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}`} key={groupId}>
                   <header className="records-observation-card-header">
@@ -738,6 +797,14 @@ export function TarotRecordsPage() {
                       <div className="records-observation-meta">
                         <RecordTypeBadge recordType={summary.recordType} />
                         {summary.archiveSetId ? <span className="status-chip pending">歷史封存（唯讀）</span> : <ImportSourceBadge importSource={summary.importSource} />}
+                        <a
+                          className={`records-ac-badge is-${acStatus.status}`}
+                          href={detailHash}
+                          onClick={markDetailNavigation}
+                          title={acStatus.tooltip}
+                        >
+                          {acStatus.label}
+                        </a>
                         <span>{formatDateForDisplay(summary.observationDate)}</span>
                         <span>{summary.observationTime}</span>
                       </div>

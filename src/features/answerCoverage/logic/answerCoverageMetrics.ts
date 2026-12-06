@@ -183,3 +183,111 @@ export function compareDualAiInitialAssessments(
 export function formatAcPercentage(value: number | null): string {
   return value === null ? "不適用" : `${value.toFixed(1)}%`;
 }
+
+export type GroupAcCompletionStatus = "complete" | "partial" | "unassessed" | "na";
+
+export type GroupAcStatusSummary = {
+  status: GroupAcCompletionStatus;
+  totalSlots: number;
+  assessedSlots: number;
+  chatgptSlots: number;
+  geminiSlots: number;
+  humanSlots: number;
+  isDualAiComplete: boolean;
+  label: string;
+  tooltip: string;
+};
+
+export function buildAcSlotEvaluatorMap(
+  assessments: ReadonlyArray<AnswerCoverageAssessment>,
+): Map<string, Set<AnswerCoverageEvaluator>> {
+  const map = new Map<string, Set<AnswerCoverageEvaluator>>();
+  for (const item of assessments) {
+    const key = makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId);
+    let set = map.get(key);
+    if (!set) {
+      set = new Set<AnswerCoverageEvaluator>();
+      map.set(key, set);
+    }
+    set.add(item.evaluator);
+  }
+  return map;
+}
+
+export function summarizeGroupAcStatus(
+  groupRecords: ReadonlyArray<{ id: string; archiveSetId?: string | null; recordType?: string }>,
+  slotEvaluatorMap: ReadonlyMap<string, ReadonlySet<AnswerCoverageEvaluator>>,
+): GroupAcStatusSummary {
+  const totalSlots = groupRecords.length;
+  const isOpenObservation = groupRecords[0]?.recordType === "open_observation";
+  let assessedSlots = 0;
+  let chatgptSlots = 0;
+  let geminiSlots = 0;
+  let humanSlots = 0;
+
+  for (const rec of groupRecords) {
+    const evaluators = slotEvaluatorMap.get(makeAnswerCoverageSlotKey(rec.id, rec.archiveSetId ?? null));
+    if (!evaluators || evaluators.size === 0) continue;
+    assessedSlots += 1;
+    if (evaluators.has("chatgpt")) chatgptSlots += 1;
+    if (evaluators.has("gemini")) geminiSlots += 1;
+    if (evaluators.has("human")) humanSlots += 1;
+  }
+
+  const isDualAiComplete = totalSlots > 0 && chatgptSlots === totalSlots && geminiSlots === totalSlots;
+  const detailText = `ChatGPT ${chatgptSlots}/${totalSlots} · Gemini ${geminiSlots}/${totalSlots}${humanSlots > 0 ? ` · 人工 ${humanSlots}/${totalSlots}` : ""}`;
+
+  if (isOpenObservation && assessedSlots === 0) {
+    return {
+      status: "na",
+      totalSlots,
+      assessedSlots,
+      chatgptSlots,
+      geminiSlots,
+      humanSlots,
+      isDualAiComplete: false,
+      label: "AC 不適用",
+      tooltip: "無題觀測不適用有題回答涵蓋評估",
+    };
+  }
+
+  if (assessedSlots === 0) {
+    return {
+      status: "unassessed",
+      totalSlots,
+      assessedSlots,
+      chatgptSlots,
+      geminiSlots,
+      humanSlots,
+      isDualAiComplete: false,
+      label: "未評估 AC",
+      tooltip: "尚未建立任何 AC 評估（點擊前往詳情頁建立或批次匯入 AC JSON）",
+    };
+  }
+
+  if (assessedSlots < totalSlots) {
+    return {
+      status: "partial",
+      totalSlots,
+      assessedSlots,
+      chatgptSlots,
+      geminiSlots,
+      humanSlots,
+      isDualAiComplete: false,
+      label: `AC 進行中 ${assessedSlots}/${totalSlots}`,
+      tooltip: `已完成 ${assessedSlots}/${totalSlots} 題 AC 評估（${detailText}）`,
+    };
+  }
+
+  return {
+    status: "complete",
+    totalSlots,
+    assessedSlots,
+    chatgptSlots,
+    geminiSlots,
+    humanSlots,
+    isDualAiComplete,
+    label: isDualAiComplete ? `✓ AC 雙評 ${totalSlots}/${totalSlots}` : `✓ 已完成 AC ${totalSlots}/${totalSlots}`,
+    tooltip: `已完成全部 ${totalSlots} 題 AC 評估（${detailText}）`,
+  };
+}
