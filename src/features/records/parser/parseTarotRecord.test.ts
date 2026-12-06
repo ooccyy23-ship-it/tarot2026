@@ -64,6 +64,33 @@ describe("parseTarotRecordText", () => {
     expect(() => parseTarotRecordText(standardText.replace("115/8/5 23:02", ""))).toThrow("找不到日期時間");
   });
 
+  it("parses a three-question group (three-card spread) into three records", () => {
+    const threeCardText = `三牌陣觀測｜近期互動核心
+
+1.目前狀態（STATE）？聖杯2正位
+2.主要阻礙（OBSTACLE）？寶劍4逆位
+3.突破條件（CONDITION）？節制正位
+
+2026/12/06 16:15`;
+    const group = parseTarotRecordText(threeCardText);
+    expect(group.groupId).toBe("GRP-20261206-1615");
+    expect(group.drawMode).toBe("three");
+    expect(group.records).toHaveLength(3);
+    expect(group.records.map((record) => record.questionOrder)).toEqual([1, 2, 3]);
+    expect(group.records.map((record) => record.normalizedCardName)).toEqual(["聖杯2", "寶劍4", "節制"]);
+  });
+
+  it("rejects a three-question group with non-sequential order numbers", () => {
+    const badOrderText = `三牌陣序號錯誤
+
+1.第一題？聖杯2正位
+2.第二題？寶劍4逆位
+4.跳號題？節制正位
+
+2026/12/06 16:15`;
+    expect(() => parseTarotRecordText(badOrderText)).toThrow("題序必須完整且固定為 1 至 3");
+  });
+
   it("fails when only four questions are present", () => {
     const input = standardText.replace(/^第 5 題.*$/m, "");
     expect(() => parseTarotRecordText(input)).toThrow("辨識到4題");

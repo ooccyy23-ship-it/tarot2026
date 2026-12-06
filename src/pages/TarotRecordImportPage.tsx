@@ -167,7 +167,7 @@ export function TarotRecordImportPage() {
       <PageHeader
         eyebrow="Record Import"
         title="紀錄匯入"
-        description="完成五抽可直接帶入有題組匯入，或於抽牌工具頁直接生成 Gemini 摘要並存為無題觀測。"
+        description="支援三牌陣（3 題）與五牌陣（5 題）有題組紀錄解析與匯入，或由五抽結果一鍵帶入。"
         actions={<a className="secondary-button button-link" href="#/records">前往抽牌資料庫</a>}
       />
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
@@ -191,8 +191,8 @@ export function TarotRecordImportPage() {
             <div className="section-heading">
               <div>
                 <p className="eyebrow">01 · 資料來源</p>
-                <h2 id="records-import-title">{draft?.importSource === "draw_result" ? "已帶入完成的五抽結果" : "貼上完整五題紀錄"}</h2>
-                <p className="section-description">{draft?.importSource === "draw_result" ? "不需再次複製或解析，請直接確認下方資料。" : "停止輸入約 0.4 秒後自動解析，仍可使用重新解析。"}</p>
+                <h2 id="records-import-title">{draft?.importSource === "draw_result" ? "已帶入完成的五抽結果" : "貼上完整三題或五題紀錄"}</h2>
+                <p className="section-description">{draft?.importSource === "draw_result" ? "不需再次複製或解析，請直接確認下方資料。" : "自動辨識三牌陣（3 題）或五牌陣（5 題），停止輸入約 0.4 秒後自動解析。"}</p>
               </div>
             </div>
             {draft?.importSource !== "draw_result" ? (
@@ -203,7 +203,7 @@ export function TarotRecordImportPage() {
                   id="tarot-record-input"
                   className="records-import-textarea"
                   value={input}
-                  placeholder="請貼上完整的五題抽牌紀錄……"
+                  placeholder="請貼上完整的三題（三牌陣）或五題（五牌陣）抽牌紀錄……"
                   onChange={(event) => { setInput(event.target.value); setNotice(""); setError(""); }}
                 />
                 <div className="actions-row records-import-actions">
@@ -233,7 +233,7 @@ export function TarotRecordImportPage() {
               <div className="ui-empty-state ui-empty-state-compact">
                 <span className="ui-empty-mark" aria-hidden="true">T</span>
                 <strong>尚無解析結果</strong>
-                <p>貼上內容後，系統會自動建立五題預覽。</p>
+                <p>貼上內容後，系統會自動建立三牌陣或五牌陣預覽。</p>
                 {parseIssues.length > 0 ? <ul className="records-inline-errors">{parseIssues.map((issue) => <li key={`${issue.code}-${issue.message}`}>{issue.message}</li>)}</ul> : null}
               </div>
             ) : (
@@ -248,7 +248,7 @@ export function TarotRecordImportPage() {
                   <div><span>題組</span><strong>{draft.groupTitle}</strong></div>
                   <div><span>日期</span><strong>{formatDateForDisplay(draft.observationDate)}</strong></div>
                   <div><span>時間</span><strong>{draft.observationTime}</strong></div>
-                  <div><span>辨識結果</span><strong>{successfulRows} / 5 題完整</strong></div>
+                  <div><span>辨識結果</span><strong>{successfulRows} / {draft.records.length} 題完整（{draft.records.length === 3 ? "三牌陣" : draft.records.length === 5 ? "五牌陣" : `${draft.records.length} 題`}）</strong></div>
                 </div>
                 {warnings.length > 0 ? <div className="records-warning-list"><strong>建議確認：</strong><ul>{warnings.map((issue) => <li key={`${issue.code}-${issue.questionOrder ?? "group"}`}>{issue.message}</li>)}</ul></div> : null}
                 {errors.length > 0 ? <div className="records-error-list" role="alert"><strong>請先修正：</strong><ul>{errors.map((issue) => <li key={`${issue.code}-${issue.questionOrder ?? "group"}-${issue.message}`}>{issue.message}</li>)}</ul></div> : null}

@@ -71,19 +71,21 @@ function toGroupSummary(data: DocumentData, id: string): TarotRecordGroupSummary
 }
 
 function validateGroup(group: ParsedTarotGroup): void {
-  if (group.records.length !== 5) throw new Error("每個題組必須正好包含5筆抽牌紀錄。");
+  const count = group.records.length;
+  if (count !== 3 && count !== 5) throw new Error("每個題組必須正好包含 3 筆（三牌陣）或 5 筆（五牌陣）抽牌紀錄。");
   const orders = group.records.map((record) => record.questionOrder);
-  if (new Set(orders).size !== 5 || ![1, 2, 3, 4, 5].every((order) => orders.includes(order))) {
-    throw new Error("題序必須完整且固定為1至5。");
+  const expectedOrders = Array.from({ length: count }, (_, index) => index + 1);
+  if (new Set(orders).size !== count || !expectedOrders.every((order) => orders.includes(order))) {
+    throw new Error(`題序必須完整且固定為 1 至 ${count}。`);
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(group.observationDate) || !/^\d{2}:\d{2}$/.test(group.observationTime)) {
     throw new Error("日期時間格式無效，無法儲存。");
   }
   if (!group.records.every((record) => record.groupId === group.groupId)) {
-    throw new Error("五筆紀錄必須共用同一個 groupId。");
+    throw new Error("同一題組的紀錄必須共用同一個 groupId。");
   }
-  if (new Set(group.records.map((record) => record.id)).size !== 5) {
-    throw new Error("五筆紀錄的 id 必須各自唯一。");
+  if (new Set(group.records.map((record) => record.id)).size !== count) {
+    throw new Error("同一題組內各筆紀錄的 id 必須各自唯一。");
   }
   const recordType = group.recordType ?? "questioned";
   if (recordType === "open_observation") {
@@ -95,7 +97,7 @@ function validateGroup(group: ParsedTarotGroup): void {
     throw new Error("題組觀測的題目文字不可空白。");
   }
   if (!group.records.every((record) => getTarotCardMetadata(record.cardName))) {
-    throw new Error("五張牌都必須是標準78張牌中的有效牌名。");
+    throw new Error("所有牌卡都必須是標準78張牌中的有效牌名。");
   }
 }
 

@@ -131,8 +131,9 @@ export function inspectTarotBackupJson(rawText: string): BackupInspectionResult 
   if (typeof summaryRecordCount === "number" && summaryRecordCount !== records.length) {
     warnings.push(`摘要單牌數（${summaryRecordCount}）與實際 records 筆數（${records.length}）略有出入。`);
   }
-  if (records.length !== groups.length * 5) {
-    warnings.push(`單牌數（${records.length}）非題組數 × 5（${groups.length * 5}），可能曾刪除個別單張牌。`);
+  const expectedRecordTotal = groups.reduce((sum, group) => sum + (group.recordCount || 5), 0);
+  if (records.length !== expectedRecordTotal) {
+    warnings.push(`單牌數（${records.length}）與各題組加總牌數（${expectedRecordTotal}）不符，可能曾刪除個別單張牌。`);
   }
   if (
     exportScope === "full_backup"

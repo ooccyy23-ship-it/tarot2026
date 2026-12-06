@@ -328,7 +328,7 @@ service cloud.firestore {
         && request.resource.data.observationDate is string
         && request.resource.data.observationTime is string
         && request.resource.data.observationDateTime is string
-        && request.resource.data.recordCount == 5
+        && request.resource.data.recordCount in [3, 5]
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isAllowedUser()

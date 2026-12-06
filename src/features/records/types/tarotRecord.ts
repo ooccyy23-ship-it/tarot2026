@@ -16,7 +16,7 @@ export type ParsedTarotGroup = {
   importSource?: TarotRecordImportSource;
   drawResultId?: string;
   sourceQuestionGroupId?: string;
-  drawMode?: "five";
+  drawMode?: "three" | "five";
   weekdayLabel?: string;
   sequences?: number[];
   fingerprint?: string;

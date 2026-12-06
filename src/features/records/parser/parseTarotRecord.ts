@@ -16,6 +16,20 @@ import { TarotRecordParseError } from "../types/tarotRecord";
 import { createTarotRecordFingerprint } from "../logic/tarotRecordFingerprint";
 import { parseObservationDateTime } from "./observationDateTime";
 
+const SUPPORTED_QUESTION_COUNTS = [3, 5] as const;
+
+function isSupportedQuestionCount(count: number): count is 3 | 5 {
+  return count === 3 || count === 5;
+}
+
+function hasValidSequentialOrders(orders: number[], expectedCount: number): boolean {
+  if (orders.length !== expectedCount || new Set(orders).size !== expectedCount) return false;
+  for (let i = 1; i <= expectedCount; i += 1) {
+    if (!orders.includes(i)) return false;
+  }
+  return true;
+}
+
 const questionPrefixPattern = /^\s*(?:第\s*(\d+)\s*題|([0-9]+)\s*[.、．])\s*(.*?)\s*$/;
 const orientationPattern = /(正位|逆位)\s*$/;
 
@@ -134,18 +148,18 @@ export function parseTarotRecordDraft(input: string): TarotRecordParseResult {
     .map((line) => buildQuestionDraft(line, groupId, groupTitle, dateTime, createdAt))
     .filter((record): record is ParsedTarotRecordDraft => record !== null);
 
-  if (records.length !== 5) {
+  if (!isSupportedQuestionCount(records.length)) {
     issues.push({
       code: "invalid_question_count",
-      message: `辨識到${records.length}題，必須正好5題。`,
+      message: `辨識到${records.length}題，必須正好為 3 題（三牌陣）或 5 題（五牌陣）。`,
     });
   }
 
   const orders = records.map((record) => record.questionOrder);
-  if (orders.length === 5 && (new Set(orders).size !== 5 || ![1, 2, 3, 4, 5].every((order) => orders.includes(order)))) {
+  if (isSupportedQuestionCount(orders.length) && !hasValidSequentialOrders(orders, orders.length)) {
     issues.push({
       code: "invalid_question_order",
-      message: "題序必須完整且固定為1至5。",
+      message: `題序必須完整且固定為 1 至 ${orders.length}。`,
     });
   }
   records.forEach((record) => issues.push(...record.issues));
@@ -158,6 +172,7 @@ export function parseTarotRecordDraft(input: string): TarotRecordParseResult {
     observationDateTime: dateTime.observationDateTime,
     originalDateText: dateTime.originalDateText,
     importSource: "manual_text",
+    drawMode: records.length === 3 ? "three" : records.length === 5 ? "five" : undefined,
     records: records.sort((a, b) => a.questionOrder - b.questionOrder),
   };
   group.fingerprint = createTarotRecordFingerprint(group);
@@ -166,12 +181,16 @@ export function parseTarotRecordDraft(input: string): TarotRecordParseResult {
 
 export function validateParsedTarotGroup(group: ParsedTarotGroupDraft): TarotRecordParseIssue[] {
   const issues: TarotRecordParseIssue[] = [];
-  if (group.records.length !== 5) {
-    issues.push({ code: "invalid_question_count", message: `辨識到${group.records.length}題，必須正好5題。` });
+  const count = group.records.length;
+  if (!isSupportedQuestionCount(count)) {
+    issues.push({
+      code: "invalid_question_count",
+      message: `辨識到${count}題，必須正好為 3 題（三牌陣）或 5 題（五牌陣）。`,
+    });
   }
   const orders = group.records.map((record) => record.questionOrder);
-  if (new Set(orders).size !== 5 || ![1, 2, 3, 4, 5].every((order) => orders.includes(order))) {
-    issues.push({ code: "invalid_question_order", message: "題序必須完整且固定為1至5。" });
+  if (isSupportedQuestionCount(count) && !hasValidSequentialOrders(orders, count)) {
+    issues.push({ code: "invalid_question_order", message: `題序必須完整且固定為 1 至 ${count}。` });
   }
   for (const record of group.records) {
     if (!record.questionText.trim()) {
@@ -188,8 +207,8 @@ export function validateParsedTarotGroup(group: ParsedTarotGroupDraft): TarotRec
       issues.push({ code: "short_question", severity: "warning", field: "questionText", message: `第${record.questionOrder}題題目文字較短，建議確認內容。`, questionOrder: record.questionOrder });
     }
   }
-  if (group.sequences && group.sequences.length !== 5) {
-    issues.push({ code: "invalid_sequence_count", message: "五序號若有保存，必須正好包含5個序號。", field: "sequence" });
+  if (group.sequences && isSupportedQuestionCount(count) && group.sequences.length !== count) {
+    issues.push({ code: "invalid_sequence_count", message: `序號若有保存，必須正好包含 ${count} 個序號。`, field: "sequence" });
   }
   return issues;
 }
