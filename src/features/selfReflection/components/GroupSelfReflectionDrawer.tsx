@@ -25,6 +25,40 @@ function formatDirectionLabel(code: string | null): string {
   return label ? `${code} ${label}` : code;
 }
 
+function formatRecordTypeLabel(type: string): string {
+  return type === "REALITY_VERIFICATION_SUPPLEMENT" ? "現實驗證補充" : "自我檢核補充";
+}
+
+function getCriterionResultTone(result: string): string {
+  if (result === "能做到" || result === "有") return "is-ok";
+  if (result === "不清楚" || result === "不確定" || result === "部分") return "is-self";
+  if (result === "無" || result === "未做到") return "is-muted";
+  return "is-ok";
+}
+
+function formatSummaryLine(summary: {
+  total: number;
+  achieved?: number;
+  partiallyAchieved?: number;
+  notAchieved?: number;
+  uncertain?: number;
+  reportedPresent?: number;
+  reportedAbsent?: number;
+  unknown?: number;
+}): string {
+  if (typeof summary.reportedPresent === "number") {
+    const parts = [`有 ${summary.reportedPresent} / ${summary.total}`];
+    if ((summary.reportedAbsent ?? 0) > 0) parts.push(`無 ${summary.reportedAbsent}`);
+    if ((summary.unknown ?? 0) > 0) parts.push(`不清楚 ${summary.unknown}`);
+    return parts.join(" · ");
+  }
+  const parts = [`能做到 ${summary.achieved ?? 0} / ${summary.total}`];
+  if ((summary.partiallyAchieved ?? 0) > 0) parts.push(`部分 ${summary.partiallyAchieved}`);
+  if ((summary.notAchieved ?? 0) > 0) parts.push(`未做到 ${summary.notAchieved}`);
+  if ((summary.uncertain ?? 0) > 0) parts.push(`不確定 ${summary.uncertain}`);
+  return parts.join(" · ");
+}
+
 export function GroupSelfReflectionDrawer({ groupId, observationCode, returnHash }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -81,14 +115,14 @@ export function GroupSelfReflectionDrawer({ groupId, observationCode, returnHash
           onClick={() => setExpanded((value) => !value)}
         >
           <div className="srf-drawer-title">
-            <strong>◎ 自我檢核補充紀錄（SELF_REFLECTION_SUPPLEMENT）</strong>
+            <strong>◎ 補充檢核紀錄（自我檢核／現實驗證）</strong>
             {latest ? (
               <>
+                <span className="srf-pill is-dir">{formatRecordTypeLabel(latest.recordType)}</span>
                 <span className="srf-pill is-posthoc">{latest.assessmentStage}</span>
-                <span className="srf-pill is-self">本人自陳</span>
                 {!latest.independentlyVerified ? <span className="srf-pill is-muted">未獨立驗證</span> : null}
                 {latest.researchDirection ? (
-                  <span className="srf-pill is-dir">{formatDirectionLabel(latest.researchDirection)}</span>
+                  <span className="srf-pill is-self">{formatDirectionLabel(latest.researchDirection)}</span>
                 ) : null}
               </>
             ) : (
@@ -122,11 +156,11 @@ export function GroupSelfReflectionDrawer({ groupId, observationCode, returnHash
           {importOpen ? (
             <div className="srf-import-box">
               <label className="ac-field">
-                <span>貼上 SELF_REFLECTION_SUPPLEMENT JSON（僅存於本機並隨完整 JSON 備份匯出，絕不修改原始 AC 與時間窗口）</span>
+                <span>貼上 SELF_REFLECTION_SUPPLEMENT 或 REALITY_VERIFICATION_SUPPLEMENT JSON（僅存本機並隨完整備份匯出，絕不修改原始 AC 與時間窗口）</span>
                 <textarea
                   rows={6}
                   value={rawJson}
-                  placeholder={`{"relatedObservationId":"${groupId}","recordType":"SELF_REFLECTION_SUPPLEMENT",...}`}
+                  placeholder={`{"relatedObservationId":"${groupId}","recordType":"REALITY_VERIFICATION_SUPPLEMENT",...}`}
                   onChange={(event) => {
                     setRawJson(event.target.value);
                     setStatusMessage("");
@@ -169,12 +203,16 @@ export function GroupSelfReflectionDrawer({ groupId, observationCode, returnHash
                   <div className="srf-card-head">
                     <div className="srf-card-pills">
                       <strong>檢核日期：{formatDateSlash(item.assessmentDate)}</strong>
+                      <span className="srf-pill is-dir">{formatRecordTypeLabel(item.recordType)}</span>
                       <span className="srf-pill is-posthoc">{item.assessmentStage}</span>
                       <span className="srf-pill is-self">{item.dataSource}</span>
                       {!item.independentlyVerified ? <span className="srf-pill is-muted">未獨立驗證</span> : null}
                       {item.researchDirection ? (
-                        <span className="srf-pill is-dir">{formatDirectionLabel(item.researchDirection)}</span>
+                        <span className="srf-pill is-dir">主：{formatDirectionLabel(item.researchDirection)}</span>
                       ) : null}
+                      {(item.secondaryResearchDirections ?? []).map((dir) => (
+                        <span className="srf-pill is-muted" key={dir}>次：{dir}</span>
+                      ))}
                     </div>
                     <button
                       type="button"
@@ -212,33 +250,67 @@ export function GroupSelfReflectionDrawer({ groupId, observationCode, returnHash
 
                   <div className="srf-criteria-box">
                     <div className="srf-criteria-head">
-                      <h4>本人認知基準檢核（{item.criteria.length} 項）</h4>
+                      <h4>{item.recordType === "REALITY_VERIFICATION_SUPPLEMENT" ? `現實行為檢核（${item.criteria.length} 項）` : `本人認知基準檢核（${item.criteria.length} 項）`}</h4>
                       {item.summary ? (
-                        <span className="srf-pill is-ok">
-                          能做到 {item.summary.achieved} / {item.summary.total}
-                          {item.summary.partiallyAchieved > 0 ? ` · 部分 ${item.summary.partiallyAchieved}` : ""}
-                          {item.summary.notAchieved > 0 ? ` · 未做到 ${item.summary.notAchieved}` : ""}
-                          {item.summary.uncertain > 0 ? ` · 不確定 ${item.summary.uncertain}` : ""}
-                        </span>
+                        <span className="srf-pill is-ok">{formatSummaryLine(item.summary)}</span>
                       ) : null}
                     </div>
                     <div className="srf-criteria-grid">
                       {item.criteria.map((c) => (
                         <div className="srf-criterion-item" key={`${item.supplementId}-${c.questionOrder}`}>
-                          <span>
+                          <div>
                             <strong className="srf-criterion-num">{String(c.questionOrder).padStart(2, "0")}</strong>
-                            {c.content}
-                          </span>
-                          <span className="srf-pill is-ok">{c.result || "—"}</span>
+                            <span>{c.content}</span>
+                            {c.evidenceType ? <small className="srf-evidence-tag">{c.evidenceType}</small> : null}
+                          </div>
+                          <span className={`srf-pill ${getCriterionResultTone(c.result)}`}>{c.result || "—"}</span>
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  {(item.provisionalInterpretation || item.handlingRecommendation || item.limitations.length > 0) ? (
+                  {((item.scenarioAssessment && item.scenarioAssessment.length > 0) || item.additionalScenario) ? (
+                    <div className="srf-scenario-box">
+                      <h4>競爭情境現實對照</h4>
+                      {item.scenarioAssessment && item.scenarioAssessment.length > 0 ? (
+                        <div className="srf-scenario-grid">
+                          {item.scenarioAssessment.map((sc) => (
+                            <div className="srf-scenario-item" key={`${item.supplementId}-${sc.scenarioId}`}>
+                              <div>
+                                <strong className="srf-criterion-num">{sc.scenarioId}</strong>
+                                <span>{sc.scenarioName}</span>
+                              </div>
+                              <div className="srf-scenario-badges">
+                                {sc.realityStatus ? <span className="srf-pill is-dir">{sc.realityStatus}</span> : null}
+                                {sc.symbolicDiscrimination ? <span className="srf-pill is-muted">{sc.symbolicDiscrimination}</span> : null}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {item.additionalScenario ? (
+                        <div className="srf-additional-scenario">
+                          <div>
+                            <strong className="srf-criterion-num">{item.additionalScenario.scenarioId}</strong>
+                            <span>{item.additionalScenario.scenarioName}</span>
+                          </div>
+                          <div className="srf-scenario-badges">
+                            <span className="srf-pill is-posthoc">{item.additionalScenario.registrationSource || "POST_HOC"}</span>
+                            <span className="srf-pill is-self">{item.additionalScenario.status || "EXPLORATORY"}</span>
+                            {!item.additionalScenario.causalityEstablished ? <span className="srf-pill is-muted">未建立因果</span> : null}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {(item.provisionalInterpretation || item.realityConclusion || item.handlingRecommendation || item.limitations.length > 0) ? (
                     <div className="srf-interp-box">
                       {item.provisionalInterpretation ? (
                         <div><strong>暫定詮釋：</strong>{item.provisionalInterpretation}</div>
+                      ) : null}
+                      {item.realityConclusion ? (
+                        <div><strong>現實結論：</strong>{item.realityConclusion}</div>
                       ) : null}
                       {item.handlingRecommendation ? (
                         <div><strong>處理建議：</strong>{item.handlingRecommendation}</div>

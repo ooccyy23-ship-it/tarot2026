@@ -1,11 +1,19 @@
 import type {
+  RealityAdditionalScenario,
+  RealityScenarioAssessment,
   SelfReflectionCriterion,
   SelfReflectionDraftInput,
   SelfReflectionOriginalAcSnapshot,
   SelfReflectionSummary,
   SelfReflectionSupplement,
   SelfReflectionWindowSnapshot,
+  SupplementRecordType,
 } from "../types/selfReflection";
+
+const SUPPORTED_RECORD_TYPES = new Set<SupplementRecordType>([
+  "SELF_REFLECTION_SUPPLEMENT",
+  "REALITY_VERIFICATION_SUPPLEMENT",
+]);
 
 const STORAGE_KEY = "tarot2026:self-reflection-supplements:v1";
 export const SELF_REFLECTION_CHANGED_EVENT = "tarot:self-reflection-changed";
@@ -34,14 +42,20 @@ function writeRawList(items: SelfReflectionSupplement[]): void {
 
 function buildFingerprint(draft: SelfReflectionDraftInput): string {
   const canonical = JSON.stringify({
+    type: draft.recordType,
     obs: draft.relatedObservationId.trim(),
     dt: draft.assessmentDate.trim(),
     stage: draft.assessmentStage.trim(),
     src: draft.dataSource.trim(),
     dir: draft.researchDirection ?? null,
+    pdir: draft.primaryResearchDirection ?? null,
+    sdir: draft.secondaryResearchDirections ?? [],
     win: draft.window ?? null,
-    crit: draft.criteria.map((c) => [c.questionOrder, c.content.trim(), c.result.trim()]),
+    crit: draft.criteria.map((c) => [c.questionOrder, c.content.trim(), c.result.trim(), c.evidenceType ?? ""]),
+    scen: draft.scenarioAssessment ?? [],
+    addScen: draft.additionalScenario ?? null,
     interp: draft.provisionalInterpretation.trim(),
+    conc: (draft.realityConclusion ?? "").trim(),
     rec: draft.handlingRecommendation.trim(),
   });
   let h1 = 0x811c9dc5;
@@ -115,10 +129,13 @@ export function previewSelfReflectionJsonImport(
       return;
     }
     const obj = entry as Record<string, unknown>;
-    const recordType = typeof obj.recordType === "string" ? obj.recordType.trim() : "";
-    if (recordType !== "SELF_REFLECTION_SUPPLEMENT") {
-      errors.push(`${prefix}recordType 必須為 "SELF_REFLECTION_SUPPLEMENT"（目前為 "${recordType || "空"}"）。`);
+    const rawType = typeof obj.recordType === "string" ? obj.recordType.trim() : "";
+    if (!SUPPORTED_RECORD_TYPES.has(rawType as SupplementRecordType)) {
+      errors.push(`${prefix}recordType 必須為 "SELF_REFLECTION_SUPPLEMENT" 或 "REALITY_VERIFICATION_SUPPLEMENT"（目前為 "${rawType || "空"}"）。`);
     }
+    const recordType: SupplementRecordType = SUPPORTED_RECORD_TYPES.has(rawType as SupplementRecordType)
+      ? (rawType as SupplementRecordType)
+      : "SELF_REFLECTION_SUPPLEMENT";
 
     const relatedObservationId = typeof obj.relatedObservationId === "string" ? obj.relatedObservationId.trim() : "";
     if (!relatedObservationId) {
@@ -139,8 +156,9 @@ export function previewSelfReflectionJsonImport(
       const c = item as Record<string, unknown>;
       const content = typeof c.content === "string" ? c.content.trim() : "";
       const result = typeof c.result === "string" ? c.result.trim() : "";
+      const evidenceType = typeof c.evidenceType === "string" && c.evidenceType.trim() ? c.evidenceType.trim() : undefined;
       const questionOrder = Number.isInteger(c.questionOrder) ? Number(c.questionOrder) : cIdx + 1;
-      if (content) criteria.push({ questionOrder, content, result });
+      if (content) criteria.push({ questionOrder, content, result, ...(evidenceType ? { evidenceType } : {}) });
     });
     if (criteria.length === 0) {
       errors.push(`${prefix}criteria 至少須包含 1 項檢核項目。`);
@@ -163,10 +181,37 @@ export function previewSelfReflectionJsonImport(
       const s = obj.summary as Record<string, unknown>;
       summarySnap = {
         total: Number(s.total ?? criteria.length),
-        achieved: Number(s.achieved ?? 0),
-        partiallyAchieved: Number(s.partiallyAchieved ?? 0),
-        notAchieved: Number(s.notAchieved ?? 0),
-        uncertain: Number(s.uncertain ?? 0),
+        ...(typeof s.achieved === "number" ? { achieved: s.achieved } : {}),
+        ...(typeof s.partiallyAchieved === "number" ? { partiallyAchieved: s.partiallyAchieved } : {}),
+        ...(typeof s.notAchieved === "number" ? { notAchieved: s.notAchieved } : {}),
+        ...(typeof s.uncertain === "number" ? { uncertain: s.uncertain } : {}),
+        ...(typeof s.reportedPresent === "number" ? { reportedPresent: s.reportedPresent } : {}),
+        ...(typeof s.reportedAbsent === "number" ? { reportedAbsent: s.reportedAbsent } : {}),
+        ...(typeof s.unknown === "number" ? { unknown: s.unknown } : {}),
+      };
+    }
+
+    const scenarioAssessment: RealityScenarioAssessment[] = Array.isArray(obj.scenarioAssessment)
+      ? obj.scenarioAssessment
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+          .map((item) => ({
+            scenarioId: typeof item.scenarioId === "string" ? item.scenarioId.trim() : "",
+            scenarioName: typeof item.scenarioName === "string" ? item.scenarioName.trim() : "",
+            realityStatus: typeof item.realityStatus === "string" ? item.realityStatus.trim() : "",
+            symbolicDiscrimination: typeof item.symbolicDiscrimination === "string" ? item.symbolicDiscrimination.trim() : "",
+          }))
+          .filter((item) => Boolean(item.scenarioId || item.scenarioName))
+      : [];
+
+    let additionalScenario: RealityAdditionalScenario | null = null;
+    if (obj.additionalScenario && typeof obj.additionalScenario === "object" && !Array.isArray(obj.additionalScenario)) {
+      const a = obj.additionalScenario as Record<string, unknown>;
+      additionalScenario = {
+        scenarioId: typeof a.scenarioId === "string" ? a.scenarioId.trim() : "",
+        registrationSource: typeof a.registrationSource === "string" ? a.registrationSource.trim() : "",
+        scenarioName: typeof a.scenarioName === "string" ? a.scenarioName.trim() : "",
+        status: typeof a.status === "string" ? a.status.trim() : "",
+        causalityEstablished: Boolean(a.causalityEstablished),
       };
     }
 
@@ -184,22 +229,37 @@ export function previewSelfReflectionJsonImport(
       };
     }
 
+    const primaryResearchDirection = typeof obj.primaryResearchDirection === "string" && obj.primaryResearchDirection.trim()
+      ? obj.primaryResearchDirection.trim()
+      : null;
+    const secondaryResearchDirections = Array.isArray(obj.secondaryResearchDirections)
+      ? obj.secondaryResearchDirections.filter((v): v is string => typeof v === "string" && Boolean(v.trim())).map((v) => v.trim())
+      : [];
+    const singleResearchDirection = typeof obj.researchDirection === "string" && obj.researchDirection.trim()
+      ? obj.researchDirection.trim()
+      : primaryResearchDirection;
+
     const draft: SelfReflectionDraftInput = {
       relatedObservationId,
-      recordType: "SELF_REFLECTION_SUPPLEMENT",
+      recordType,
       assessmentDate,
       assessmentStage: typeof obj.assessmentStage === "string" && obj.assessmentStage.trim() ? obj.assessmentStage.trim() : "POST_HOC",
       dataSource: typeof obj.dataSource === "string" && obj.dataSource.trim() ? obj.dataSource.trim() : "USER_SELF_REPORT",
       independentlyVerified: Boolean(obj.independentlyVerified),
-      researchDirection: typeof obj.researchDirection === "string" && obj.researchDirection.trim() ? obj.researchDirection.trim() : null,
+      researchDirection: singleResearchDirection,
+      primaryResearchDirection,
+      secondaryResearchDirections,
       window: windowSnap,
       criteria,
       summary: summarySnap,
+      ...(scenarioAssessment.length > 0 ? { scenarioAssessment } : {}),
+      ...(additionalScenario ? { additionalScenario } : {}),
       originalAC: originalAcSnap,
       relatedObservations: Array.isArray(obj.relatedObservations)
         ? obj.relatedObservations.filter((v): v is string => typeof v === "string" && Boolean(v.trim())).map((v) => v.trim())
         : [],
       provisionalInterpretation: typeof obj.provisionalInterpretation === "string" ? obj.provisionalInterpretation.trim() : "",
+      realityConclusion: typeof obj.realityConclusion === "string" ? obj.realityConclusion.trim() : "",
       limitations: Array.isArray(obj.limitations)
         ? obj.limitations.filter((v): v is string => typeof v === "string" && Boolean(v.trim())).map((v) => v.trim())
         : [],

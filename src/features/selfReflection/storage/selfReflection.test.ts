@@ -68,4 +68,51 @@ describe("selfReflectionStorage", () => {
     deleteSelfReflectionSupplement(stored[0].supplementId);
     expect(listSelfReflectionSupplements()).toHaveLength(0);
   });
+
+  it("supports REALITY_VERIFICATION_SUPPLEMENT with evidenceType, scenarioAssessment, additionalScenario, and realityConclusion", () => {
+    const realityJson = JSON.stringify({
+      relatedObservationId: "GRP-20261206-2048",
+      recordType: "REALITY_VERIFICATION_SUPPLEMENT",
+      assessmentDate: "2026-12-06",
+      assessmentStage: "POST_HOC",
+      dataSource: "USER_BEHAVIORAL_SELF_REPORT",
+      independentlyVerified: false,
+      primaryResearchDirection: "D10",
+      secondaryResearchDirections: ["D03", "D04", "D05", "D06"],
+      criteria: [
+        { questionOrder: 1, content: "直接表達反對。", result: "有", evidenceType: "DIRECT_PERSONAL_EXPERIENCE" },
+        { questionOrder: 2, content: "具體阻止行為。", result: "不清楚", evidenceType: "UNKNOWN" },
+      ],
+      summary: { total: 2, reportedPresent: 1, reportedAbsent: 0, unknown: 1 },
+      scenarioAssessment: [
+        { scenarioId: "A", scenarioName: "外部實質阻力", realityStatus: "PARTIALLY_SUPPORTED", symbolicDiscrimination: "DIS-U" },
+      ],
+      additionalScenario: {
+        scenarioId: "E",
+        registrationSource: "POST_HOC",
+        scenarioName: "多重因素並存",
+        status: "EXPLORATORY",
+        causalityEstablished: false,
+      },
+      originalAC: { "AC-F": 1, "AC-P": 3, "AC-N": 1, "AC-U": 0, "AC-X": 0, fullCoverageRate: 0.2, modified: false },
+      realityConclusion: "家庭反對具影響但非所有情境均完全限制。",
+      limitations: ["尚未獨立驗證"],
+      handlingRecommendation: "優先補充歷史時間軸。",
+    });
+
+    const preview = previewSelfReflectionJsonImport(realityJson, ["GRP-20261206-2048"]);
+    expect(preview.valid).toBe(true);
+    expect(preview.newCount).toBe(1);
+    expect(commitSelfReflectionJsonImport(preview)).toEqual({ added: 1, duplicateSkipped: 0 });
+
+    const stored = listSelfReflectionsForObservation("GRP-20261206-2048");
+    expect(stored).toHaveLength(1);
+    expect(stored[0].recordType).toBe("REALITY_VERIFICATION_SUPPLEMENT");
+    expect(stored[0].primaryResearchDirection).toBe("D10");
+    expect(stored[0].secondaryResearchDirections).toEqual(["D03", "D04", "D05", "D06"]);
+    expect(stored[0].criteria[0].evidenceType).toBe("DIRECT_PERSONAL_EXPERIENCE");
+    expect(stored[0].scenarioAssessment).toHaveLength(1);
+    expect(stored[0].additionalScenario?.scenarioId).toBe("E");
+    expect(stored[0].realityConclusion).toContain("家庭反對");
+  });
 });

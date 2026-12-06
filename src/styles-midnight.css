@@ -8856,3 +8856,61 @@ a.draw-mode-seg-btn {
   font-size: 0.74rem;
   color: var(--text-muted, #9aa5bf);
 }
+
+.srf-evidence-tag {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.69rem;
+  color: var(--text-muted, #9aa5bf);
+}
+
+.srf-scenario-box {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.8rem;
+  border-radius: 10px;
+  background: rgba(8, 13, 26, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.srf-scenario-box h4 {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.srf-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@media (max-width: 720px) {
+  .srf-scenario-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.srf-scenario-item,
+.srf-additional-scenario {
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(21, 31, 54, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.srf-additional-scenario {
+  border-color: rgba(167, 139, 250, 0.35);
+  background: rgba(167, 139, 250, 0.08);
+}
+
+.srf-scenario-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
