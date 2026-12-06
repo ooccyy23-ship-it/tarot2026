@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
-import { AC_RULE_VERSION, type AnswerCoverageAssessment } from "../types/answerCoverage";
-import { resolveReadOnlyFunctionalRole } from "../logic/answerCoverageValidation";
+import type { AnswerCoverageAssessment } from "../types/answerCoverage";
 import {
+  buildGroupAnswerCoverageJsonTemplate,
   commitAnswerCoverageJsonImport,
   downloadAnswerCoverageJson,
   previewAnswerCoverageJsonImport,
@@ -39,37 +39,7 @@ export function GroupAnswerCoverageJsonModal({
   const groupId = first?.groupId ?? "group";
 
   const copyGroupTemplate = async () => {
-    const isArchived = Boolean(first?.archiveSetId);
-    const template = {
-      schemaVersion: 1,
-      app: "tarot2026",
-      exportType: "answer_coverage_assessments",
-      ruleVersion: AC_RULE_VERSION,
-      assessments: groupRecords.map((rec) => ({
-        observationId: rec.observationCode ?? rec.groupId,
-        recordId: rec.id,
-        groupId: rec.groupId,
-        questionOrder: rec.questionOrder,
-        archiveSetId: rec.archiveSetId ?? null,
-        functionalRole: resolveReadOnlyFunctionalRole(rec.questionText, rec.recordType === "open_observation"),
-        postHocFunctionalRole: null,
-        primaryResearchDirection: null,
-        secondaryResearchDirections: [],
-        researchDirectionCodingSource: isArchived ? "POST_HOC" : "PRE_REGISTERED",
-        coverageCode: rec.recordType === "open_observation" ? "AC-X" : "AC-P",
-        answeredContent: "",
-        unansweredContent: "",
-        limitationReasonCodes: rec.recordType === "open_observation" ? [] : ["AR04"],
-        rationale: "請填入具體判定理由與研究限制",
-        verificationContent: "",
-        handlingRecommendation: "",
-        reviewStatus: "INITIAL",
-        assessmentStage: isArchived ? "POST_HOC" : "STANDARD_NEW_OBSERVATION",
-        evaluator: "chatgpt",
-        evaluatorModelLabel: "",
-        ruleVersion: AC_RULE_VERSION,
-      })),
-    };
+    const template = buildGroupAnswerCoverageJsonTemplate(groupRecords);
     try {
       await navigator.clipboard.writeText(JSON.stringify(template, null, 2));
       setCopiedTemplate(true);
@@ -90,8 +60,9 @@ export function GroupAnswerCoverageJsonModal({
   };
 
   const handleCommitImport = () => {
-    if (!preview || !preview.validJson) return;
+    if (!preview || !preview.validJson || preview.hasBlockingErrors) return;
     const result = commitAnswerCoverageJsonImport(preview);
+    if (result.blocked) return;
     setStatusMessage(
       `匯入完成：新增首評 ${result.createdInitial} 筆、追加修訂 ${result.appendedRevision} 筆、冪等略過 ${result.duplicateSkipped} 筆。`,
     );
@@ -123,7 +94,7 @@ export function GroupAnswerCoverageJsonModal({
 
       <div className="ac-json-actions-row">
         <button type="button" className="secondary-button compact-button" onClick={() => void copyGroupTemplate()}>
-          {copiedTemplate ? "已複製本組 5 題 JSON 模板" : "複製本組 AC JSON 模板"}
+          {copiedTemplate ? `已複製本組 ${groupRecords.length} 題 JSON 模板` : `複製本組 ${groupRecords.length} 題 AC JSON 模板`}
         </button>
         <button type="button" className="secondary-button compact-button" disabled={groupAssessments.length === 0} onClick={handleExportGroup}>
           匯出本組 AC JSON（{groupAssessments.length}）
@@ -167,6 +138,15 @@ export function GroupAnswerCoverageJsonModal({
               <span>冪等略過：<strong>{preview.counts.duplicateSkipped}</strong></span>
               <span>驗證錯誤：<strong>{preview.counts.errors}</strong></span>
             </div>
+            {preview.hasBlockingErrors ? (
+              <p className="status-message error" role="alert">
+                此批次包含 {preview.counts.errors} 筆核對或驗證錯誤，已阻擋整批寫入；請修正錯誤項目後重新貼上。
+              </p>
+            ) : preview.unverifiedCardCount > 0 ? (
+              <p className="status-message" role="status">
+                提示：其中 {preview.unverifiedCardCount} 筆為舊版相容格式（缺少 expectedCardName／expectedOrientation），尚未進行原始牌卡與正逆位核對。
+              </p>
+            ) : null}
             <ul className="ac-import-preview-list">
               {preview.items.map((item) => (
                 <li key={item.index} className={`is-${item.status}`}>
@@ -180,10 +160,12 @@ export function GroupAnswerCoverageJsonModal({
               <button
                 type="button"
                 className="primary-button compact-button"
-                disabled={preview.counts.newInitial + preview.counts.appendRevision === 0}
+                disabled={preview.hasBlockingErrors || preview.counts.newInitial + preview.counts.appendRevision === 0}
                 onClick={handleCommitImport}
               >
-                確認寫入有效項目（{preview.counts.newInitial + preview.counts.appendRevision} 筆）
+                {preview.hasBlockingErrors
+                  ? `已阻擋寫入（${preview.counts.errors} 筆錯誤）`
+                  : `確認寫入有效項目（${preview.counts.newInitial + preview.counts.appendRevision} 筆）`}
               </button>
             </div>
           </div>

@@ -1,4 +1,5 @@
-import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
+import { normalizeTarotCardName } from "../../../data/tarotCardCatalog";
+import type { ParsedTarotRecord, TarotOrientation } from "../../records/types/tarotRecord";
 import {
   AC_RULE_VERSION,
   makeAnswerCoverageSlotKey,
@@ -52,6 +53,8 @@ export type AcImportPreviewItem = {
 export type AcImportPreviewResult = {
   validJson: boolean;
   fatalError?: string;
+  hasBlockingErrors: boolean;
+  unverifiedCardCount: number;
   items: AcImportPreviewItem[];
   counts: {
     newInitial: number;
@@ -60,6 +63,78 @@ export type AcImportPreviewResult = {
     errors: number;
   };
 };
+
+const ORIENTATION_LABEL_BY_CODE: Record<TarotOrientation, "正位" | "逆位"> = {
+  upright: "正位",
+  reversed: "逆位",
+};
+
+/** 依系統既有標準化規則解析正逆位（正式值為 upright / reversed，亦對應既有中文標記 正位 / 逆位） */
+export function normalizeExpectedOrientation(raw: string): TarotOrientation | null {
+  const cleaned = raw.trim();
+  const lower = cleaned.toLowerCase();
+  if (lower === "upright" || cleaned === "正位") return "upright";
+  if (lower === "reversed" || cleaned === "逆位") return "reversed";
+  return null;
+}
+
+/** 判斷是否為無題觀測或未指定用途之備用牌（依 AC-X 治理，不納入一般有題評估） */
+export function isNonQuestionedOrSpareSlot(record: ParsedTarotRecord): boolean {
+  if (record.recordType === "open_observation") return true;
+  const trimmed = record.questionText.trim();
+  if (!trimmed) return true;
+  return /^備用(?:牌|位)?(?:[:：\s｜|\-－]|$)/.test(trimmed);
+}
+
+/** 依原始觀測題組動態產生 AC Draft 0.1 JSON 模板（不預設 AI 評估結果，預帶核對欄位） */
+export function buildGroupAnswerCoverageJsonTemplate(
+  groupRecords: ReadonlyArray<ParsedTarotRecord>,
+) {
+  return {
+    schemaVersion: 1 as const,
+    app: "tarot2026" as const,
+    exportType: "answer_coverage_assessments" as const,
+    ruleVersion: AC_RULE_VERSION,
+    assessments: groupRecords.map((rec) => {
+      const isArchived = Boolean(rec.archiveSetId);
+      const isOpen = rec.recordType === "open_observation" || !rec.questionText.trim();
+      const isSpare = !isOpen && isNonQuestionedOrSpareSlot(rec);
+      const isNonApplicable = isOpen || isSpare;
+      const lockedRole: RntcFunctionalRoleCode = isNonApplicable
+        ? "UNSPECIFIED"
+        : resolveReadOnlyFunctionalRole(rec.questionText, false);
+      return {
+        observationId: rec.observationCode ?? rec.groupId,
+        groupId: rec.groupId,
+        questionOrder: rec.questionOrder,
+        expectedCardName: rec.normalizedCardName || rec.cardName,
+        expectedOrientation: rec.orientation,
+        archiveSetId: rec.archiveSetId ?? null,
+        functionalRole: lockedRole,
+        postHocFunctionalRole: null,
+        primaryResearchDirection: null,
+        secondaryResearchDirections: [] as string[],
+        researchDirectionCodingSource: isArchived ? ("POST_HOC" as const) : null,
+        coverageCode: isNonApplicable ? "AC-X" : "",
+        answeredContent: "",
+        unansweredContent: "",
+        limitationReasonCodes: [] as string[],
+        rationale: isOpen
+          ? "無題觀測不適用有題回答涵蓋評估（AC-X）。"
+          : isSpare
+            ? "未指定用途之備用牌不適用一般有題回答涵蓋評估（AC-X）。"
+            : "",
+        verificationContent: "",
+        handlingRecommendation: "",
+        reviewStatus: "INITIAL" as const,
+        assessmentStage: isArchived ? ("POST_HOC" as const) : ("STANDARD_NEW_OBSERVATION" as const),
+        evaluator: "",
+        evaluatorModelLabel: "",
+        ruleVersion: AC_RULE_VERSION,
+      };
+    }),
+  };
+}
 
 export function createAnswerCoverageExportPayload(
   assessments: ReadonlyArray<AnswerCoverageAssessment>,
@@ -127,6 +202,8 @@ export function previewAnswerCoverageJsonImport(
     return {
       validJson: false,
       fatalError: "JSON 語法解析失敗，請確認貼上內容為完整合法的 JSON。",
+      hasBlockingErrors: true,
+      unverifiedCardCount: 0,
       items: [],
       counts: emptyCounts,
     };
@@ -141,6 +218,8 @@ export function previewAnswerCoverageJsonImport(
     return {
       validJson: false,
       fatalError: "JSON 格式需為評估陣列 `[...]` 或包含 `assessments` 陣列的物件。",
+      hasBlockingErrors: true,
+      unverifiedCardCount: 0,
       items: [],
       counts: emptyCounts,
     };
@@ -150,23 +229,18 @@ export function previewAnswerCoverageJsonImport(
     return {
       validJson: false,
       fatalError: "匯入內容不包含任何評估筆數。",
+      hasBlockingErrors: true,
+      unverifiedCardCount: 0,
       items: [],
       counts: emptyCounts,
     };
-  }
-
-  const recordById = new Map<string, ParsedTarotRecord>();
-  const recordByGroupSlot = new Map<string, ParsedTarotRecord>();
-  for (const rec of contextRecords) {
-    recordById.set(rec.id, rec);
-    const slotKey = `${rec.archiveSetId ?? "main"}::${rec.groupId}::${rec.questionOrder}`;
-    recordByGroupSlot.set(slotKey, rec);
   }
 
   // Track batch-internal fingerprints to stay idempotent even if the same item appears twice in one file
   const simulatedExisting = [...existingAssessments];
   const items: AcImportPreviewItem[] = [];
   const counts = { ...emptyCounts };
+  let unverifiedCardCount = 0;
 
   rawEntries.forEach((raw, index) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -183,27 +257,161 @@ export function previewAnswerCoverageJsonImport(
     }
 
     const obj = raw as Record<string, unknown>;
+    const hasExplicitArchiveSetField = Object.prototype.hasOwnProperty.call(obj, "archiveSetId") && obj.archiveSetId !== undefined;
     const rawArchiveSetId = typeof obj.archiveSetId === "string" && obj.archiveSetId.trim() ? obj.archiveSetId.trim() : null;
     const rawRecordId = typeof obj.recordId === "string" ? obj.recordId.trim() : "";
     const rawGroupId = typeof obj.groupId === "string" ? obj.groupId.trim() : "";
+    const rawObservationId = typeof obj.observationId === "string" ? obj.observationId.trim() : "";
     const rawOrder = typeof obj.questionOrder === "number" ? obj.questionOrder : Number(obj.questionOrder);
 
+    const matchingErrors: string[] = [];
+    const warnings: string[] = [];
     let matchedRecord: ParsedTarotRecord | undefined;
-    if (rawRecordId && recordById.has(rawRecordId)) {
-      matchedRecord = recordById.get(rawRecordId);
-    } else if (rawGroupId && Number.isInteger(rawOrder)) {
-      matchedRecord =
-        recordByGroupSlot.get(`${rawArchiveSetId ?? "main"}::${rawGroupId}::${rawOrder}`)
-        ?? contextRecords.find((rec) => rec.groupId === rawGroupId && rec.questionOrder === rawOrder);
+
+    if (contextRecords.length > 0) {
+      const scopedRecords = hasExplicitArchiveSetField
+        ? contextRecords.filter((rec) => (rec.archiveSetId ?? null) === rawArchiveSetId)
+        : contextRecords;
+
+      const matchesObsId = (rec: ParsedTarotRecord, obsId: string): boolean =>
+        rec.observationCode === obsId || rec.groupId === obsId;
+
+      let candidates: ParsedTarotRecord[] = [];
+      let unscopedCandidates: ParsedTarotRecord[] = [];
+
+      if (rawGroupId && Number.isInteger(rawOrder)) {
+        const groupMatches = scopedRecords.filter(
+          (rec) => rec.groupId === rawGroupId && rec.questionOrder === rawOrder,
+        );
+        unscopedCandidates = contextRecords.filter(
+          (rec) => rec.groupId === rawGroupId && rec.questionOrder === rawOrder,
+        );
+        if (rawObservationId) {
+          const obsMatches = scopedRecords.filter(
+            (rec) => matchesObsId(rec, rawObservationId) && rec.questionOrder === rawOrder,
+          );
+          const consistent = groupMatches.filter((rec) => matchesObsId(rec, rawObservationId));
+          if (groupMatches.length > 0 && consistent.length === 0) {
+            matchingErrors.push(
+              `groupId（${rawGroupId}）與 observationId（${rawObservationId}）指向不同原始觀測群組，已阻擋匯入。`,
+            );
+          } else if (groupMatches.length === 0 && obsMatches.length > 0) {
+            matchingErrors.push(
+              `groupId（${rawGroupId}）與 observationId（${rawObservationId}）不一致（找不到該 groupId），已阻擋匯入。`,
+            );
+          } else {
+            candidates = consistent;
+          }
+        } else {
+          candidates = groupMatches;
+        }
+      } else if (rawObservationId && Number.isInteger(rawOrder)) {
+        candidates = scopedRecords.filter(
+          (rec) => matchesObsId(rec, rawObservationId) && rec.questionOrder === rawOrder,
+        );
+        unscopedCandidates = contextRecords.filter(
+          (rec) => matchesObsId(rec, rawObservationId) && rec.questionOrder === rawOrder,
+        );
+      } else if (rawRecordId) {
+        candidates = scopedRecords.filter((rec) => rec.id === rawRecordId);
+        unscopedCandidates = contextRecords.filter((rec) => rec.id === rawRecordId);
+      }
+
+      if (matchingErrors.length === 0) {
+        if (candidates.length === 0) {
+          if (hasExplicitArchiveSetField && unscopedCandidates.length > 0) {
+            matchingErrors.push(
+              `指定的 archiveSetId（${rawArchiveSetId ?? "null／現行資料"}）與目標觀測所屬資料集（現行／歷史封存）衝突，不得自動切換或合併，已阻擋匯入。`,
+            );
+          } else if (Number.isInteger(rawOrder) && (rawGroupId || rawObservationId || rawRecordId)) {
+            matchingErrors.push(
+              `找不到對應的原始觀測牌位（${rawGroupId || rawObservationId || rawRecordId} 第 ${rawOrder} 題），已阻擋匯入。`,
+            );
+          } else {
+            matchingErrors.push("缺少有效的 groupId／observationId 或題序（questionOrder），無法定位原始牌位，已阻擋匯入。");
+          }
+        } else if (candidates.length > 1) {
+          const distinctArchiveScopes = new Set(candidates.map((rec) => rec.archiveSetId ?? "main"));
+          if (distinctArchiveScopes.size > 1) {
+            matchingErrors.push(
+              "現行資料與歷史封存資料存在相同觀測編號衝突，不得自動選擇或合併，請明確指定 archiveSetId 後重試。",
+            );
+          } else {
+            matchingErrors.push(
+              `存在 ${candidates.length} 筆可能配對的原始觀測牌位，無法唯一辨識，已阻擋匯入。`,
+            );
+          }
+        } else {
+          matchedRecord = candidates[0];
+          if (rawRecordId && rawRecordId !== matchedRecord.id) {
+            matchingErrors.push(
+              `recordId（${rawRecordId}）與對應原始牌位（${matchedRecord.id}）不一致，已阻擋匯入。`,
+            );
+          }
+        }
+      }
     }
 
-    const warnings: string[] = [];
+    // 原始牌卡名稱與正逆位核對（僅供驗證，不修改原始紀錄；缺欄時維持舊版相容並提示警告）
+    const rawExpectedCardName = typeof obj.expectedCardName === "string" ? obj.expectedCardName.trim() : "";
+    const rawExpectedOrientation = typeof obj.expectedOrientation === "string" ? obj.expectedOrientation.trim() : "";
+
+    if (matchedRecord) {
+      if (rawExpectedCardName) {
+        const normalizedExpectedCard = normalizeTarotCardName(rawExpectedCardName);
+        const normalizedActualCard =
+          normalizeTarotCardName(matchedRecord.normalizedCardName || matchedRecord.cardName)
+          ?? matchedRecord.normalizedCardName;
+        if (!normalizedExpectedCard) {
+          matchingErrors.push(`expectedCardName「${rawExpectedCardName}」不在系統標準 78 張牌名中。`);
+        } else if (normalizedExpectedCard !== normalizedActualCard) {
+          matchingErrors.push(
+            `牌卡核對不符：JSON 為「${rawExpectedCardName}」（標準化：${normalizedExpectedCard}），原始紀錄為「${normalizedActualCard}」。`,
+          );
+        }
+      }
+
+      if (rawExpectedOrientation) {
+        const normalizedExpectedOrientation = normalizeExpectedOrientation(rawExpectedOrientation);
+        if (!normalizedExpectedOrientation) {
+          matchingErrors.push(
+            `expectedOrientation「${rawExpectedOrientation}」無效，正式值僅接受 upright / reversed（或系統標記 正位 / 逆位）。`,
+          );
+        } else if (normalizedExpectedOrientation !== matchedRecord.orientation) {
+          matchingErrors.push(
+            `正逆位核對不符：JSON 為「${rawExpectedOrientation}」（${ORIENTATION_LABEL_BY_CODE[normalizedExpectedOrientation]}），原始紀錄為「${matchedRecord.orientation}」（${ORIENTATION_LABEL_BY_CODE[matchedRecord.orientation]}）。`,
+          );
+        }
+      }
+
+      if (!rawExpectedCardName && !rawExpectedOrientation) {
+        unverifiedCardCount += 1;
+        warnings.push("未提供 expectedCardName 與 expectedOrientation（舊版相容模式），尚未進行原始牌卡與正逆位核對。");
+      } else if (!rawExpectedCardName) {
+        unverifiedCardCount += 1;
+        warnings.push("未提供 expectedCardName，尚未進行原始牌卡名稱核對。");
+      } else if (!rawExpectedOrientation) {
+        unverifiedCardCount += 1;
+        warnings.push("未提供 expectedOrientation，尚未進行原始正逆位核對。");
+      }
+    } else if (rawExpectedCardName || rawExpectedOrientation) {
+      // 即使未提供 contextRecords，仍驗證欄位格式合法性
+      if (rawExpectedCardName && !normalizeTarotCardName(rawExpectedCardName)) {
+        matchingErrors.push(`expectedCardName「${rawExpectedCardName}」不在系統標準 78 張牌名中。`);
+      }
+      if (rawExpectedOrientation && !normalizeExpectedOrientation(rawExpectedOrientation)) {
+        matchingErrors.push(
+          `expectedOrientation「${rawExpectedOrientation}」無效，正式值僅接受 upright / reversed（或系統標記 正位 / 逆位）。`,
+        );
+      }
+    }
+
     const resolvedRecordId = matchedRecord?.id ?? rawRecordId;
     const resolvedGroupId = matchedRecord?.groupId ?? rawGroupId;
     const resolvedOrder = matchedRecord?.questionOrder ?? rawOrder;
     const resolvedArchiveSetId = matchedRecord ? (matchedRecord.archiveSetId ?? null) : rawArchiveSetId;
     const resolvedObservationId =
-      (typeof obj.observationId === "string" && obj.observationId.trim())
+      rawObservationId
       || matchedRecord?.observationCode
       || resolvedGroupId;
 
@@ -281,16 +489,17 @@ export function previewAnswerCoverageJsonImport(
     };
 
     const validation = validateAnswerCoverageDraft(draft);
+    const mergedErrors = [...matchingErrors, ...validation.errors];
     const mergedWarnings = [...warnings, ...validation.warnings];
-    const summaryLabel = `${draft.groupId || "?"} Q${Number.isInteger(draft.questionOrder) ? draft.questionOrder : "?"} · ${draft.evaluator || "?"} · ${draft.coverageCode || "?"}`;
+    const summaryLabel = `${draft.groupId || draft.observationId || "?"} Q${Number.isInteger(draft.questionOrder) ? draft.questionOrder : "?"} · ${draft.evaluator || "?"} · ${draft.coverageCode || "?"}`;
 
-    if (!validation.valid) {
+    if (mergedErrors.length > 0) {
       counts.errors += 1;
       items.push({
         index,
         status: "error",
         draft,
-        errors: validation.errors,
+        errors: mergedErrors,
         warnings: mergedWarnings,
         resolvedSummary: summaryLabel,
       });
@@ -402,14 +611,25 @@ export function previewAnswerCoverageJsonImport(
     });
   });
 
-  return { validJson: true, items, counts };
+  return {
+    validJson: true,
+    hasBlockingErrors: counts.errors > 0,
+    unverifiedCardCount,
+    items,
+    counts,
+  };
 }
 
 export function commitAnswerCoverageJsonImport(preview: AcImportPreviewResult): {
   createdInitial: number;
   appendedRevision: number;
   duplicateSkipped: number;
+  blocked: boolean;
 } {
+  if (!preview.validJson || preview.counts.errors > 0 || preview.hasBlockingErrors) {
+    return { createdInitial: 0, appendedRevision: 0, duplicateSkipped: 0, blocked: true };
+  }
+
   let createdInitial = 0;
   let appendedRevision = 0;
   let duplicateSkipped = 0;
@@ -425,5 +645,5 @@ export function commitAnswerCoverageJsonImport(preview: AcImportPreviewResult): 
     else duplicateSkipped += 1;
   }
 
-  return { createdInitial, appendedRevision, duplicateSkipped };
+  return { createdInitial, appendedRevision, duplicateSkipped, blocked: false };
 }

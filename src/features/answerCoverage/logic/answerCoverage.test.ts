@@ -10,6 +10,7 @@ import {
   formatAcPercentage,
 } from "./answerCoverageMetrics";
 import {
+  buildGroupAnswerCoverageJsonTemplate,
   commitAnswerCoverageJsonImport,
   previewAnswerCoverageJsonImport,
 } from "./answerCoverageJson";
@@ -341,5 +342,198 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
     expect(inspected.valid).toBe(true);
     expect(inspected.schemaVersion).toBe(1);
     expect(inspected.answerCoverageCount).toBe(1);
+  });
+
+  it("verifies expectedCardName and expectedOrientation, blocks entire batch on mismatch, and warns on legacy JSON", () => {
+    const rec1 = makeRecord({ id: "REC-01", questionOrder: 1, cardName: "星幣皇后", normalizedCardName: "星幣皇后", orientation: "upright", orientationLabel: "正位" });
+    const rec2 = makeRecord({ id: "REC-02", questionOrder: 2, cardName: "星幣10", normalizedCardName: "星幣10", orientation: "reversed", orientationLabel: "逆位" });
+
+    // Normalized alias ("錢幣皇后" -> "星幣皇后") and formal/Chinese orientation pass cleanly with 0 warnings
+    const validBatch = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        groupId: rec1.groupId,
+        questionOrder: 1,
+        expectedCardName: "錢幣皇后",
+        expectedOrientation: "upright",
+        functionalRole: "STATE",
+        coverageCode: "AC-F",
+        answeredContent: "完整回應",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "核對一致",
+        evaluator: "chatgpt",
+      },
+      {
+        groupId: rec2.groupId,
+        questionOrder: 2,
+        expectedCardName: "星幣10",
+        expectedOrientation: "逆位",
+        functionalRole: "STATE",
+        coverageCode: "AC-P",
+        answeredContent: "部分",
+        unansweredContent: "缺少對象",
+        limitationReasonCodes: ["AR04"],
+        rationale: "核對一致",
+        evaluator: "chatgpt",
+      },
+    ]), [rec1, rec2]);
+    expect(validBatch.hasBlockingErrors).toBe(false);
+    expect(validBatch.unverifiedCardCount).toBe(0);
+    expect(validBatch.counts.newInitial).toBe(2);
+
+    // Mismatch on Q2 blocks the ENTIRE batch (even Q1 must not be committed!)
+    const mismatchedBatch = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        groupId: rec1.groupId,
+        questionOrder: 1,
+        expectedCardName: "星幣皇后",
+        expectedOrientation: "upright",
+        functionalRole: "STATE",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "第一題正確",
+        evaluator: "chatgpt",
+      },
+      {
+        groupId: rec2.groupId,
+        questionOrder: 2,
+        expectedCardName: "聖杯10",
+        expectedOrientation: "upright",
+        functionalRole: "STATE",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "第二題看錯牌名與正逆位",
+        evaluator: "chatgpt",
+      },
+    ]), [rec1, rec2]);
+    expect(mismatchedBatch.hasBlockingErrors).toBe(true);
+    expect(mismatchedBatch.counts.errors).toBe(1);
+    expect(mismatchedBatch.items[1].errors.some((e) => e.includes("牌卡核對不符"))).toBe(true);
+    expect(mismatchedBatch.items[1].errors.some((e) => e.includes("正逆位核對不符"))).toBe(true);
+    const blockedResult = commitAnswerCoverageJsonImport(mismatchedBatch);
+    expect(blockedResult.blocked).toBe(true);
+    expect(blockedResult.createdInitial).toBe(0);
+    expect(listAnswerCoverageAssessments()).toHaveLength(0);
+
+    // Legacy JSON without expectedCardName / expectedOrientation remains compatible with warning
+    const legacyBatch = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        groupId: rec1.groupId,
+        questionOrder: 1,
+        functionalRole: "STATE",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "舊版格式",
+        evaluator: "chatgpt",
+      },
+    ]), [rec1]);
+    expect(legacyBatch.hasBlockingErrors).toBe(false);
+    expect(legacyBatch.unverifiedCardCount).toBe(1);
+    expect(legacyBatch.items[0].warnings.some((w) => w.includes("尚未進行原始牌卡與正逆位核對"))).toBe(true);
+  });
+
+  it("supports observationId fallback matching and blocks groupId/observationId or archive/main conflicts", () => {
+    const mainRec = makeRecord({ id: "REC-MAIN-1", groupId: "GRP-20261206-0731", observationCode: "OBS-0731", questionOrder: 1 });
+    const archRec = makeRecord({ id: "REC-ARC-1", groupId: "GRP-20261206-0731", observationCode: "OBS-0731", questionOrder: 1, archiveSetId: "archive_p1" });
+
+    // Fallback via observationId when groupId is omitted
+    const fallbackPreview = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        observationId: "OBS-0731",
+        questionOrder: 1,
+        expectedCardName: "星幣皇后",
+        expectedOrientation: "upright",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "以 observationId 唯一比對",
+        evaluator: "chatgpt",
+      },
+    ]), [mainRec]);
+    expect(fallbackPreview.hasBlockingErrors).toBe(false);
+    expect(fallbackPreview.items[0].draft?.groupId).toBe("GRP-20261206-0731");
+    expect(fallbackPreview.items[0].draft?.recordId).toBe("REC-MAIN-1");
+
+    // Conflict between groupId and observationId is blocked
+    const conflictPreview = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        groupId: "GRP-20261206-0731",
+        observationId: "OBS-OTHER",
+        questionOrder: 1,
+        expectedCardName: "星幣皇后",
+        expectedOrientation: "upright",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "群組與觀測編號衝突",
+        evaluator: "chatgpt",
+      },
+    ]), [mainRec]);
+    expect(conflictPreview.hasBlockingErrors).toBe(true);
+    expect(conflictPreview.items[0].errors.some((e) => e.includes("指向不同原始觀測群組"))).toBe(true);
+
+    // Conflict between main and historical archive is blocked when archiveSetId is omitted
+    const archiveConflict = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        groupId: "GRP-20261206-0731",
+        questionOrder: 1,
+        expectedCardName: "星幣皇后",
+        expectedOrientation: "upright",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "現行與封存衝突",
+        evaluator: "chatgpt",
+      },
+    ]), [mainRec, archRec]);
+    expect(archiveConflict.hasBlockingErrors).toBe(true);
+    expect(archiveConflict.items[0].errors.some((e) => e.includes("現行資料與歷史封存資料存在相同觀測編號衝突"))).toBe(true);
+  });
+
+  it("builds dynamic 3-card/5-card JSON templates with expectedCardName/expectedOrientation and no preset AI judgments", () => {
+    const threeSpread = [
+      makeRecord({ id: "R1", questionOrder: 1, questionText: "現況（STATE）｜目前互動如何？", cardName: "聖杯4", normalizedCardName: "聖杯4", orientation: "upright", orientationLabel: "正位" }),
+      makeRecord({ id: "R2", questionOrder: 2, questionText: "阻力（OBSTACLE）｜主要阻力為何？", cardName: "星幣10", normalizedCardName: "星幣10", orientation: "reversed", orientationLabel: "逆位" }),
+      makeRecord({ id: "R3", questionOrder: 3, questionText: "備用牌：未指定用途", cardName: "聖杯6", normalizedCardName: "聖杯6", orientation: "upright", orientationLabel: "正位" }),
+    ];
+    const tpl = buildGroupAnswerCoverageJsonTemplate(threeSpread);
+    expect(tpl.assessments).toHaveLength(3);
+    expect(tpl.assessments[0]).toMatchObject({
+      questionOrder: 1,
+      expectedCardName: "聖杯4",
+      expectedOrientation: "upright",
+      functionalRole: "STATE",
+      primaryResearchDirection: null,
+      coverageCode: "",
+      limitationReasonCodes: [],
+      rationale: "",
+      evaluator: "",
+    });
+    expect(tpl.assessments[1]).toMatchObject({
+      questionOrder: 2,
+      expectedCardName: "星幣10",
+      expectedOrientation: "reversed",
+      functionalRole: "OBSTACLE",
+      coverageCode: "",
+      limitationReasonCodes: [],
+    });
+    // Spare card follows AC-X governance automatically
+    expect(tpl.assessments[2]).toMatchObject({
+      questionOrder: 3,
+      expectedCardName: "聖杯6",
+      expectedOrientation: "upright",
+      functionalRole: "UNSPECIFIED",
+      coverageCode: "AC-X",
+      limitationReasonCodes: [],
+    });
   });
 });
