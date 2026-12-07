@@ -9151,3 +9151,762 @@ a.draw-mode-seg-btn {
     font-size: 0.66rem;
   }
 }
+
+/* ===== Unified Thin-Stroke Elemental SVG Icons ===== */
+.tarot-element-svg {
+  display: inline-block;
+  vertical-align: middle;
+  flex: 0 0 auto;
+}
+
+.tarot-suit-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  flex: 0 0 auto;
+}
+
+/* ===== Redesigned Compact Single-Screen Tarot Draw Altar ===== */
+.single-altar-shell {
+  display: grid;
+  gap: 12px;
+}
+
+.single-step-ribbon {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.single-step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--bg-panel, #101729);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 0.78rem;
+  color: var(--text-muted, #98a4be);
+}
+
+.single-step-item strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.single-step-item.is-current {
+  border-color: rgba(229, 193, 88, 0.52);
+  background: linear-gradient(135deg, rgba(229, 193, 88, 0.12), rgba(16, 23, 41, 0.95));
+  color: #f3ede0;
+}
+
+.single-step-item.is-done {
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #a7f3d0;
+}
+
+.single-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  flex: 0 0 auto;
+  background: rgba(148, 163, 184, 0.16);
+  color: #98a4be;
+}
+
+.single-step-item.is-current .single-step-num {
+  background: #e5c158;
+  color: #0b101d;
+}
+
+.single-step-item.is-done .single-step-num {
+  background: #34d399;
+  color: #06281c;
+}
+
+.single-altar-grid {
+  display: grid;
+  grid-template-columns: 1.32fr 0.92fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.single-altar-panel {
+  border-color: rgba(219, 185, 119, 0.28);
+  background: radial-gradient(circle at 50% 0%, rgba(229, 193, 88, 0.08), rgba(16, 23, 41, 0.96) 62%);
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.single-altar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.single-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  color: #f8e3a0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(229, 193, 88, 0.1);
+  border: 1px solid rgba(229, 193, 88, 0.28);
+}
+
+.single-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5c158;
+  box-shadow: 0 0 8px #e5c158;
+  animation: singleLivePulse 1.6s infinite;
+  flex: 0 0 auto;
+}
+
+.single-live-dot.is-frozen {
+  background: #34d399;
+  box-shadow: none;
+  animation: none;
+}
+
+@keyframes singleLivePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.single-stage-box {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 20px;
+  border-radius: 14px;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.single-stage-box.is-clock {
+  background:
+    radial-gradient(circle at 26% 50%, rgba(229, 193, 88, 0.1), transparent 56%),
+    radial-gradient(circle at 82% 20%, rgba(96, 165, 250, 0.08), transparent 48%),
+    rgba(8, 13, 26, 0.76);
+  border: 1px solid rgba(229, 193, 88, 0.26);
+}
+
+.single-stage-box.is-coin {
+  background:
+    radial-gradient(circle at 26% 50%, rgba(229, 193, 88, 0.14), transparent 56%),
+    radial-gradient(circle at 82% 80%, rgba(229, 193, 88, 0.07), transparent 48%),
+    rgba(8, 13, 26, 0.8);
+  border: 1px solid rgba(229, 193, 88, 0.36);
+}
+
+.single-stage-box.is-revealed {
+  background:
+    radial-gradient(circle at 26% 50%, rgba(52, 211, 153, 0.12), transparent 54%),
+    radial-gradient(circle at 78% 18%, rgba(229, 193, 88, 0.1), transparent 50%),
+    rgba(8, 13, 26, 0.84);
+  border: 1px solid rgba(52, 211, 153, 0.42);
+}
+
+.single-stage-box.is-reversed-stage {
+  background:
+    radial-gradient(circle at 26% 50%, rgba(251, 113, 133, 0.12), transparent 54%),
+    radial-gradient(circle at 78% 18%, rgba(229, 193, 88, 0.1), transparent 50%),
+    rgba(8, 13, 26, 0.84);
+  border-color: rgba(251, 113, 133, 0.42);
+}
+
+.single-stage-ornament-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.single-stage-corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: rgba(229, 193, 88, 0.48);
+  border-style: solid;
+}
+
+.single-stage-corner.tl { top: 8px; left: 8px; border-width: 1.5px 0 0 1.5px; border-radius: 3px 0 0 0; }
+.single-stage-corner.tr { top: 8px; right: 8px; border-width: 1.5px 1.5px 0 0; border-radius: 0 3px 0 0; }
+.single-stage-corner.bl { bottom: 8px; left: 8px; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 3px; }
+.single-stage-corner.br { bottom: 8px; right: 8px; border-width: 0 1.5px 1.5px 0; border-radius: 0 0 3px 0; }
+
+.single-stage-corner::after {
+  content: "";
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(248, 227, 160, 0.65);
+}
+
+.single-stage-corner.tl::after { top: 4px; left: 4px; }
+.single-stage-corner.tr::after { top: 4px; right: 4px; }
+.single-stage-corner.bl::after { bottom: 4px; left: 4px; }
+.single-stage-corner.br::after { bottom: 4px; right: 4px; }
+
+.single-stage-celestial-bg {
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 220px;
+  height: 220px;
+  opacity: 0.22;
+}
+
+.single-stage-split {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  width: 100%;
+}
+
+/* Physical Tarot Card Visual (Compact & Pixel-Aligned) */
+.single-tarot-card {
+  width: 138px;
+  height: 204px;
+  flex: 0 0 138px;
+  border-radius: 13px;
+  padding: 6px;
+  overflow: hidden;
+  background: linear-gradient(155deg, #1b2848 0%, #0b1122 58%, #131d36 100%);
+  border: 1.5px solid rgba(229, 193, 88, 0.58);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.46), 0 0 22px rgba(229, 193, 88, 0.12);
+  display: flex;
+  transition: transform 220ms ease, box-shadow 220ms ease;
+}
+
+.single-tarot-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 20px 36px rgba(0, 0, 0, 0.56), 0 0 28px rgba(229, 193, 88, 0.2);
+}
+
+.single-tarot-card.is-locked-blind {
+  border-color: rgba(229, 193, 88, 0.85);
+}
+
+.single-tarot-card.is-revealed {
+  border-color: rgba(52, 211, 153, 0.65);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.52), 0 0 28px rgba(52, 211, 153, 0.16);
+}
+
+.single-tarot-card.is-rev-card {
+  border-color: rgba(251, 113, 133, 0.65);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.52), 0 0 28px rgba(251, 113, 133, 0.16);
+}
+
+.single-tarot-card-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  border: 1px solid rgba(229, 193, 88, 0.28);
+  padding: 10px 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  position: relative;
+  background: radial-gradient(circle at 50% 42%, rgba(229, 193, 88, 0.1), rgba(8, 13, 26, 0.72) 74%);
+}
+
+.single-tarot-card.is-revealed .single-tarot-card-inner {
+  border-color: rgba(229, 193, 88, 0.42);
+  background: radial-gradient(circle at 50% 38%, rgba(229, 193, 88, 0.14), rgba(10, 17, 34, 0.88) 76%);
+}
+
+.single-card-top-seq {
+  font-family: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: #e5c158;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.single-card-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.single-card-suit-orb {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(229, 193, 88, 0.14);
+  border: 1px solid rgba(229, 193, 88, 0.45);
+}
+
+.single-card-suit-orb.is-suit-wands {
+  background: rgba(251, 146, 60, 0.14);
+  border-color: rgba(251, 146, 60, 0.45);
+}
+
+.single-card-suit-orb.is-suit-cups {
+  background: rgba(96, 165, 250, 0.14);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.single-card-suit-orb.is-suit-swords {
+  background: rgba(203, 213, 225, 0.12);
+  border-color: rgba(203, 213, 225, 0.4);
+}
+
+.single-card-suit-orb.is-suit-pentacles {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+.single-card-face-name {
+  font-family: "Cormorant Garamond", "Cinzel", Georgia, serif;
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: #f8e3a0;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.single-card-face-rule {
+  width: 54px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(229, 193, 88, 0.55), transparent);
+  margin: 1px 0;
+}
+
+.single-card-face-sub {
+  font-family: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  font-size: 0.52rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: #98a4be;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.single-card-back-label {
+  font-family: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  font-size: 0.54rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: #98a4be;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.single-card-ori-pill {
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-family: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1.2;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #6ee7b7;
+}
+
+.single-card-ori-pill.is-rev {
+  background: rgba(244, 63, 94, 0.15);
+  border-color: rgba(251, 113, 133, 0.48);
+  color: #fda4af;
+}
+
+/* 4-Element Diamond Compass Emblem on Step 2 Blind Card */
+.single-four-elements {
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 200ms ease, filter 200ms ease;
+}
+
+.single-four-elements:hover:not(:disabled) {
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 12px rgba(229, 193, 88, 0.35));
+}
+
+.single-four-elements.is-flipping {
+  animation: singleCompassSpin 0.9s linear infinite;
+  cursor: wait;
+}
+
+@keyframes singleCompassSpin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.06); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+.single-elem-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.single-elem-node {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 17, 34, 0.92);
+  border: 1px solid rgba(229, 193, 88, 0.32);
+}
+
+.single-elem-node.is-fire { top: 2px; left: 50%; transform: translateX(-50%); border-color: rgba(251, 146, 60, 0.48); }
+.single-elem-node.is-air { right: 2px; top: 50%; transform: translateY(-50%); border-color: rgba(203, 213, 225, 0.42); }
+.single-elem-node.is-water { bottom: 2px; left: 50%; transform: translateX(-50%); border-color: rgba(96, 165, 250, 0.48); }
+.single-elem-node.is-earth { left: 2px; top: 50%; transform: translateY(-50%); border-color: rgba(74, 222, 128, 0.48); }
+
+/* Right half of Stage Box (Balanced Telemetry & Actions) */
+.single-stage-info {
+  flex: 1 1 220px;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+  padding: 4px 0;
+}
+
+.single-stage-kicker {
+  font-family: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e5c158;
+}
+
+.single-stage-title {
+  margin: 0;
+  font-family: "Noto Serif TC", Georgia, serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: #f8e3a0;
+  letter-spacing: 0.04em;
+}
+
+.single-clock-digits {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #f8e3a0;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.single-info-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+  max-width: 310px;
+}
+
+.single-info-metrics.is-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 260px;
+}
+
+.single-metric-cell {
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(16, 23, 41, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  display: grid;
+  gap: 2px;
+  text-align: center;
+}
+
+.single-metric-cell span {
+  font-size: 0.64rem;
+  color: #98a4be;
+  letter-spacing: 0.04em;
+}
+
+.single-metric-cell strong {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #f3ede0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.single-metric-cell strong.is-gold {
+  color: #f8e3a0;
+}
+
+.single-ornament-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(210px, 82%);
+  color: rgba(229, 193, 88, 0.65);
+  font-size: 0.62rem;
+}
+
+.single-ornament-divider::before,
+.single-ornament-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(229, 193, 88, 0.45), transparent);
+}
+
+.single-revealed-title {
+  font-family: "Noto Serif TC", Georgia, serif;
+  font-size: 1.48rem;
+  font-weight: 700;
+  color: #f8e3a0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.single-ori-badge {
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-family: "Noto Sans TC", sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #6ee7b7;
+}
+
+.single-ori-badge.is-rev {
+  background: rgba(244, 63, 94, 0.15);
+  border-color: rgba(251, 113, 133, 0.48);
+  color: #fda4af;
+}
+
+.single-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.single-primary-cta {
+  padding: 9px 20px;
+  border-radius: 10px;
+  border: 0;
+  cursor: pointer;
+  background: linear-gradient(135deg, #f8e3a0, #d4a644);
+  color: #0c101b;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: 0 6px 18px rgba(212, 166, 68, 0.25);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.single-primary-cta:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.single-primary-cta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.single-sec-btn {
+  padding: 9px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  background: rgba(21, 31, 54, 0.9);
+  border: 1px solid rgba(219, 185, 119, 0.34);
+  color: #f8e3a0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.single-sec-btn:hover:not(:disabled) {
+  border-color: rgba(248, 227, 160, 0.6);
+  background: rgba(229, 193, 88, 0.14);
+}
+
+.single-sec-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Right Column: Always-visible Session History Rail */
+.single-history-rail {
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.single-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.single-history-head h2 {
+  margin: 0;
+  font-family: "Noto Serif TC", Georgia, serif;
+  font-size: 0.98rem;
+  color: #f3ede0;
+}
+
+.single-history-head-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.single-mini-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  cursor: pointer;
+  background: rgba(21, 31, 54, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #f3ede0;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.single-mini-btn:hover:not(:disabled) {
+  border-color: rgba(219, 185, 119, 0.52);
+  color: #f8e3a0;
+}
+
+.single-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.single-history-empty {
+  padding: 18px 14px;
+  border-radius: 11px;
+  background: rgba(11, 17, 34, 0.55);
+  border: 1px dashed rgba(148, 163, 184, 0.22);
+  font-size: 0.8rem;
+  color: #98a4be;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.single-history-rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.single-history-rail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(21, 31, 54, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.single-history-rail-left {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.single-history-rail-left strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: #f3ede0;
+}
+
+.single-history-rail-left small {
+  font-size: 0.72rem;
+  color: #98a4be;
+  font-variant-numeric: tabular-nums;
+}
+
+.single-history-ori {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.single-history-ori.is-up { color: #6ee7b7; }
+.single-history-ori.is-rev { color: #fda4af; }
+
+@media (max-width: 860px) {
+  .single-altar-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .single-step-ribbon {
+    gap: 6px;
+  }
+
+  .single-step-item {
+    padding: 6px 8px;
+    font-size: 0.74rem;
+    justify-content: center;
+  }
+
+  .single-stage-box {
+    padding: 16px 12px;
+  }
+}
