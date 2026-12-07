@@ -9846,7 +9846,7 @@ a.draw-mode-seg-btn {
   color: #98a4be;
   line-height: 1.55;
   text-align: center;
-  min-height: 336px;
+  min-height: 298px;
   display: grid;
   place-items: center;
 }
@@ -9858,7 +9858,7 @@ a.draw-mode-seg-btn {
   display: grid;
   gap: 7px;
   align-content: start;
-  height: 336px;
+  height: 298px;
   overflow-y: auto;
 }
 

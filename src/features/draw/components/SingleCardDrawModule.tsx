@@ -325,6 +325,11 @@ export function SingleCardDrawModule({
     if (sequenceResult && !window.confirm("重新鎖定當下秒數將清除目前尚未完成的正逆位操作，是否繼續？")) return;
 
     const snap = captureCurrentClock();
+    const drawnCardNames = new Set(sessionHistory.map((item) => item.card.mapping.cardName));
+    if (drawnCardNames.size >= 78) {
+      setFormError("本次暫存已抽滿全部 78 張牌，請先點擊右側「清空」重新洗牌。");
+      return;
+    }
     const lastCompleted = sessionHistory[sessionHistory.length - 1];
     if (
       lastCompleted
@@ -339,7 +344,14 @@ export function SingleCardDrawModule({
     setOperationStatus("正在鎖定當下秒數…");
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
 
-    const result = calculateFairSingleSequence(snap.dateKey, snap.hour, snap.minute, snap.second);
+    const excludedSequences = sessionHistory.map((item) => item.card.sequenceValue);
+    const result = calculateFairSingleSequence(
+      snap.dateKey,
+      snap.hour,
+      snap.minute,
+      snap.second,
+      excludedSequences,
+    );
     const issue = getSingleSequenceIssue(result);
 
     setLiveClock(snap);

@@ -73,10 +73,42 @@ export function calculateFairSingleSequence(
   hour: number,
   minute: number,
   second = 0,
+  excludedSequences?: readonly number[],
 ): SingleSequenceResult {
   const safeSecond = Math.max(0, Math.min(59, Math.trunc(second)));
   const formattedTime = formatTimeWithSeconds(hour, minute, safeSecond);
   const seedText = `tarot2026:single:v2:${dateKey} ${formattedTime}`;
+
+  const excludedSet = new Set(
+    (excludedSequences ?? []).filter((seq) => Number.isInteger(seq) && seq >= 1 && seq <= 78),
+  );
+
+  if (excludedSet.size > 0 && excludedSet.size < 78) {
+    const remaining: number[] = [];
+    for (let seq = 1; seq <= 78; seq += 1) {
+      if (!excludedSet.has(seq)) remaining.push(seq);
+    }
+    const { sequences, seedHex, steps } = drawDeterministicUniqueSequences(seedText, 1, remaining.length);
+    const pickedPosition = sequences[0];
+    const sequence = remaining[pickedPosition - 1];
+    const formattedSequence = padTwoDigits(sequence);
+
+    return {
+      hour,
+      minute,
+      second: safeSecond,
+      formattedTime,
+      formulaMode: "fair_datetime",
+      dateKey,
+      seedHex,
+      sum: sequence,
+      sequence,
+      formattedSequence,
+      usedSubtraction: false,
+      explanation: `時間種子 ${dateKey} ${formattedTime}（鎖定至秒數｜雜湊碼 #${seedHex}）同輪無放回抽樣，排除已抽 ${excludedSet.size} 張後自剩餘 ${remaining.length} 張均勻抽出第 ${steps[0].pickedIndex} 位 → 序號 ${formattedSequence}。`,
+    };
+  }
+
   const { sequences, seedHex, steps } = drawDeterministicUniqueSequences(seedText, 1, 78);
   const sequence = sequences[0];
   const formattedSequence = padTwoDigits(sequence);

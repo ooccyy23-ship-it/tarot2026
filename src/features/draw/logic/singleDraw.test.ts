@@ -69,6 +69,20 @@ describe("single-card time sequence", () => {
     expect(s3.formattedTime).toBe("23:35:41");
   });
 
+  it("draws without replacement across all 78 cards when excludedSequences is provided", () => {
+    const drawn: number[] = [];
+    for (let i = 0; i < 78; i += 1) {
+      const minute = Math.floor(i / 60);
+      const second = i % 60;
+      const result = calculateFairSingleSequence("2026-12-07", 22, minute, second, drawn);
+      expect(drawn).not.toContain(result.sequence);
+      expect(result.sequence).toBeGreaterThanOrEqual(1);
+      expect(result.sequence).toBeLessThanOrEqual(78);
+      drawn.push(result.sequence);
+    }
+    expect(new Set(drawn).size).toBe(78);
+  });
+
   it("formats and parses HH:MM:SS verification timestamps", () => {
     expect(formatTimeWithSecondsInput("233519")).toBe("23:35:19");
     expect(formatTimeWithSecondsInput("23:35:1999")).toBe("23:35:19");
