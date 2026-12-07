@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { AnalyticsSubNav } from "../components/ui/AnalyticsSubNav";
 import { TarotAnalysisFilterToolbar } from "../features/records/components/TarotAnalysisFilterToolbar";
 import { TarotCentralitySection } from "../features/records/components/TarotCentralitySection";
 import { TarotClusteringSection } from "../features/records/components/TarotClusteringSection";
@@ -42,8 +43,8 @@ export function TarotCooccurrencePage() {
         eyebrow="Co-occurrence Analysis"
         title="牌卡共現分析"
         description="分析牌卡在同一五牌題組中的共同出現關係；連線越粗，代表共同出現越頻繁。"
-        actions={<a className="secondary-button button-link" href="#/analytics">返回統計分析</a>}
       />
+      <AnalyticsSubNav active="cooccurrence" />
 
       {analysis.error ? <p className="status-message error" role="alert">{analysis.error}</p> : null}
 

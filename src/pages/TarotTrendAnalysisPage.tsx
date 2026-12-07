@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { AnalyticsSubNav } from "../components/ui/AnalyticsSubNav";
 import { TarotAnalysisFilterToolbar } from "../features/records/components/TarotAnalysisFilterToolbar";
 import { useTarotAnalysisRecords } from "../features/records/hooks/useTarotAnalysisRecords";
 import { TREND_CONSTRUCT_IDS } from "../features/trends/constants/constructTaxonomy";
@@ -45,6 +46,7 @@ export function TarotTrendAnalysisPage() {
   return (
     <main className="content-page records-page records-analysis-page trend-analysis-page">
       <PageHeader eyebrow="Trend Analysis" title="趨勢分析" description="以固定七日週期觀察研究構念占比的時間變化，並保留從構念、牌卡到原始紀錄的追溯鏈。" />
+      <AnalyticsSubNav active="trends" />
       {analysis.error ? <p className="status-message error" role="alert">{analysis.error}</p> : null}
 
       {!analysis.initialLoading && !analysis.error ? (
