@@ -9110,3 +9110,44 @@ a.draw-mode-seg-btn {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Brand Wordmark Lockup (Variant B: Champagne Gold English + Equal-Width Zh)
+   ========================================================================== */
+.brand-wordmark {
+  display: inline-grid;
+  width: max-content;
+  gap: 3px;
+}
+
+.brand .brand-en-title {
+  font-family: "Noto Serif TC", Georgia, serif;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.12;
+  color: #f8e3a0;
+  white-space: nowrap;
+}
+
+.brand .brand-zh-justify {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.1;
+  color: #98a4be;
+}
+
+@media (max-width: 480px) {
+  .brand .brand-en-title {
+    font-size: 0.94rem;
+    letter-spacing: 0.02em;
+  }
+
+  .brand .brand-zh-justify {
+    font-size: 0.66rem;
+  }
+}

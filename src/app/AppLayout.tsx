@@ -69,9 +69,13 @@ export function AppLayout({ currentRoute, children }: { currentRoute: string; ch
       <header className="site-header">
         <a className="brand" href="#/" aria-label="Tarot Validation System 首頁">
           <span className="brand-mark" aria-hidden="true"><HfBrandMark size={28} /></span>
-          <span>
-            <strong>Tarot Validation System</strong>
-            <small>塔羅抽牌與研究資料系統</small>
+          <span className="brand-wordmark">
+            <strong className="brand-en-title">Tarot Validation System</strong>
+            <small className="brand-zh-justify" aria-label="塔羅抽牌與研究資料系統">
+              {[..."塔羅抽牌與研究資料系統"].map((char, index) => (
+                <span key={index} aria-hidden="true">{char}</span>
+              ))}
+            </small>
           </span>
         </a>
         <div className="header-controls">
