@@ -69,6 +69,21 @@ describe("single-card time sequence", () => {
     expect(s3.formattedTime).toBe("23:35:41");
   });
 
+  it("preserves exact timestamp-only verification when no collision occurs and falls back deterministically on collision", () => {
+    const base = calculateFairSingleSequence("2026-12-07", 22, 32, 8);
+    // Excluding unrelated sequences must produce the EXACT same sequence as pure timestamp verification
+    const nonColliding = [base.sequence === 1 ? 2 : 1, base.sequence === 78 ? 77 : 78];
+    const withUnrelatedExcluded = calculateFairSingleSequence("2026-12-07", 22, 32, 8, nonColliding);
+    expect(withUnrelatedExcluded.sequence).toBe(base.sequence);
+    expect(withUnrelatedExcluded.seedHex).toBe(base.seedHex);
+
+    // Excluding the primary sequence must deterministically advance without repeating
+    const onCollision = calculateFairSingleSequence("2026-12-07", 22, 32, 8, [base.sequence]);
+    expect(onCollision.sequence).not.toBe(base.sequence);
+    expect(onCollision.seedHex).toBe(base.seedHex);
+    expect(onCollision.explanation).toContain("無放回順延");
+  });
+
   it("draws without replacement across all 78 cards when excludedSequences is provided", () => {
     const drawn: number[] = [];
     for (let i = 0; i < 78; i += 1) {

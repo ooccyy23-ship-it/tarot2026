@@ -83,35 +83,21 @@ export function calculateFairSingleSequence(
     (excludedSequences ?? []).filter((seq) => Number.isInteger(seq) && seq >= 1 && seq <= 78),
   );
 
-  if (excludedSet.size > 0 && excludedSet.size < 78) {
-    const remaining: number[] = [];
-    for (let seq = 1; seq <= 78; seq += 1) {
-      if (!excludedSet.has(seq)) remaining.push(seq);
-    }
-    const { sequences, seedHex, steps } = drawDeterministicUniqueSequences(seedText, 1, remaining.length);
-    const pickedPosition = sequences[0];
-    const sequence = remaining[pickedPosition - 1];
-    const formattedSequence = padTwoDigits(sequence);
+  const drawCount = excludedSet.size > 0 && excludedSet.size < 78 ? Math.min(78, excludedSet.size + 1) : 1;
+  const { sequences, seedHex, steps } = drawDeterministicUniqueSequences(seedText, drawCount, 78);
 
-    return {
-      hour,
-      minute,
-      second: safeSecond,
-      formattedTime,
-      formulaMode: "fair_datetime",
-      dateKey,
-      seedHex,
-      sum: sequence,
-      sequence,
-      formattedSequence,
-      usedSubtraction: false,
-      explanation: `時間種子 ${dateKey} ${formattedTime}（鎖定至秒數｜雜湊碼 #${seedHex}）同輪無放回抽樣，排除已抽 ${excludedSet.size} 張後自剩餘 ${remaining.length} 張均勻抽出第 ${steps[0].pickedIndex} 位 → 序號 ${formattedSequence}。`,
-    };
+  const primarySequence = sequences[0];
+  let chosenRank = 0;
+  if (excludedSet.size > 0 && excludedSet.size < 78) {
+    const foundIndex = sequences.findIndex((seq) => !excludedSet.has(seq));
+    chosenRank = foundIndex >= 0 ? foundIndex : 0;
   }
 
-  const { sequences, seedHex, steps } = drawDeterministicUniqueSequences(seedText, 1, 78);
-  const sequence = sequences[0];
+  const sequence = sequences[chosenRank];
   const formattedSequence = padTwoDigits(sequence);
+  const explanation = chosenRank === 0
+    ? `時間種子 ${dateKey} ${formattedTime}（鎖定至秒數｜雜湊碼 #${seedHex}）自 1～78 均勻抽出第 ${steps[0].pickedIndex} 位 → 序號 ${formattedSequence}。`
+    : `時間種子 ${dateKey} ${formattedTime}（鎖定至秒數｜雜湊碼 #${seedHex}）原第 1 順位序號 ${padTwoDigits(primarySequence)} 已於同輪抽出，依同一時間種子無放回順延至第 ${chosenRank + 1} 順位 → 序號 ${formattedSequence}。`;
 
   return {
     hour,
@@ -125,7 +111,7 @@ export function calculateFairSingleSequence(
     sequence,
     formattedSequence,
     usedSubtraction: false,
-    explanation: `時間種子 ${dateKey} ${formattedTime}（鎖定至秒數｜雜湊碼 #${seedHex}）自 1～78 均勻抽出第 ${steps[0].pickedIndex} 位 → 序號 ${formattedSequence}。`,
+    explanation,
   };
 }
 

@@ -126,6 +126,7 @@ export function SingleCardDrawModule({
   // Read-only Plan B verification inputs (does NOT trigger live draw or coin flip)
   const [verifyDateKey, setVerifyDateKey] = useState<string>(() => formatLocalDateKey());
   const [verifyTimeInput, setVerifyTimeInput] = useState<string>("");
+  const [verifyExcludedInput, setVerifyExcludedInput] = useState<string>("");
 
   const altarPanelRef = useRef<HTMLElement | null>(null);
   const timeInputRef = useRef<HTMLInputElement | null>(null);
@@ -160,7 +161,11 @@ export function SingleCardDrawModule({
     if (!parsed || !derivedWeekday) {
       return { valid: false as const, message: "請輸入完整日期與 6 位數字時間（HH:MM:SS，例如 23:35:19）。" };
     }
-    const seq = calculateFairSingleSequence(verifyDateKey, parsed.hour, parsed.minute, parsed.second);
+    const excluded = verifyExcludedInput
+      .split(/[\s,，、]+/)
+      .map((token) => Number(token.trim()))
+      .filter((num) => Number.isInteger(num) && num >= 1 && num <= 78);
+    const seq = calculateFairSingleSequence(verifyDateKey, parsed.hour, parsed.minute, parsed.second, excluded);
     const previewCard = buildSingleDrawCard(seq, derivedWeekday);
     return {
       valid: true as const,
@@ -168,7 +173,7 @@ export function SingleCardDrawModule({
       sequenceResult: seq,
       card: previewCard,
     };
-  }, [verifyDateKey, verifyTimeInput]);
+  }, [verifyDateKey, verifyExcludedInput, verifyTimeInput]);
 
   useEffect(() => {
     if (!isActive || recoveryResolved) return;
@@ -972,6 +977,16 @@ export function SingleCardDrawModule({
                   placeholder="請輸入 23:35:19"
                   value={verifyTimeInput}
                   onChange={(event) => setVerifyTimeInput(formatTimeWithSecondsInput(event.target.value))}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">同輪已抽序號（選填，僅撞號順延時需填）</span>
+                <input
+                  className="text-input draw-input"
+                  type="text"
+                  placeholder="例如 74, 42（未撞號可留空）"
+                  value={verifyExcludedInput}
+                  onChange={(event) => setVerifyExcludedInput(event.target.value)}
                 />
               </label>
             </div>
