@@ -582,6 +582,73 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
     expect(preview.items[1].draft?.recordId).toBe("firestore-doc-abc2");
   });
 
+  it("inherits top-level evaluator, researchDirection, and stage fields for compact 3-card AC JSON", () => {
+    const threeSpread = [
+      makeRecord({ id: "R-2129-1", groupId: "GRP-20261208-2129", questionOrder: 1, cardName: "聖杯9", normalizedCardName: "聖杯9", orientation: "upright", orientationLabel: "正位", questionText: "現況（STATE）｜情感需求？" }),
+      makeRecord({ id: "R-2129-2", groupId: "GRP-20261208-2129", questionOrder: 2, cardName: "皇后", normalizedCardName: "皇后", orientation: "reversed", orientationLabel: "逆位", questionText: "角色（STATE）｜滋養結構？" }),
+      makeRecord({ id: "R-2129-3", groupId: "GRP-20261208-2129", questionOrder: 3, cardName: "寶劍8", normalizedCardName: "寶劍8", orientation: "reversed", orientationLabel: "逆位", questionText: "行動（ACTION）｜自主行動？" }),
+    ];
+
+    const compactThreeJson = JSON.stringify({
+      observationId: null,
+      observationDate: "2026-12-08",
+      researchDirection: "D04",
+      assessmentStage: "STANDARD_NEW_OBSERVATION",
+      evaluator: "ChatGPT",
+      evaluatorModelLabel: "GPT-6.2",
+      ruleVersion: "AC-0.1-draft",
+      reviewStatus: "INITIAL",
+      assessments: [
+        {
+          questionOrder: 1,
+          expectedCardName: "聖杯9",
+          expectedOrientation: "upright",
+          functionalRole: "STATE",
+          coverageCode: "AC-P",
+          answeredContent: "情感需求象徵角色。",
+          unansweredContent: "實際互動責任。",
+          limitationReasonCodes: ["AR08"],
+          rationale: "未充分涵蓋雙方互動角色。",
+        },
+        {
+          questionOrder: 2,
+          expectedCardName: "皇后",
+          expectedOrientation: "reversed",
+          functionalRole: "STATE",
+          coverageCode: "AC-P",
+          answeredContent: "滋養失衡結構。",
+          unansweredContent: "責任分配。",
+          limitationReasonCodes: ["AR04", "AR07"],
+          rationale: "無法區分主體與對象。",
+        },
+        {
+          questionOrder: 3,
+          expectedCardName: "寶劍8",
+          expectedOrientation: "reversed",
+          functionalRole: "ACTION",
+          coverageCode: "AC-N",
+          answeredContent: "解除限制廣義象徵。",
+          unansweredContent: "具體自主行動。",
+          limitationReasonCodes: ["AR05", "AR08"],
+          rationale: "ACTION 固定候選構念空缺。",
+        },
+      ],
+    });
+
+    const preview = previewAnswerCoverageJsonImport(compactThreeJson, threeSpread);
+    expect(preview.hasBlockingErrors).toBe(false);
+    expect(preview.counts.newInitial).toBe(3);
+    expect(preview.items[0].draft).toMatchObject({
+      recordId: "R-2129-1",
+      groupId: "GRP-20261208-2129",
+      evaluator: "chatgpt",
+      evaluatorModelLabel: "GPT-6.2",
+      primaryResearchDirection: "D04",
+      coverageCode: "AC-P",
+    });
+    expect(preview.items[2].draft?.recordId).toBe("R-2129-3");
+  });
+
   it("builds dynamic 3-card/5-card JSON templates with expectedCardName/expectedOrientation and no preset AI judgments", () => {
     const threeSpread = [
       makeRecord({ id: "R1", questionOrder: 1, questionText: "現況（STATE）｜目前互動如何？", cardName: "聖杯4", normalizedCardName: "聖杯4", orientation: "upright", orientationLabel: "正位" }),

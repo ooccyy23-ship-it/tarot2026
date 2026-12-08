@@ -221,9 +221,11 @@ export function previewAnswerCoverageJsonImport(
   }
 
   let rawEntries: unknown[];
+  let rootMeta: Record<string, unknown> = {};
   if (Array.isArray(parsed)) {
     rawEntries = parsed;
   } else if (parsed && typeof parsed === "object" && Array.isArray((parsed as { assessments?: unknown }).assessments)) {
+    rootMeta = parsed as Record<string, unknown>;
     rawEntries = (parsed as { assessments: unknown[] }).assessments;
   } else {
     return {
@@ -268,11 +270,29 @@ export function previewAnswerCoverageJsonImport(
     }
 
     const obj = raw as Record<string, unknown>;
-    const hasExplicitArchiveSetField = Object.prototype.hasOwnProperty.call(obj, "archiveSetId") && obj.archiveSetId !== undefined;
-    const rawArchiveSetId = typeof obj.archiveSetId === "string" && obj.archiveSetId.trim() ? obj.archiveSetId.trim() : null;
+    const pickString = (key: string, altKey?: string): string => {
+      const itemVal = obj[key];
+      if (typeof itemVal === "string" && itemVal.trim()) return itemVal.trim();
+      if (altKey) {
+        const itemAlt = obj[altKey];
+        if (typeof itemAlt === "string" && itemAlt.trim()) return itemAlt.trim();
+      }
+      const rootVal = rootMeta[key];
+      if (typeof rootVal === "string" && rootVal.trim()) return rootVal.trim();
+      if (altKey) {
+        const rootAlt = rootMeta[altKey];
+        if (typeof rootAlt === "string" && rootAlt.trim()) return rootAlt.trim();
+      }
+      return "";
+    };
+
+    const hasExplicitArchiveSetField =
+      (Object.prototype.hasOwnProperty.call(obj, "archiveSetId") && obj.archiveSetId !== undefined)
+      || (Object.prototype.hasOwnProperty.call(rootMeta, "archiveSetId") && rootMeta.archiveSetId !== undefined);
+    const rawArchiveSetId = pickString("archiveSetId") || null;
     const rawRecordId = typeof obj.recordId === "string" ? obj.recordId.trim() : "";
-    const rawGroupId = typeof obj.groupId === "string" ? obj.groupId.trim() : "";
-    const rawObservationId = typeof obj.observationId === "string" ? obj.observationId.trim() : "";
+    const rawGroupId = pickString("groupId");
+    const rawObservationId = pickString("observationId");
     const rawOrder = typeof obj.questionOrder === "number" ? obj.questionOrder : Number(obj.questionOrder);
 
     const rawExpectedCardName = typeof obj.expectedCardName === "string" ? obj.expectedCardName.trim() : "";
@@ -487,6 +507,20 @@ export function previewAnswerCoverageJsonImport(
       }
     }
 
+    const rawPrimaryDirection = pickString("primaryResearchDirection", "researchDirection");
+    const rawSecondaryDirections = Array.isArray(obj.secondaryResearchDirections)
+      ? obj.secondaryResearchDirections
+      : Array.isArray(rootMeta.secondaryResearchDirections)
+        ? rootMeta.secondaryResearchDirections
+        : [];
+    const rawDirectionCodingSource = pickString("researchDirectionCodingSource");
+    const rawReviewStatus = pickString("reviewStatus");
+    const rawAssessmentStage = pickString("assessmentStage");
+    const rawEvaluator = pickString("evaluator");
+    const rawEvaluatorModelLabel = pickString("evaluatorModelLabel");
+    const rawRuleVersion = pickString("ruleVersion");
+    const rawAssessedAt = pickString("assessedAt", "assessmentDate");
+
     const draft: AnswerCoverageDraftInput = {
       assessmentId: typeof obj.assessmentId === "string" && obj.assessmentId.trim() ? obj.assessmentId.trim() : undefined,
       observationId: resolvedObservationId,
@@ -503,16 +537,13 @@ export function previewAnswerCoverageJsonImport(
         typeof obj.postHocFunctionalRole === "string" && obj.postHocFunctionalRole.trim()
           ? (obj.postHocFunctionalRole.trim().toUpperCase() as Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">)
           : null,
-      primaryResearchDirection:
-        typeof obj.primaryResearchDirection === "string" && obj.primaryResearchDirection.trim()
-          ? (obj.primaryResearchDirection.trim().toUpperCase() as AnswerCoverageDraftInput["primaryResearchDirection"])
-          : null,
-      secondaryResearchDirections: Array.isArray(obj.secondaryResearchDirections)
-        ? (obj.secondaryResearchDirections.filter((v): v is string => typeof v === "string") as AnswerCoverageDraftInput["secondaryResearchDirections"])
-        : [],
+      primaryResearchDirection: rawPrimaryDirection
+        ? (rawPrimaryDirection.toUpperCase() as AnswerCoverageDraftInput["primaryResearchDirection"])
+        : null,
+      secondaryResearchDirections: rawSecondaryDirections.filter((v): v is string => typeof v === "string") as AnswerCoverageDraftInput["secondaryResearchDirections"],
       researchDirectionCodingSource:
-        obj.researchDirectionCodingSource === "PRE_REGISTERED" || obj.researchDirectionCodingSource === "POST_HOC"
-          ? obj.researchDirectionCodingSource
+        rawDirectionCodingSource === "PRE_REGISTERED" || rawDirectionCodingSource === "POST_HOC"
+          ? rawDirectionCodingSource
           : null,
       coverageCode: (typeof obj.coverageCode === "string" ? obj.coverageCode.trim().toUpperCase() : "") as AnswerCoverageDraftInput["coverageCode"],
       answeredContent: typeof obj.answeredContent === "string" ? obj.answeredContent : "",
@@ -523,10 +554,9 @@ export function previewAnswerCoverageJsonImport(
       rationale: typeof obj.rationale === "string" ? obj.rationale : "",
       verificationContent: typeof obj.verificationContent === "string" ? obj.verificationContent : "",
       handlingRecommendation: typeof obj.handlingRecommendation === "string" ? obj.handlingRecommendation : "",
-      reviewStatus:
-        typeof obj.reviewStatus === "string" && obj.reviewStatus.trim()
-          ? (obj.reviewStatus.trim().toUpperCase() as AnswerCoverageDraftInput["reviewStatus"])
-          : undefined,
+      reviewStatus: rawReviewStatus
+        ? (rawReviewStatus.toUpperCase() as AnswerCoverageDraftInput["reviewStatus"])
+        : undefined,
       originalRegistrationQualification:
         obj.originalRegistrationQualification === "PRE_REGISTERED"
         || obj.originalRegistrationQualification === "POST_HOC"
@@ -534,14 +564,14 @@ export function previewAnswerCoverageJsonImport(
           ? obj.originalRegistrationQualification
           : undefined,
       assessmentStage:
-        obj.assessmentStage === "STANDARD_NEW_OBSERVATION" || obj.assessmentStage === "POST_HOC"
-          ? obj.assessmentStage
+        rawAssessmentStage === "STANDARD_NEW_OBSERVATION" || rawAssessmentStage === "POST_HOC"
+          ? rawAssessmentStage
           : (resolvedArchiveSetId ? "POST_HOC" : "STANDARD_NEW_OBSERVATION"),
-      evaluator: (typeof obj.evaluator === "string" ? obj.evaluator.trim().toLowerCase() : "") as AnswerCoverageEvaluator,
-      evaluatorModelLabel: typeof obj.evaluatorModelLabel === "string" ? obj.evaluatorModelLabel : undefined,
-      ruleVersion: typeof obj.ruleVersion === "string" && obj.ruleVersion.trim() ? obj.ruleVersion.trim() : AC_RULE_VERSION,
+      evaluator: rawEvaluator.toLowerCase() as AnswerCoverageEvaluator,
+      evaluatorModelLabel: rawEvaluatorModelLabel || undefined,
+      ruleVersion: rawRuleVersion || AC_RULE_VERSION,
       revisionNote: typeof obj.revisionNote === "string" ? obj.revisionNote : undefined,
-      assessedAt: typeof obj.assessedAt === "string" ? obj.assessedAt : undefined,
+      assessedAt: rawAssessedAt || undefined,
     };
 
     const validation = validateAnswerCoverageDraft(draft);
