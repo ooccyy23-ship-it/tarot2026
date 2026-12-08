@@ -87,7 +87,7 @@ export function GroupAnswerCoverageJsonModal({
         <div>
           <p className="eyebrow">AC Draft 0.1 · Local Append-Only JSON</p>
           <h3>回答涵蓋（AC）JSON 批次匯入與匯出</h3>
-          <p>支援貼上 ChatGPT 或 Gemini 輸出的結構化 AC JSON；重複匯入相同內容具冪等性，絕不覆寫首次評估或原始觀測紀錄。</p>
+          <p>免匯出模板，可直接貼上或上傳 ChatGPT／Gemini 輸出的結構化 AC JSON（系統自動依題序、牌卡與正逆位核對對應）；重複匯入相同內容具冪等性，絕不覆寫首次評估或原始觀測紀錄。</p>
         </div>
         <button type="button" className="ghost-button compact-button" onClick={onClose}>關閉</button>
       </div>

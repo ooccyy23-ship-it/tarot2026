@@ -275,6 +275,11 @@ export function previewAnswerCoverageJsonImport(
     const rawObservationId = typeof obj.observationId === "string" ? obj.observationId.trim() : "";
     const rawOrder = typeof obj.questionOrder === "number" ? obj.questionOrder : Number(obj.questionOrder);
 
+    const rawExpectedCardName = typeof obj.expectedCardName === "string" ? obj.expectedCardName.trim() : "";
+    const rawExpectedOrientation = typeof obj.expectedOrientation === "string" ? obj.expectedOrientation.trim() : "";
+    const normalizedExpectedCardForMatch = rawExpectedCardName ? normalizeTarotCardName(rawExpectedCardName) : null;
+    const normalizedExpectedOrientationForMatch = rawExpectedOrientation ? normalizeExpectedOrientation(rawExpectedOrientation) : null;
+
     const matchingErrors: string[] = [];
     const warnings: string[] = [];
     let matchedRecord: ParsedTarotRecord | undefined;
@@ -286,6 +291,12 @@ export function previewAnswerCoverageJsonImport(
 
       const matchesObsId = (rec: ParsedTarotRecord, obsId: string): boolean =>
         rec.observationCode === obsId || rec.groupId === obsId;
+
+      const matchesExpectedCardAndOrientation = (rec: ParsedTarotRecord): boolean => {
+        if (!normalizedExpectedCardForMatch || !normalizedExpectedOrientationForMatch) return false;
+        const actualCard = normalizeTarotCardName(rec.normalizedCardName || rec.cardName) ?? rec.normalizedCardName;
+        return normalizedExpectedCardForMatch === actualCard && normalizedExpectedOrientationForMatch === rec.orientation;
+      };
 
       let candidates: ParsedTarotRecord[] = [];
       let unscopedCandidates: ParsedTarotRecord[] = [];
@@ -307,9 +318,13 @@ export function previewAnswerCoverageJsonImport(
               `groupId（${rawGroupId}）與 observationId（${rawObservationId}）指向不同原始觀測群組，已阻擋匯入。`,
             );
           } else if (groupMatches.length === 0 && obsMatches.length > 0) {
-            matchingErrors.push(
-              `groupId（${rawGroupId}）與 observationId（${rawObservationId}）不一致（找不到該 groupId），已阻擋匯入。`,
-            );
+            if (rawGroupId === rawObservationId) {
+              candidates = obsMatches;
+            } else {
+              matchingErrors.push(
+                `groupId（${rawGroupId}）與 observationId（${rawObservationId}）不一致（找不到該 groupId），已阻擋匯入。`,
+              );
+            }
           } else {
             candidates = consistent;
           }
@@ -326,6 +341,26 @@ export function previewAnswerCoverageJsonImport(
       } else if (rawRecordId) {
         candidates = scopedRecords.filter((rec) => rec.id === rawRecordId);
         unscopedCandidates = contextRecords.filter((rec) => rec.id === rawRecordId);
+      }
+
+      // 免匯出模板相容：在單一題組詳情頁中，若外部 AI JSON 使用自訂群組代碼（如 GRP-YYYYMMDD-HHMM）
+      // 但題序＋牌卡名稱＋正逆位與本頁唯一牌位 100% 核對一致，則自動對應至本頁真實牌位。
+      if (matchingErrors.length === 0 && candidates.length === 0 && Number.isInteger(rawOrder)) {
+        const distinctScopedGroups = new Set(scopedRecords.map((rec) => `${rec.archiveSetId ?? "main"}::${rec.groupId}`));
+        if (distinctScopedGroups.size === 1) {
+          const verifiedByCard = scopedRecords.filter(
+            (rec) => rec.questionOrder === rawOrder && matchesExpectedCardAndOrientation(rec),
+          );
+          if (verifiedByCard.length === 1) {
+            candidates = verifiedByCard;
+            const extTag = rawGroupId || rawObservationId;
+            if (extTag) {
+              warnings.push(
+                `外部群組代碼（${extTag}）與系統內部代碼不同，已依本頁 Q${rawOrder} 牌卡與正逆位完整核對自動對應。`,
+              );
+            }
+          }
+        }
       }
 
       if (matchingErrors.length === 0) {
@@ -355,17 +390,22 @@ export function previewAnswerCoverageJsonImport(
         } else {
           matchedRecord = candidates[0];
           if (rawRecordId && rawRecordId !== matchedRecord.id) {
-            matchingErrors.push(
-              `recordId（${rawRecordId}）與對應原始牌位（${matchedRecord.id}）不一致，已阻擋匯入。`,
-            );
+            const belongsToAnotherRecord = contextRecords.some((rec) => rec.id === rawRecordId);
+            if (!belongsToAnotherRecord && matchesExpectedCardAndOrientation(matchedRecord)) {
+              warnings.push(
+                `外部 recordId（${rawRecordId}）已依牌位＋牌卡＋正逆位完整核對自動對應至系統牌位。`,
+              );
+            } else {
+              matchingErrors.push(
+                `recordId（${rawRecordId}）與對應原始牌位（${matchedRecord.id}）不一致，已阻擋匯入。`,
+              );
+            }
           }
         }
       }
     }
 
     // 原始牌卡名稱與正逆位核對（僅供驗證，不修改原始紀錄；缺欄時維持舊版相容並提示警告）
-    const rawExpectedCardName = typeof obj.expectedCardName === "string" ? obj.expectedCardName.trim() : "";
-    const rawExpectedOrientation = typeof obj.expectedOrientation === "string" ? obj.expectedOrientation.trim() : "";
 
     if (matchedRecord) {
       if (rawExpectedCardName) {

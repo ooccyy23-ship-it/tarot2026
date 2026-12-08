@@ -509,6 +509,79 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
     expect(archiveConflict.items[0].errors.some((e) => e.includes("現行資料與歷史封存資料存在相同觀測編號衝突"))).toBe(true);
   });
 
+  it("allows direct AI-generated AC JSON import without exporting template when card name and orientation match", () => {
+    const dbRec1 = makeRecord({
+      id: "firestore-doc-abc1",
+      groupId: "firestore-grp-xyz",
+      observationCode: "GRP-20261208-2048",
+      questionOrder: 1,
+      cardName: "寶劍騎士",
+      normalizedCardName: "寶劍騎士",
+      orientation: "upright",
+      orientationLabel: "正位",
+    });
+    const dbRec2 = makeRecord({
+      id: "firestore-doc-abc2",
+      groupId: "firestore-grp-xyz",
+      observationCode: "GRP-20261208-2048",
+      questionOrder: 2,
+      cardName: "權杖皇后",
+      normalizedCardName: "權杖皇后",
+      orientation: "reversed",
+      orientationLabel: "逆位",
+    });
+
+    const directAiJson = JSON.stringify({
+      schemaVersion: 1,
+      app: "tarot2026",
+      exportType: "answer_coverage_assessments",
+      ruleVersion: "AC-0.1-draft",
+      assessments: [
+        {
+          observationId: "GRP-20261208-2048",
+          recordId: "GRP-20261208-2048-01",
+          groupId: "GRP-20261208-2048",
+          questionOrder: 1,
+          expectedCardName: "寶劍騎士",
+          expectedOrientation: "upright",
+          archiveSetId: null,
+          functionalRole: "STATE",
+          coverageCode: "AC-F",
+          answeredContent: "直接面對問題與認知釐清。",
+          unansweredContent: "具體道歉形式。",
+          limitationReasonCodes: [],
+          rationale: "涵蓋原題核心修復需求。",
+          evaluator: "ChatGPT",
+          evaluatorModelLabel: "GPT-6.2",
+        },
+        {
+          observationId: "GRP-20261208-2048",
+          recordId: "GRP-20261208-2048-02",
+          groupId: "GRP-20261208-2048",
+          questionOrder: 2,
+          expectedCardName: "權杖皇后",
+          expectedOrientation: "reversed",
+          archiveSetId: null,
+          functionalRole: "STATE",
+          coverageCode: "AC-F",
+          answeredContent: "重新建立自信與主體位置。",
+          unansweredContent: "第三方實際經驗。",
+          limitationReasonCodes: [],
+          rationale: "涵蓋原題限定象徵。",
+          evaluator: "ChatGPT",
+          evaluatorModelLabel: "GPT-6.2",
+        },
+      ],
+    });
+
+    const preview = previewAnswerCoverageJsonImport(directAiJson, [dbRec1, dbRec2]);
+    expect(preview.hasBlockingErrors).toBe(false);
+    expect(preview.counts.newInitial).toBe(2);
+    expect(preview.items[0].draft?.recordId).toBe("firestore-doc-abc1");
+    expect(preview.items[0].draft?.groupId).toBe("firestore-grp-xyz");
+    expect(preview.items[1].draft?.recordId).toBe("firestore-doc-abc2");
+  });
+
   it("builds dynamic 3-card/5-card JSON templates with expectedCardName/expectedOrientation and no preset AI judgments", () => {
     const threeSpread = [
       makeRecord({ id: "R1", questionOrder: 1, questionText: "現況（STATE）｜目前互動如何？", cardName: "聖杯4", normalizedCardName: "聖杯4", orientation: "upright", orientationLabel: "正位" }),
