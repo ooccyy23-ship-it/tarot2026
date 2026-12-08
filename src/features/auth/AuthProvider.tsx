@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { getFirebaseAuth } from "../../lib/firebase";
+import { getAllowedUid, isAllowedUid } from "./authAccess";
 
 export type AuthContextValue = {
   user: User | null;
@@ -65,6 +66,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (nextUser) => {
           setUser(nextUser);
           setInitializing(false);
+          if (nextUser && isAllowedUid(nextUser.uid, getAllowedUid())) {
+            void import("../answerCoverage/storage/answerCoverageCloudSync")
+              .then((module) => module.syncAnswerCoverageWithCloud())
+              .catch(() => undefined);
+            void import("../selfReflection/storage/selfReflectionCloudSync")
+              .then((module) => module.syncSelfReflectionsWithCloud())
+              .catch(() => undefined);
+          }
         },
         (reason) => {
           setError(authErrorMessage(reason));

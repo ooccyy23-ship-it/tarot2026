@@ -213,10 +213,18 @@ export function appendAnswerCoverageAssessment(
   };
 
   writeRawList([...existingAll, nextAssessment]);
+  void import("./answerCoverageCloudSync")
+    .then((module) => module.pushAnswerCoverageAssessmentToCloud(nextAssessment))
+    .catch(() => undefined);
   return {
     status: isInitial ? "created_initial" : "appended_revision",
     assessment: nextAssessment,
   };
+}
+
+/** 供 Firestore 雙向雲端同步合併結果回寫本機快取（嚴格維持 Append-Only 集合聯集） */
+export function replaceLocalAnswerCoverageFromCloudMerge(merged: AnswerCoverageAssessment[]): void {
+  writeRawList(merged);
 }
 
 /** 僅供單元測試重置本機 AC 儲存，生產 UI 不暴露刪除功能以維持 Append-Only 治理 */

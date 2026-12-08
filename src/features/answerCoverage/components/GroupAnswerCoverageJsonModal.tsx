@@ -8,6 +8,7 @@ import {
   previewAnswerCoverageJsonImport,
 } from "../logic/answerCoverageJson";
 import { listAnswerCoverageAssessments } from "../storage/answerCoverageStorage";
+import { syncAnswerCoverageWithCloud } from "../storage/answerCoverageCloudSync";
 
 type Props = {
   open: boolean;
@@ -27,6 +28,7 @@ export function GroupAnswerCoverageJsonModal({
   const [rawJson, setRawJson] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [copiedTemplate, setCopiedTemplate] = useState(false);
+  const [syncingCloud, setSyncingCloud] = useState(false);
 
   const preview = useMemo(() => {
     if (!rawJson.trim()) return null;
@@ -75,6 +77,26 @@ export function GroupAnswerCoverageJsonModal({
     setStatusMessage(`已匯出本組 AC JSON（${groupAssessments.length} 筆）。`);
   };
 
+  const handleSyncCloud = async () => {
+    if (syncingCloud) return;
+    setSyncingCloud(true);
+    try {
+      const result = await syncAnswerCoverageWithCloud();
+      if (result.status === "synced") {
+        setStatusMessage(
+          `雲端同步完成：拉取 ${result.pulled} 筆、補傳 ${result.pushed} 筆，目前共 ${result.total} 筆 AC 評估。`,
+        );
+        onImported();
+      } else if (result.status === "rules_required") {
+        setStatusMessage("雲端同步權限尚未啟用：請至 Firebase Console 發布最新版 firestore.rules。");
+      } else {
+        setStatusMessage(`雲端同步暫時無法連線：${result.message}`);
+      }
+    } finally {
+      setSyncingCloud(false);
+    }
+  };
+
   const handleExportAll = () => {
     const all = listAnswerCoverageAssessments();
     downloadAnswerCoverageJson(all, "all");
@@ -101,6 +123,14 @@ export function GroupAnswerCoverageJsonModal({
         </button>
         <button type="button" className="ghost-button compact-button" onClick={handleExportAll}>
           匯出全部本機 AC JSON
+        </button>
+        <button
+          type="button"
+          className="ghost-button compact-button"
+          disabled={syncingCloud}
+          onClick={() => void handleSyncCloud()}
+        >
+          {syncingCloud ? "雲端同步中…" : "↻ 立即同步雲端"}
         </button>
         <label className="ac-file-upload-btn">
           <span>上傳 .json 檔</span>

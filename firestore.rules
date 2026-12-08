@@ -491,6 +491,33 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    match /users/{userId}/answerCoverageAssessments/{assessmentId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.assessmentId == assessmentId
+        && request.resource.data.recordId is string
+        && request.resource.data.groupId is string
+        && request.resource.data.coverageCode in ['AC-F', 'AC-P', 'AC-N', 'AC-U', 'AC-X']
+        && request.resource.data.evaluator in ['chatgpt', 'gemini', 'human'];
+      allow update, delete: if false;
+    }
+
+    match /users/{userId}/selfReflectionSupplements/{supplementId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.supplementId == supplementId
+        && request.resource.data.relatedObservationId is string
+        && request.resource.data.recordType in [
+          'SELF_REFLECTION_SUPPLEMENT',
+          'REALITY_VERIFICATION_SUPPLEMENT',
+          'REALITY_VERIFICATION_SUPPLEMENT_ADDENDUM',
+          'SELF_REFLECTION_SUPPLEMENT_ADDENDUM'
+        ];
+      allow update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

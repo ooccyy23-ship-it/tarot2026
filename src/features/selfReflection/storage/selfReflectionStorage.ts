@@ -373,6 +373,7 @@ export function commitSelfReflectionJsonImport(preview: SelfReflectionImportPrev
   let duplicateSkipped = preview.duplicateCount;
 
   const next = [...existing];
+  const createdItems: SelfReflectionSupplement[] = [];
   for (const draft of preview.drafts) {
     const fp = buildFingerprint(draft);
     if (existingFps.has(fp)) {
@@ -380,18 +381,30 @@ export function commitSelfReflectionJsonImport(preview: SelfReflectionImportPrev
       continue;
     }
     existingFps.add(fp);
-    next.push({
+    const created: SelfReflectionSupplement = {
       ...draft,
       supplementId: generateSupplementId(),
       schemaVersion: 1,
       contentFingerprint: fp,
       createdAt: now,
-    });
+    };
+    next.push(created);
+    createdItems.push(created);
     added += 1;
   }
 
-  if (added > 0) writeRawList(next);
+  if (added > 0) {
+    writeRawList(next);
+    void import("./selfReflectionCloudSync")
+      .then((module) => Promise.all(createdItems.map((item) => module.pushSelfReflectionSupplementToCloud(item))))
+      .catch(() => undefined);
+  }
   return { added, duplicateSkipped };
+}
+
+/** 供 Firestore 雙向雲端同步合併結果回寫本機快取 */
+export function replaceLocalSelfReflectionsFromCloudMerge(merged: SelfReflectionSupplement[]): void {
+  writeRawList(merged);
 }
 
 export function deleteSelfReflectionSupplement(supplementId: string): void {
