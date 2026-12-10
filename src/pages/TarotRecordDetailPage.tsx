@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PageHeader } from "../components/ui/PageHeader";
 import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { findArchivedGroupRecords } from "../features/archive/storage/archiveService";
 import { CardAnswerCoveragePanel } from "../features/answerCoverage/components/CardAnswerCoveragePanel";
@@ -32,6 +31,17 @@ function requestedReturnHash(): string {
   const query = window.location.hash.split("?")[1] ?? "";
   const requested = new URLSearchParams(query).get("return") ?? "";
   return requested.startsWith("#/records") && !requested.startsWith("#/records/detail") ? requested : "#/records";
+}
+
+function formatDirectionName(code: RntcResearchDirectionCode): string {
+  const raw = RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[code] ?? "";
+  return raw.replace(/^\d{2}\s+/, "");
+}
+
+function splitQuestionLead(text: string): { lead: string | null; body: string } {
+  const match = text.match(/^([^｜|]{1,24})[｜|]\s*(.+)$/);
+  if (!match) return { lead: null, body: text };
+  return { lead: match[1].trim(), body: match[2].trim() };
 }
 
 export function TarotRecordDetailPage() {
@@ -151,36 +161,36 @@ export function TarotRecordDetailPage() {
   };
 
   return (
-    <main className="content-page records-page records-detail-page">
-      <PageHeader
-        eyebrow="Record Detail"
-        title="抽牌紀錄詳情"
-        description="查看已儲存且來源可追溯的完整五張牌結果。"
-        actions={(
-          <>
-            {records.length > 0 ? (
-              <>
-                <button
-                  className={`secondary-button records-copy-button${copied ? " is-copied" : ""}`}
-                  type="button"
-                  onClick={() => void copyGroupText()}
-                >
-                  {copied ? "已複製" : "複製"}
-                </button>
-                <button
-                  className="ghost-button compact-button"
-                  type="button"
-                  aria-expanded={acJsonOpen}
-                  onClick={() => setAcJsonOpen((value) => !value)}
-                >
-                  AC JSON
-                </button>
-              </>
-            ) : null}
-            <a className="secondary-button button-link" href={returnHash}>返回原篩選結果</a>
-          </>
-        )}
-      />
+    <main className="content-page records-page records-detail-page detail-editorial-page">
+      {/* Zone 1: Compact Single-Row Utility Bar */}
+      <nav className="detail-top-bar" aria-label="紀錄詳情工具列">
+        <div className="detail-crumb">
+          <a className="detail-back-link" href={returnHash}>← 返回列表</a>
+          <span className="detail-crumb-path">
+            抽牌資料庫 / <strong>{first ? (isOpenObservation ? first.observationCode ?? first.groupId : first.groupId) : (groupId || "紀錄詳情")}</strong>
+          </span>
+        </div>
+        {records.length > 0 ? (
+          <div className="detail-top-actions">
+            <button
+              className={`detail-tool-btn is-gold${copied ? " is-copied" : ""}`}
+              type="button"
+              onClick={() => void copyGroupText()}
+            >
+              {copied ? "✓ 已複製" : "複製題組"}
+            </button>
+            <button
+              className={`detail-tool-btn${acJsonOpen ? " is-active" : ""}`}
+              type="button"
+              aria-expanded={acJsonOpen}
+              onClick={() => setAcJsonOpen((value) => !value)}
+            >
+              AC JSON
+            </button>
+          </div>
+        ) : null}
+      </nav>
+
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}
       {first ? (
@@ -192,6 +202,7 @@ export function TarotRecordDetailPage() {
           onImported={() => setAcAssessments(listAssessmentsForGroup(first.groupId, activeArchiveSetId))}
         />
       ) : null}
+
       {loading ? (
         <section className="panel"><p>正在讀取紀錄…</p></section>
       ) : !first ? (
@@ -200,100 +211,175 @@ export function TarotRecordDetailPage() {
           <p>該紀錄可能已被刪除，或網址中的觀測編號不正確。</p>
         </section>
       ) : (
-        <section className="panel">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">{isOpenObservation ? first.observationCode ?? first.groupId : first.groupId}</p>
-              <h2>{isOpenObservation ? "無題隨機觀測" : first.groupTitle}</h2>
-              <p>
+        <>
+          {/* Zone 2: Case Dossier Header Card */}
+          <section className="panel detail-dossier">
+            <div className="detail-meta-inline">
+              <span className="detail-code-id">{isOpenObservation ? first.observationCode ?? first.groupId : first.groupId}</span>
+              <span className="detail-dot-sep" aria-hidden="true">·</span>
+              <span className="detail-datetime">
                 {formatDateForDisplay(first.observationDate)}　{first.observationTime}
-                {first.weekdayLabel ? `　${first.weekdayLabel}` : ""}
-              </p>
-              {!isOpenObservation ? (
-                <div className="ac-direction-line">
-                  <span>十二大研究面向：</span>
-                  {groupDirectionDisplay ? (
-                    <>
-                      {groupDirectionDisplay.primary ? (
-                        <strong>主｜{groupDirectionDisplay.primary} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[groupDirectionDisplay.primary]}</strong>
-                      ) : null}
-                      {groupDirectionDisplay.secondary.map((code) => (
-                        <span key={code} className="ac-meta-pill">
-                          次｜{code} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[code]}
-                        </span>
-                      ))}
-                      <span className="ac-meta-pill is-posthoc">{groupDirectionDisplay.sourceLabel}</span>
-                    </>
-                  ) : (
-                    <span className="ac-meta-pill">未分類（null）</span>
-                  )}
-                </div>
-              ) : null}
-              {isOpenObservation && first.drawMethod ? <p>抽牌方式：{first.drawMethod}</p> : null}
-            </div>
-            <div className="records-detail-heading-meta">
+                {first.weekdayLabel ? `（${first.weekdayLabel}）` : ""}
+              </span>
               <RecordTypeBadge recordType={first.recordType} />
-              {isArchivedReadOnly ? <span className="status-chip pending">歷史封存（唯讀）</span> : <ImportSourceBadge importSource={first.importSource} />}
+              {isArchivedReadOnly ? (
+                <span className="status-chip pending">歷史封存（唯讀）</span>
+              ) : (
+                <ImportSourceBadge importSource={first.importSource} />
+              )}
+              {isOpenObservation && first.drawMethod ? (
+                <span className="detail-method-chip">抽牌方式：{first.drawMethod}</span>
+              ) : null}
             </div>
-          </div>
-          <div className={`records-detail-list ${isOpenObservation ? "open-observation-detail-list" : ""}`}>
-            {records.map((record) => {
-              const parsedRole = isOpenObservation ? null : parseQuestionRoleTag(record.questionText);
-              return (
-              <article key={record.id} className={`is-suit-${record.suit}`}>
-                <span>{isOpenObservation ? `位置 ${String(record.position ?? record.questionOrder).padStart(2, "0")}` : `第 ${record.questionOrder} 題`}</span>
-                {isOpenObservation ? null : (
-                  <strong>
-                    {parsedRole?.displayLabel ? (
-                      <span className={`question-role-badge is-${parsedRole.roleTone}`}>
-                        {parsedRole.displayLabel}
+
+            <h1 className="detail-dossier-title">
+              {isOpenObservation ? "無題隨機觀測" : first.groupTitle}
+            </h1>
+
+            {/* Quick Spread Overview Strip */}
+            <div className="detail-spread-strip" aria-label="本組牌面速覽">
+              {records.map((rec) => {
+                const posLabel = String(isOpenObservation ? (rec.position ?? rec.questionOrder) : rec.questionOrder).padStart(2, "0");
+                const isUp = rec.orientation === "upright";
+                return (
+                  <button
+                    key={rec.id}
+                    type="button"
+                    className={`detail-spread-chip is-suit-${rec.suit}`}
+                    onClick={() => {
+                      document.getElementById(`detail-slot-${rec.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                  >
+                    <span className="detail-spread-idx">{posLabel}</span>
+                    <TarotCardSuitMarker cardName={rec.normalizedCardName} suit={rec.suit} size={12} />
+                    <span className="detail-spread-name">{rec.cardName}</span>
+                    <span className={`detail-spread-ori ${isUp ? "is-up" : "is-rev"}`}>
+                      {isUp ? "正" : "逆"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Single-Row Style A Unified 3D Research Direction Badges */}
+            {!isOpenObservation ? (
+              <div className="detail-dir-strip" aria-label="十二大研究面向">
+                <span className="detail-dir-label">十二大研究面向：</span>
+                {groupDirectionDisplay ? (
+                  <>
+                    {groupDirectionDisplay.primary ? (
+                      <span className="detail-dir-badge is-primary">
+                        <span className="k">主</span>
+                        <span className="sep">｜</span>
+                        <span>{groupDirectionDisplay.primary} {formatDirectionName(groupDirectionDisplay.primary)}</span>
                       </span>
                     ) : null}
-                    {parsedRole?.cleanedText ?? record.questionText}
-                  </strong>
+                    {groupDirectionDisplay.secondary.map((code) => (
+                      <span key={code} className="detail-dir-badge is-secondary">
+                        <span className="k">次</span>
+                        <span className="sep">｜</span>
+                        <span>{code} {formatDirectionName(code)}</span>
+                      </span>
+                    ))}
+                    <span className="detail-dir-badge is-source">{groupDirectionDisplay.sourceLabel}</span>
+                  </>
+                ) : (
+                  <span className="detail-dir-badge is-empty">未分類（null）</span>
                 )}
-                <p className="records-detail-card-line">
-                  <TarotCardSuitMarker cardName={record.normalizedCardName} suit={record.suit} />
-                  <span>{record.sequence ? `序號 ${String(record.sequence).padStart(2, "0")}｜` : ""}</span>
-                  <b className={record.arcanaType === "major" ? "is-major-name" : ""}>{record.cardName}</b>
-                  <span className={`records-orientation-badge is-${record.orientation}`}>{record.orientationLabel}</span>
-                </p>
-                {record.interpretation ? (
-                  <p className="records-detail-interpretation">{record.interpretation}</p>
-                ) : null}
-                <CardAnswerCoveragePanel
-                  record={record}
-                  assessments={acAssessments}
-                  onSaved={() => setAcAssessments(listAssessmentsForGroup(first.groupId, activeArchiveSetId))}
-                />
-              </article>
+              </div>
+            ) : null}
+          </section>
+
+          {/* Zone 3: Reading-First 2-Column Question × Card List */}
+          <section className={`detail-reading-list${isOpenObservation ? " is-open-obs" : ""}`} aria-label="牌卡與題目明細">
+            {records.map((record) => {
+              const parsedRole = isOpenObservation ? null : parseQuestionRoleTag(record.questionText);
+              const splitQ = isOpenObservation ? null : splitQuestionLead(parsedRole?.cleanedText ?? record.questionText);
+              const posNum = String(isOpenObservation ? (record.position ?? record.questionOrder) : record.questionOrder).padStart(2, "0");
+              return (
+                <article
+                  key={record.id}
+                  id={`detail-slot-${record.id}`}
+                  className={`detail-q-card is-suit-${record.suit}`}
+                >
+                  <div className="detail-q-main">
+                    <div className="detail-q-left">
+                      <div className="detail-q-head">
+                        <span className="detail-q-num">{posNum}</span>
+                        {parsedRole?.displayLabel ? (
+                          <span className={`question-role-badge is-${parsedRole.roleTone}`}>
+                            {parsedRole.displayLabel}
+                          </span>
+                        ) : null}
+                        {isOpenObservation ? (
+                          <span className="detail-q-short">無題位置 {posNum}</span>
+                        ) : splitQ?.lead ? (
+                          <span className="detail-q-short">{splitQ.lead}</span>
+                        ) : null}
+                      </div>
+                      {!isOpenObservation && splitQ ? (
+                        <p className="detail-q-body">{splitQ.body}</p>
+                      ) : null}
+                      {record.interpretation ? (
+                        <p className="detail-q-interp">{record.interpretation}</p>
+                      ) : null}
+                    </div>
+
+                    <div className={`detail-q-card-col is-suit-${record.suit}`}>
+                      <span className="detail-card-ident">
+                        <TarotCardSuitMarker cardName={record.normalizedCardName} suit={record.suit} size={16} />
+                        {record.sequence ? (
+                          <span className="detail-card-seq">#{String(record.sequence).padStart(2, "0")}</span>
+                        ) : null}
+                        <b className={`detail-card-name${record.arcanaType === "major" ? " is-major-name" : ""}`}>
+                          {record.cardName}
+                        </b>
+                      </span>
+                      <span className={`records-orientation-badge is-${record.orientation}`}>
+                        {record.orientationLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="detail-q-ac-wrap">
+                    <CardAnswerCoveragePanel
+                      record={record}
+                      assessments={acAssessments}
+                      onSaved={() => setAcAssessments(listAssessmentsForGroup(first.groupId, activeArchiveSetId))}
+                    />
+                  </div>
+                </article>
               );
             })}
-          </div>
+          </section>
+
           {isOpenObservation && !isArchivedReadOnly ? (
-            <div className="open-observation-note-editor">
-              <label htmlFor="open-observation-note">
-                <span>觀測備註</span>
-                <textarea
-                  id="open-observation-note"
-                  value={note}
-                  placeholder="選填；備註不會被視為題目或納入題目分析。"
-                  onChange={(event) => { setNote(event.target.value); setNotice(""); }}
-                />
-              </label>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={savingNote || note.trim() === (first.note ?? "")}
-                onClick={() => void saveNote()}
-              >
-                {savingNote ? "正在儲存…" : "儲存備註"}
-              </button>
-              <p className="field-hint">無題觀測建立後不能補題，也不能轉換成題組觀測。</p>
-            </div>
+            <section className="panel">
+              <div className="open-observation-note-editor">
+                <label htmlFor="open-observation-note">
+                  <span>觀測備註</span>
+                  <textarea
+                    id="open-observation-note"
+                    value={note}
+                    placeholder="選填；備註不會被視為題目或納入題目分析。"
+                    onChange={(event) => { setNote(event.target.value); setNotice(""); }}
+                  />
+                </label>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={savingNote || note.trim() === (first.note ?? "")}
+                  onClick={() => void saveNote()}
+                >
+                  {savingNote ? "正在儲存…" : "儲存備註"}
+                </button>
+                <p className="field-hint">無題觀測建立後不能補題，也不能轉換成題組觀測。</p>
+              </div>
+            </section>
           ) : null}
-        </section>
+        </>
       )}
+
       {first ? (
         <GroupSelfReflectionDrawer
           groupId={first.groupId}
