@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ParsedTarotRecord, TarotRecordGroupSummary } from "../types/tarotRecord";
 import type { AnswerCoverageAssessment } from "../../answerCoverage/types/answerCoverage";
 import {
@@ -199,17 +199,28 @@ describe("Firestore 規則與權限保護驗證", () => {
   });
 });
 
-describe("真實資料新版 Dry Run、端對端測試環境補登、重複執行防護與版本篩選驗證", () => {
-  beforeEach(() => {
-    resetLocalAnswerCoverageForTests();
-  });
+const HAS_LOCAL_SNAPSHOT = fs.existsSync(LIVE_SNAPSHOT_PATH) && fs.existsSync(COMPLETED_SOURCE_PATH);
 
-  const liveRaw = JSON.parse(fs.readFileSync(LIVE_SNAPSHOT_PATH, "utf-8")) as {
+describe.runIf(HAS_LOCAL_SNAPSHOT)("真實資料新版 Dry Run、端對端測試環境補登、重複執行防護與版本篩選驗證", () => {
+  let liveRaw: {
     records: ParsedTarotRecord[];
     groups: TarotRecordGroupSummary[];
     answerCoverageAssessments: AnswerCoverageAssessment[];
   };
-  const completedText = fs.readFileSync(COMPLETED_SOURCE_PATH, "utf-8");
+  let completedText = "";
+
+  beforeAll(() => {
+    liveRaw = JSON.parse(fs.readFileSync(LIVE_SNAPSHOT_PATH, "utf-8")) as {
+      records: ParsedTarotRecord[];
+      groups: TarotRecordGroupSummary[];
+      answerCoverageAssessments: AnswerCoverageAssessment[];
+    };
+    completedText = fs.readFileSync(COMPLETED_SOURCE_PATH, "utf-8");
+  });
+
+  beforeEach(() => {
+    resetLocalAnswerCoverageForTests();
+  });
 
   it("對真實 20261210 快照與補登檔執行新版 Dry Run、模擬回存、冪等重跑與全套統計版本篩選", () => {
     const parsed = parseDirectionBackfillSource(completedText);
