@@ -112,6 +112,18 @@ describe("formatTarotGroupCopyText", () => {
     );
   });
 
+  it("omits upright/reversed orientation labels when includeOrientation is false (for Thoth Tarot)", () => {
+    const records: ParsedTarotRecord[] = [
+      makeRecord({ id: "t1", questionOrder: 1, position: 1, cardName: "魔術師", orientation: "reversed", orientationLabel: "逆位" }),
+      makeRecord({ id: "t2", questionOrder: 2, position: 2, cardName: "權杖皇后", orientation: "upright", orientationLabel: "正位" }),
+    ];
+    const text = formatTarotGroupCopyText(records, { includeOrientation: false });
+    expect(text).toContain("   → 魔術師");
+    expect(text).toContain("   → 權杖皇后");
+    expect(text).not.toContain("正位");
+    expect(text).not.toContain("逆位");
+  });
+
   it("includes 12-dimension research direction line when registered on the group", () => {
     const records: ParsedTarotRecord[] = [
       makeRecord({

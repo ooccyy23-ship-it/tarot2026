@@ -53,7 +53,7 @@ export function TarotRecordDetailPage() {
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [notice, setNotice] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<"" | "full" | "plain">("");
   const [acAssessments, setAcAssessments] = useState<AnswerCoverageAssessment[]>([]);
   const [acJsonOpen, setAcJsonOpen] = useState(false);
   const copyResetTimer = useRef<number | null>(null);
@@ -62,17 +62,17 @@ export function TarotRecordDetailPage() {
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
   }, []);
 
-  const copyGroupText = async () => {
+  const copyGroupText = async (includeOrientation = true) => {
     setError("");
-    const text = formatTarotGroupCopyText(records);
+    const text = formatTarotGroupCopyText(records, { includeOrientation });
     const ok = await copyPlainTextToClipboard(text);
     if (!ok) {
       setError("無法複製到剪貼簿，請確認瀏覽器剪貼簿權限。");
       return;
     }
-    setCopied(true);
+    setCopiedMode(includeOrientation ? "full" : "plain");
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
-    copyResetTimer.current = window.setTimeout(() => setCopied(false), 1600);
+    copyResetTimer.current = window.setTimeout(() => setCopiedMode(""), 1600);
   };
 
   useEffect(() => {
@@ -173,11 +173,19 @@ export function TarotRecordDetailPage() {
         {records.length > 0 ? (
           <div className="detail-top-actions">
             <button
-              className={`detail-tool-btn is-gold${copied ? " is-copied" : ""}`}
+              className={`detail-tool-btn is-gold${copiedMode === "full" ? " is-copied" : ""}`}
               type="button"
-              onClick={() => void copyGroupText()}
+              onClick={() => void copyGroupText(true)}
             >
-              {copied ? "✓ 已複製" : "複製題組"}
+              {copiedMode === "full" ? "✓ 已複製" : "複製題組"}
+            </button>
+            <button
+              className={`detail-tool-btn${copiedMode === "plain" ? " is-copied" : ""}`}
+              type="button"
+              title="複製純題組與牌名（不含正逆位，方便直接貼給托特塔羅）"
+              onClick={() => void copyGroupText(false)}
+            >
+              {copiedMode === "plain" ? "✓ 已複製" : "無正逆複製"}
             </button>
             <button
               className={`detail-tool-btn${acJsonOpen ? " is-active" : ""}`}

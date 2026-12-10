@@ -10438,3 +10438,15 @@ a.draw-mode-seg-btn {
     padding: 0 12px 10px;
   }
 }
+
+/* Records List Collapse Bar & Collapsed Card Polish */
+.records-list-collapse-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -4px;
+}
+
+.records-observation-card.is-collapsed .records-observation-card-header {
+  border-bottom: 0;
+  padding-bottom: 0;
+}

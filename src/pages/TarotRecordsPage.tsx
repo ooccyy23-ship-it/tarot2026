@@ -113,24 +113,38 @@ export function TarotRecordsPage() {
   const [selectedRoleTag, setSelectedRoleTag] = useState("");
   const [acStatusFilter, setAcStatusFilter] = useState<GroupAcCompletionStatus | "">("");
   const [acAssessments, setAcAssessments] = useState(() => listAnswerCoverageAssessments());
-  const [copiedGroupId, setCopiedGroupId] = useState("");
+  const [copiedKey, setCopiedKey] = useState("");
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set());
   const copyResetTimer = useRef<number | null>(null);
 
   useEffect(() => () => {
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
   }, []);
 
-  const copyGroupText = async (groupId: string, groupRecords: ParsedTarotRecord[]) => {
+  const copyGroupText = async (
+    groupId: string,
+    groupRecords: ParsedTarotRecord[],
+    includeOrientation = true,
+  ) => {
     setError("");
-    const text = formatTarotGroupCopyText(groupRecords);
+    const text = formatTarotGroupCopyText(groupRecords, { includeOrientation });
     const copied = await copyPlainTextToClipboard(text);
     if (!copied) {
       setError("無法複製到剪貼簿，請確認瀏覽器剪貼簿權限。");
       return;
     }
-    setCopiedGroupId(groupId);
+    setCopiedKey(`${groupId}:${includeOrientation ? "full" : "plain"}`);
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
-    copyResetTimer.current = window.setTimeout(() => setCopiedGroupId(""), 1600);
+    copyResetTimer.current = window.setTimeout(() => setCopiedKey(""), 1600);
+  };
+
+  const toggleGroupCollapse = (groupId: string) => {
+    setCollapsedGroupIds((current) => {
+      const next = new Set(current);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
   };
 
   useEffect(() => {
@@ -785,6 +799,34 @@ export function TarotRecordsPage() {
           />
         ) : (
           <div className="records-observation-list">
+            {groupedPageRecords.length > 0 ? (() => {
+              const allCollapsed = groupedPageRecords.every(({ groupId }) => collapsedGroupIds.has(groupId));
+              return (
+                <div className="records-list-collapse-bar">
+                  <button
+                    type="button"
+                    className="ghost-button compact-button"
+                    onClick={() => {
+                      if (allCollapsed) {
+                        setCollapsedGroupIds((current) => {
+                          const next = new Set(current);
+                          groupedPageRecords.forEach(({ groupId }) => next.delete(groupId));
+                          return next;
+                        });
+                      } else {
+                        setCollapsedGroupIds((current) => {
+                          const next = new Set(current);
+                          groupedPageRecords.forEach(({ groupId }) => next.add(groupId));
+                          return next;
+                        });
+                      }
+                    }}
+                  >
+                    {allCollapsed ? "▾ 展開本頁全部題組" : "▴ 收合本頁全部題組"}
+                  </button>
+                </div>
+              );
+            })() : null}
             {groupedPageRecords.map(({ groupId, records: groupRecords }) => {
               const summary = groupRecords[0];
               const isOpenObservation = summary.recordType === "open_observation";
@@ -793,8 +835,12 @@ export function TarotRecordsPage() {
               const detailHash = buildRecordDetailHash(groupId, buildRecordsHash(filters, containedCardNames));
               const fullGroupForAc = fullGroupRecordsByGroupId.get(groupId) ?? groupRecords;
               const acStatus = summarizeGroupAcStatus(fullGroupForAc, acSlotEvaluatorMap);
+              const isCollapsed = collapsedGroupIds.has(groupId);
               return (
-                <article className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}`} key={groupId}>
+                <article
+                  className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}${isCollapsed ? " is-collapsed" : ""}`}
+                  key={groupId}
+                >
                   <header className="records-observation-card-header">
                     <div className="records-observation-identity">
                       <div className="records-observation-meta">
@@ -816,11 +862,27 @@ export function TarotRecordsPage() {
                     </div>
                     <div className="records-group-actions">
                       <button
-                        className={`compact-button secondary-button records-copy-button${copiedGroupId === groupId ? " is-copied" : ""}`}
+                        className="compact-button ghost-button"
                         type="button"
-                        onClick={() => void copyGroupText(groupId, groupRecords)}
+                        aria-expanded={!isCollapsed}
+                        onClick={() => toggleGroupCollapse(groupId)}
                       >
-                        {copiedGroupId === groupId ? "已複製" : "複製"}
+                        {isCollapsed ? "展開 ▾" : "收合 ▴"}
+                      </button>
+                      <button
+                        className={`compact-button secondary-button records-copy-button${copiedKey === `${groupId}:full` ? " is-copied" : ""}`}
+                        type="button"
+                        onClick={() => void copyGroupText(groupId, groupRecords, true)}
+                      >
+                        {copiedKey === `${groupId}:full` ? "已複製" : "複製"}
+                      </button>
+                      <button
+                        className={`compact-button secondary-button records-copy-button${copiedKey === `${groupId}:plain` ? " is-copied" : ""}`}
+                        type="button"
+                        title="複製純題組與牌名（不含正逆位，方便直接貼給托特塔羅）"
+                        onClick={() => void copyGroupText(groupId, groupRecords, false)}
+                      >
+                        {copiedKey === `${groupId}:plain` ? "已複製" : "無正逆複製"}
                       </button>
                       <a className="compact-button secondary-button button-link" href={detailHash} onClick={markDetailNavigation}>
                         {isOpenObservation ? "查看觀測" : "查看題組"}
@@ -833,6 +895,7 @@ export function TarotRecordsPage() {
                     </div>
                   </header>
 
+                  {!isCollapsed ? (
                   <div className="records-card-list" role="list" aria-label={`${observationTitle}的牌卡`}>
                     <div className={`records-card-list-header${isOpenObservation ? " is-open-observation" : ""}`} aria-hidden="true">
                       <span>位置</span>
@@ -913,6 +976,7 @@ export function TarotRecordsPage() {
                       );
                     })}
                   </div>
+                  ) : null}
                 </article>
               );
             })}

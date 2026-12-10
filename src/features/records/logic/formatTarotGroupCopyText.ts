@@ -6,8 +6,12 @@ import type { ParsedTarotRecord } from "../types/tarotRecord";
  * Formats a tarot record group into clean plain text (純題組與牌面)
  * ready to paste directly into ChatGPT or other AI chat tools.
  */
-export function formatTarotGroupCopyText(groupRecords: ParsedTarotRecord[]): string {
+export function formatTarotGroupCopyText(
+  groupRecords: ParsedTarotRecord[],
+  options?: { includeOrientation?: boolean },
+): string {
   if (!groupRecords.length) return "";
+  const includeOrientation = options?.includeOrientation !== false;
 
   const sorted = [...groupRecords].sort(
     (left, right) => (left.position ?? left.questionOrder) - (right.position ?? right.questionOrder),
@@ -31,7 +35,7 @@ export function formatTarotGroupCopyText(groupRecords: ParsedTarotRecord[]): str
 
     sorted.forEach((record, index) => {
       const order = String(record.position ?? record.questionOrder ?? index + 1).padStart(2, "0");
-      lines.push(`${order}. ${record.cardName}（${record.orientationLabel}）`);
+      lines.push(includeOrientation ? `${order}. ${record.cardName}（${record.orientationLabel}）` : `${order}. ${record.cardName}`);
     });
 
     const trimmedNote = summary.note?.trim();
@@ -68,7 +72,7 @@ export function formatTarotGroupCopyText(groupRecords: ParsedTarotRecord[]): str
     const order = String(record.position ?? record.questionOrder ?? index + 1).padStart(2, "0");
     const promptText = record.interpretation?.trim() || record.questionText?.trim() || "（無題目）";
     lines.push(`${order}. ${promptText}`);
-    lines.push(`   → ${record.cardName}（${record.orientationLabel}）`);
+    lines.push(includeOrientation ? `   → ${record.cardName}（${record.orientationLabel}）` : `   → ${record.cardName}`);
   });
 
   return lines.join("\n");
