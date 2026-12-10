@@ -9319,18 +9319,18 @@ a.draw-mode-seg-btn {
 
 .single-stage-box.is-revealed {
   background:
-    radial-gradient(circle at 26% 50%, rgba(52, 211, 153, 0.12), transparent 54%),
+    radial-gradient(circle at 26% 50%, rgba(45, 212, 191, 0.12), transparent 54%),
     radial-gradient(circle at 78% 18%, rgba(229, 193, 88, 0.1), transparent 50%),
     rgba(8, 13, 26, 0.84);
-  border: 1px solid rgba(52, 211, 153, 0.42);
+  border: 1px solid rgba(45, 212, 191, 0.45);
 }
 
 .single-stage-box.is-reversed-stage {
   background:
-    radial-gradient(circle at 26% 50%, rgba(251, 113, 133, 0.12), transparent 54%),
+    radial-gradient(circle at 26% 50%, rgba(192, 132, 252, 0.13), transparent 54%),
     radial-gradient(circle at 78% 18%, rgba(229, 193, 88, 0.1), transparent 50%),
     rgba(8, 13, 26, 0.84);
-  border-color: rgba(251, 113, 133, 0.42);
+  border-color: rgba(192, 132, 252, 0.48);
 }
 
 .single-stage-ornament-layer {
@@ -9413,13 +9413,13 @@ a.draw-mode-seg-btn {
 }
 
 .single-tarot-card.is-revealed {
-  border-color: rgba(52, 211, 153, 0.65);
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.52), 0 0 28px rgba(52, 211, 153, 0.16);
+  border-color: rgba(45, 212, 191, 0.65);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.52), 0 0 28px rgba(45, 212, 191, 0.16);
 }
 
 .single-tarot-card.is-rev-card {
-  border-color: rgba(251, 113, 133, 0.65);
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.52), 0 0 28px rgba(251, 113, 133, 0.16);
+  border-color: rgba(192, 132, 252, 0.68);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.52), 0 0 28px rgba(192, 132, 252, 0.18);
 }
 
 .single-tarot-card-inner {
@@ -9474,8 +9474,8 @@ a.draw-mode-seg-btn {
 }
 
 .single-card-suit-orb.is-suit-wands {
-  background: rgba(251, 146, 60, 0.14);
-  border-color: rgba(251, 146, 60, 0.45);
+  background: rgba(255, 107, 74, 0.16);
+  border-color: rgba(255, 107, 74, 0.5);
 }
 
 .single-card-suit-orb.is-suit-cups {
@@ -9543,15 +9543,15 @@ a.draw-mode-seg-btn {
   text-transform: uppercase;
   white-space: nowrap;
   line-height: 1.2;
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(52, 211, 153, 0.48);
-  color: #6ee7b7;
+  background: rgba(45, 212, 191, 0.15);
+  border: 1px solid rgba(45, 212, 191, 0.48);
+  color: #5eead4;
 }
 
 .single-card-ori-pill.is-rev {
-  background: rgba(244, 63, 94, 0.15);
-  border-color: rgba(251, 113, 133, 0.48);
-  color: #fda4af;
+  background: rgba(192, 132, 252, 0.16);
+  border-color: rgba(192, 132, 252, 0.5);
+  color: #e9d5ff;
 }
 
 /* 4-Element Diamond Compass Emblem on Step 2 Blind Card */
@@ -9724,15 +9724,15 @@ a.draw-mode-seg-btn {
   font-family: "Noto Sans TC", sans-serif;
   font-size: 0.8rem;
   font-weight: 700;
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(52, 211, 153, 0.48);
-  color: #6ee7b7;
+  background: rgba(45, 212, 191, 0.15);
+  border: 1px solid rgba(45, 212, 191, 0.48);
+  color: #5eead4;
 }
 
 .single-ori-badge.is-rev {
-  background: rgba(244, 63, 94, 0.15);
-  border-color: rgba(251, 113, 133, 0.48);
-  color: #fda4af;
+  background: rgba(192, 132, 252, 0.16);
+  border-color: rgba(192, 132, 252, 0.5);
+  color: #e9d5ff;
 }
 
 .single-action-row {
@@ -9899,8 +9899,8 @@ a.draw-mode-seg-btn {
   font-weight: 700;
 }
 
-.single-history-ori.is-up { color: #6ee7b7; }
-.single-history-ori.is-rev { color: #fda4af; }
+.single-history-ori.is-up { color: #5eead4; }
+.single-history-ori.is-rev { color: #e9d5ff; }
 
 @media (max-width: 860px) {
   .single-altar-grid {
@@ -9929,4 +9929,87 @@ a.draw-mode-seg-btn {
   .single-history-empty {
     min-height: 96px;
   }
+}
+
+/* ===== Sitewide Unified Suit (Plan B) & Orientation (Set 1) Palette ===== */
+/* Plan B: Major Champagne Gold (#fde68a) vs Wands Coral Flame (#ff6b4a / #ff8a65) */
+.records-card-result-value.is-suit-major strong,
+.final-card.is-suit-major .final-card-name,
+.single-history-card.is-suit-major strong {
+  color: #fde68a;
+}
+
+.records-card-result-value.is-suit-wands strong,
+.final-card.is-suit-wands .final-card-name,
+.single-history-card.is-suit-wands strong {
+  color: #ff8a65;
+}
+
+.tarot-suit-tag.is-suit-major {
+  border-color: rgba(229, 193, 88, 0.48);
+  background: rgba(229, 193, 88, 0.16);
+  color: #fde68a;
+}
+
+.tarot-suit-tag.is-suit-wands {
+  border-color: rgba(255, 107, 74, 0.48);
+  background: rgba(255, 107, 74, 0.16);
+  color: #ff9a76;
+}
+
+.single-elem-node.is-fire {
+  border-color: rgba(255, 107, 74, 0.55);
+}
+
+/* Orientation Set 1: Upright Teal-Cyan (#5eead4) vs Reversed Starlight Violet (#e9d5ff) */
+.records-orientation-badge.is-upright,
+.final-card-chip.is-upright,
+.records-cooccurrence-ori-tag.is-upright,
+.orientation-summary-list span.is-upright {
+  background: rgba(45, 212, 191, 0.15);
+  border-color: rgba(45, 212, 191, 0.48);
+  color: #5eead4;
+}
+
+.records-orientation-badge.is-reversed,
+.final-card-chip.is-reversed,
+.records-cooccurrence-ori-tag.is-reversed,
+.orientation-summary-list span.is-reversed {
+  background: rgba(192, 132, 252, 0.16);
+  border-color: rgba(192, 132, 252, 0.5);
+  color: #e9d5ff;
+}
+
+.dashboard-latest-pill.is-upright em,
+.coin-card.is-upright .coin-status strong {
+  color: #5eead4;
+}
+
+.dashboard-latest-pill.is-reversed em,
+.coin-card.is-reversed .coin-status strong {
+  color: #e9d5ff;
+}
+
+.coin-operation-panel .coin-card.is-upright .coin-visual {
+  border-color: rgba(45, 212, 191, 0.55);
+  color: #5eead4;
+}
+
+.coin-operation-panel .coin-card.is-reversed .coin-visual {
+  border-color: rgba(192, 132, 252, 0.58);
+  color: #e9d5ff;
+}
+
+.records-structure-row progress.is-upright::-webkit-progress-value {
+  background: linear-gradient(90deg, #14b8a6, #5eead4);
+}
+.records-structure-row progress.is-upright::-moz-progress-bar {
+  background: linear-gradient(90deg, #14b8a6, #5eead4);
+}
+
+.records-structure-row progress.is-reversed::-webkit-progress-value {
+  background: linear-gradient(90deg, #a855f7, #e9d5ff);
+}
+.records-structure-row progress.is-reversed::-moz-progress-bar {
+  background: linear-gradient(90deg, #a855f7, #e9d5ff);
 }

@@ -17,8 +17,8 @@ export const SUIT_VISUAL_INFO: Record<TarotSuit, SuitVisualMeta> = {
 };
 
 const SUIT_ICON_COLORS: Record<TarotSuit, string> = {
-  major: "#f8e3a0",
-  wands: "#fb923c",
+  major: "#fde68a",
+  wands: "#ff6b4a",
   cups: "#60a5fa",
   swords: "#cbd5e1",
   pentacles: "#4ade80",
