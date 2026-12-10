@@ -13,9 +13,11 @@ import {
   type RntcResearchDirectionCode,
 } from "../types/answerCoverage";
 import {
+  analyzeAcVersionGovernance,
   calculateAnswerCoverageSummary,
   compareDualAiInitialAssessments,
   selectAssessmentsByVersionMode,
+  type AcVersionGovernanceSummary,
   type AnswerCoverageSummaryMetrics,
   type AnswerCoverageVersionMode,
   type DualAiInitialComparison,
@@ -83,6 +85,7 @@ export type AcDashboardReport = {
     exactMatchRatePct: number | null;
     divergentRows: AcDualAiDivergentRow[];
   };
+  versionGovernance: AcVersionGovernanceSummary;
 };
 
 const ROLE_DISPLAY_LABELS: Record<RntcFunctionalRoleCode, string> = {
@@ -127,15 +130,39 @@ export function inferRecordDrawFormula(
 function getSlotDirections(
   record: ParsedTarotRecord,
   assessment: AnswerCoverageAssessment | undefined,
+  fallbackDirections?: ReadonlyArray<RntcResearchDirectionCode>,
 ): RntcResearchDirectionCode[] {
   const set = new Set<RntcResearchDirectionCode>();
   if (record.primaryResearchDirection) set.add(record.primaryResearchDirection);
   for (const code of record.secondaryResearchDirections ?? []) set.add(code);
-  if (set.size === 0 && assessment) {
+  if (assessment) {
     if (assessment.primaryResearchDirection) set.add(assessment.primaryResearchDirection);
     for (const code of assessment.secondaryResearchDirections ?? []) set.add(code);
   }
+  if (set.size === 0 && fallbackDirections) {
+    for (const code of fallbackDirections) set.add(code);
+  }
   return [...set].sort();
+}
+
+function buildFallbackDirectionsBySlot(
+  assessments: ReadonlyArray<AnswerCoverageAssessment>,
+): Map<string, RntcResearchDirectionCode[]> {
+  const latestAll = selectAssessmentsByVersionMode(assessments, "latest");
+  const bySlot = new Map<string, Set<RntcResearchDirectionCode>>();
+  for (const item of latestAll) {
+    const hasDir = Boolean(item.primaryResearchDirection) || (item.secondaryResearchDirections?.length ?? 0) > 0;
+    if (!hasDir) continue;
+    const key = makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId);
+    let set = bySlot.get(key);
+    if (!set) {
+      set = new Set<RntcResearchDirectionCode>();
+      bySlot.set(key, set);
+    }
+    if (item.primaryResearchDirection) set.add(item.primaryResearchDirection);
+    for (const code of item.secondaryResearchDirections ?? []) set.add(code);
+  }
+  return new Map([...bySlot.entries()].map(([k, v]) => [k, [...v].sort()]));
 }
 
 export function buildAcDashboardReport(params: {
@@ -154,6 +181,7 @@ export function buildAcDashboardReport(params: {
   const selectedBySlot = new Map<string, AnswerCoverageAssessment>(
     selectedList.map((item) => [makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId), item]),
   );
+  const fallbackDirectionsBySlot = buildFallbackDirectionsBySlot(assessments);
 
   type EnrichedSlot = {
     record: ParsedTarotRecord;
@@ -173,7 +201,7 @@ export function buildAcDashboardReport(params: {
       record.recordType === "open_observation",
       record.functionalRole,
     );
-    const directions = getSlotDirections(record, assessment);
+    const directions = getSlotDirections(record, assessment, fallbackDirectionsBySlot.get(slotKey));
 
     if (filters.formula !== "all" && formula !== filters.formula) continue;
     if (filters.functionalRole !== "all" && functionalRole !== filters.functionalRole) continue;
@@ -280,6 +308,7 @@ export function buildAcDashboardReport(params: {
     enrichedBySlotKey.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId)),
   );
   const rawDual = compareDualAiInitialAssessments(scopedAssessments);
+  const versionGovernance = analyzeAcVersionGovernance(assessments, toTargetSlots(enriched));
   const divergentRows: AcDualAiDivergentRow[] = rawDual.divergentSlots.map((slot) => {
     const info = enrichedBySlotKey.get(slot.slotKey);
     return {
@@ -314,5 +343,6 @@ export function buildAcDashboardReport(params: {
       exactMatchRatePct: rawDual.exactMatchRatePct,
       divergentRows,
     },
+    versionGovernance,
   };
 }

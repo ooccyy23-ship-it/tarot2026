@@ -111,4 +111,20 @@ describe("formatTarotGroupCopyText", () => {
       "01. 【核心狀態】對舊有情感仍保持高度審慎。\n   → 聖杯6（逆位）",
     );
   });
+
+  it("includes 12-dimension research direction line when registered on the group", () => {
+    const records: ParsedTarotRecord[] = [
+      makeRecord({
+        id: "dir-1",
+        questionOrder: 1,
+        position: 1,
+        primaryResearchDirection: "D03",
+        secondaryResearchDirections: ["D08", "D04"],
+      }),
+    ];
+
+    expect(formatTarotGroupCopyText(records)).toContain(
+      "研究面向：主 D03（03 行動與決策機制）｜次 D04、D08",
+    );
+  });
 });

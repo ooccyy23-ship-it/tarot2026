@@ -55,6 +55,8 @@ export type AcImportPreviewResult = {
   fatalError?: string;
   hasBlockingErrors: boolean;
   unverifiedCardCount: number;
+  missingDirectionCount: number;
+  inheritedDirectionCount: number;
   items: AcImportPreviewItem[];
   counts: {
     newInitial: number;
@@ -63,6 +65,28 @@ export type AcImportPreviewResult = {
     errors: number;
   };
 };
+
+/** 標準化單一研究面向代碼（接受 D01–D12、大小寫或附中文標籤如 "D04 關係循環機制"；無效值原樣回傳供驗證阻擋） */
+function normalizeDirectionCodeToken(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.trim().toUpperCase();
+  if (!cleaned) return "";
+  if (/^D(0[1-9]|1[0-2])$/.test(cleaned)) return cleaned;
+  const prefixed = cleaned.match(/^(D(?:0[1-9]|1[0-2]))(?:\s|[｜|:：\-—(（])/);
+  if (prefixed) return prefixed[1];
+  return cleaned;
+}
+
+function formatDirectionSummaryTag(
+  primary: string | null | undefined,
+  secondary: ReadonlyArray<string>,
+  isNonApplicable: boolean,
+): string {
+  if (primary && secondary.length > 0) return `${primary}+${secondary.join("/")}`;
+  if (primary) return primary;
+  if (secondary.length > 0) return `次${secondary.join("/")}`;
+  return isNonApplicable ? "AC-X" : "⚠未填12面向";
+}
 
 const ORIENTATION_LABEL_BY_CODE: Record<TarotOrientation, "正位" | "逆位"> = {
   upright: "正位",
@@ -215,6 +239,8 @@ export function previewAnswerCoverageJsonImport(
       fatalError: "JSON 語法解析失敗，請確認貼上內容為完整合法的 JSON。",
       hasBlockingErrors: true,
       unverifiedCardCount: 0,
+      missingDirectionCount: 0,
+      inheritedDirectionCount: 0,
       items: [],
       counts: emptyCounts,
     };
@@ -233,6 +259,8 @@ export function previewAnswerCoverageJsonImport(
       fatalError: "JSON 格式需為評估陣列 `[...]` 或包含 `assessments` 陣列的物件。",
       hasBlockingErrors: true,
       unverifiedCardCount: 0,
+      missingDirectionCount: 0,
+      inheritedDirectionCount: 0,
       items: [],
       counts: emptyCounts,
     };
@@ -244,6 +272,8 @@ export function previewAnswerCoverageJsonImport(
       fatalError: "匯入內容不包含任何評估筆數。",
       hasBlockingErrors: true,
       unverifiedCardCount: 0,
+      missingDirectionCount: 0,
+      inheritedDirectionCount: 0,
       items: [],
       counts: emptyCounts,
     };
@@ -254,6 +284,8 @@ export function previewAnswerCoverageJsonImport(
   const items: AcImportPreviewItem[] = [];
   const counts = { ...emptyCounts };
   let unverifiedCardCount = 0;
+  let missingDirectionCount = 0;
+  let inheritedDirectionCount = 0;
 
   rawEntries.forEach((raw, index) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -507,19 +539,89 @@ export function previewAnswerCoverageJsonImport(
       }
     }
 
-    const rawPrimaryDirection = pickString("primaryResearchDirection", "researchDirection");
-    const rawSecondaryDirections = Array.isArray(obj.secondaryResearchDirections)
-      ? obj.secondaryResearchDirections
-      : Array.isArray(rootMeta.secondaryResearchDirections)
-        ? rootMeta.secondaryResearchDirections
+    const pickStringKeys = (...keys: string[]): string => {
+      for (const key of keys) {
+        const itemVal = obj[key];
+        if (typeof itemVal === "string" && itemVal.trim()) return itemVal.trim();
+      }
+      for (const key of keys) {
+        const rootVal = rootMeta[key];
+        if (typeof rootVal === "string" && rootVal.trim()) return rootVal.trim();
+      }
+      return "";
+    };
+
+    const pickStringArrayKeys = (...keys: string[]): string[] => {
+      for (const key of keys) {
+        if (Array.isArray(obj[key])) {
+          return (obj[key] as unknown[]).filter((v): v is string => typeof v === "string" && Boolean(v.trim()));
+        }
+      }
+      for (const key of keys) {
+        if (Array.isArray(rootMeta[key])) {
+          return (rootMeta[key] as unknown[]).filter((v): v is string => typeof v === "string" && Boolean(v.trim()));
+        }
+      }
+      return [];
+    };
+
+    const rawCombinedDirections = pickStringArrayKeys("researchDirections", "directions")
+      .map((token) => normalizeDirectionCodeToken(token))
+      .filter(Boolean);
+    const rawPrimaryToken = normalizeDirectionCodeToken(
+      pickStringKeys("primaryResearchDirection", "researchDirection", "primaryDirection"),
+    ) || rawCombinedDirections[0] || "";
+    const explicitSecondaryTokens = pickStringArrayKeys("secondaryResearchDirections", "secondaryDirections")
+      .map((token) => normalizeDirectionCodeToken(token))
+      .filter(Boolean);
+    const rawSecondaryTokens = explicitSecondaryTokens.length > 0
+      ? explicitSecondaryTokens
+      : rawCombinedDirections.length > 1
+        ? rawCombinedDirections.slice(1)
         : [];
-    const rawDirectionCodingSource = pickString("researchDirectionCodingSource");
-    const rawReviewStatus = pickString("reviewStatus");
-    const rawAssessmentStage = pickString("assessmentStage");
+    const rawDirectionCodingSource = pickString("researchDirectionCodingSource").toUpperCase();
+
+    let resolvedPrimaryDirection = rawPrimaryToken
+      ? (rawPrimaryToken as AnswerCoverageDraftInput["primaryResearchDirection"])
+      : null;
+    let resolvedSecondaryDirections = rawSecondaryTokens as AnswerCoverageDraftInput["secondaryResearchDirections"];
+    let resolvedDirectionCodingSource: AnswerCoverageDraftInput["researchDirectionCodingSource"] =
+      rawDirectionCodingSource === "PRE_REGISTERED" || rawDirectionCodingSource === "POST_HOC"
+        ? rawDirectionCodingSource
+        : null;
+
+    // 若匯入 JSON 未填寫十二大研究面向，但對應原始題組本身已登記面向，自動唯讀繼承避免遺失分類
+    if (!resolvedPrimaryDirection && (!resolvedSecondaryDirections || resolvedSecondaryDirections.length === 0) && matchedRecord) {
+      const recPrimary = matchedRecord.primaryResearchDirection ?? null;
+      const recSecondary = normalizeSecondaryDirections(recPrimary, matchedRecord.secondaryResearchDirections);
+      if (recPrimary || recSecondary.length > 0) {
+        resolvedPrimaryDirection = recPrimary;
+        resolvedSecondaryDirections = recSecondary;
+        resolvedDirectionCodingSource = resolvedArchiveSetId
+          ? "POST_HOC"
+          : (matchedRecord.researchDirectionCodingSource ?? null);
+        inheritedDirectionCount += 1;
+        warnings.push(
+          `JSON 未填十二大研究面向，已自動繼承原始題組登記之面向（${formatDirectionSummaryTag(recPrimary, recSecondary, false)}）。`,
+        );
+      }
+    }
+
+    const rawReviewStatus = pickString("reviewStatus").toUpperCase();
+    const rawAssessmentStage = pickString("assessmentStage").toUpperCase();
+    const rawOrigQual = typeof obj.originalRegistrationQualification === "string"
+      ? obj.originalRegistrationQualification.trim().toUpperCase()
+      : "";
     const rawEvaluator = pickString("evaluator");
     const rawEvaluatorModelLabel = pickString("evaluatorModelLabel");
     const rawRuleVersion = pickString("ruleVersion");
     const rawAssessedAt = pickString("assessedAt", "assessmentDate");
+    const resolvedCoverageCode = (typeof obj.coverageCode === "string" ? obj.coverageCode.trim().toUpperCase() : "") as AnswerCoverageDraftInput["coverageCode"];
+
+    if (!resolvedPrimaryDirection && (!resolvedSecondaryDirections || resolvedSecondaryDirections.length === 0) && resolvedCoverageCode !== "AC-X") {
+      missingDirectionCount += 1;
+      warnings.push("未填寫十二大研究面向（primaryResearchDirection 為空，匯入後將歸入未分類）。");
+    }
 
     const draft: AnswerCoverageDraftInput = {
       assessmentId: typeof obj.assessmentId === "string" && obj.assessmentId.trim() ? obj.assessmentId.trim() : undefined,
@@ -537,15 +639,10 @@ export function previewAnswerCoverageJsonImport(
         typeof obj.postHocFunctionalRole === "string" && obj.postHocFunctionalRole.trim()
           ? (obj.postHocFunctionalRole.trim().toUpperCase() as Exclude<RntcFunctionalRoleCode, "UNSPECIFIED">)
           : null,
-      primaryResearchDirection: rawPrimaryDirection
-        ? (rawPrimaryDirection.toUpperCase() as AnswerCoverageDraftInput["primaryResearchDirection"])
-        : null,
-      secondaryResearchDirections: rawSecondaryDirections.filter((v): v is string => typeof v === "string") as AnswerCoverageDraftInput["secondaryResearchDirections"],
-      researchDirectionCodingSource:
-        rawDirectionCodingSource === "PRE_REGISTERED" || rawDirectionCodingSource === "POST_HOC"
-          ? rawDirectionCodingSource
-          : null,
-      coverageCode: (typeof obj.coverageCode === "string" ? obj.coverageCode.trim().toUpperCase() : "") as AnswerCoverageDraftInput["coverageCode"],
+      primaryResearchDirection: resolvedPrimaryDirection,
+      secondaryResearchDirections: resolvedSecondaryDirections,
+      researchDirectionCodingSource: resolvedDirectionCodingSource,
+      coverageCode: resolvedCoverageCode,
       answeredContent: typeof obj.answeredContent === "string" ? obj.answeredContent : "",
       unansweredContent: typeof obj.unansweredContent === "string" ? obj.unansweredContent : "",
       limitationReasonCodes: Array.isArray(obj.limitationReasonCodes)
@@ -555,13 +652,13 @@ export function previewAnswerCoverageJsonImport(
       verificationContent: typeof obj.verificationContent === "string" ? obj.verificationContent : "",
       handlingRecommendation: typeof obj.handlingRecommendation === "string" ? obj.handlingRecommendation : "",
       reviewStatus: rawReviewStatus
-        ? (rawReviewStatus.toUpperCase() as AnswerCoverageDraftInput["reviewStatus"])
+        ? (rawReviewStatus as AnswerCoverageDraftInput["reviewStatus"])
         : undefined,
       originalRegistrationQualification:
-        obj.originalRegistrationQualification === "PRE_REGISTERED"
-        || obj.originalRegistrationQualification === "POST_HOC"
-        || obj.originalRegistrationQualification === "UNKNOWN"
-          ? obj.originalRegistrationQualification
+        rawOrigQual === "PRE_REGISTERED"
+        || rawOrigQual === "POST_HOC"
+        || rawOrigQual === "UNKNOWN"
+          ? rawOrigQual
           : undefined,
       assessmentStage:
         rawAssessmentStage === "STANDARD_NEW_OBSERVATION" || rawAssessmentStage === "POST_HOC"
@@ -577,7 +674,12 @@ export function previewAnswerCoverageJsonImport(
     const validation = validateAnswerCoverageDraft(draft);
     const mergedErrors = [...matchingErrors, ...validation.errors];
     const mergedWarnings = [...warnings, ...validation.warnings];
-    const summaryLabel = `${draft.groupId || draft.observationId || "?"} Q${Number.isInteger(draft.questionOrder) ? draft.questionOrder : "?"} · ${draft.evaluator || "?"} · ${draft.coverageCode || "?"}`;
+    const directionTag = formatDirectionSummaryTag(
+      draft.primaryResearchDirection,
+      normalizeSecondaryDirections(draft.primaryResearchDirection, draft.secondaryResearchDirections),
+      draft.coverageCode === "AC-X",
+    );
+    const summaryLabel = `${draft.groupId || draft.observationId || "?"} Q${Number.isInteger(draft.questionOrder) ? draft.questionOrder : "?"} · ${draft.evaluator || "?"} · ${draft.coverageCode || "?"} · ${directionTag}`;
 
     if (mergedErrors.length > 0) {
       counts.errors += 1;
@@ -701,6 +803,8 @@ export function previewAnswerCoverageJsonImport(
     validJson: true,
     hasBlockingErrors: counts.errors > 0,
     unverifiedCardCount,
+    missingDirectionCount,
+    inheritedDirectionCount,
     items,
     counts,
   };

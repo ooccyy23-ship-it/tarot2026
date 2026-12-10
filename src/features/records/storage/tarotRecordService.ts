@@ -8,6 +8,7 @@ import type {
   TarotRecordEditableFields,
   TarotRecordGroupSummary,
   TarotRecordDuplicate,
+  TarotResearchDirectionCode,
 } from "../types/tarotRecord";
 import { TarotRecordRepository } from "./tarotRecordRepository";
 
@@ -155,6 +156,42 @@ export class TarotRecordService {
       ));
       this.notifyListeners(this.cachedRecords);
     }
+  }
+
+  async backfillGroupResearchDirections(input: {
+    groupId: string;
+    recordIds: ReadonlyArray<string>;
+    primaryResearchDirection: TarotResearchDirectionCode;
+    secondaryResearchDirections: ReadonlyArray<TarotResearchDirectionCode>;
+    updateGroupSummary?: boolean;
+  }): Promise<{
+    groupId: string;
+    updatedGroupSummary: boolean;
+    updatedRecordIds: string[];
+    skippedExistingRecordIds: string[];
+  }> {
+    this.assertAuthorized();
+    const result = await this.repository.backfillGroupResearchDirections(input);
+    if (this.cachedRecords && result.updatedRecordIds.length > 0) {
+      const updatedSet = new Set(result.updatedRecordIds);
+      const secondary = [...new Set(
+        input.secondaryResearchDirections.filter((code) => code !== input.primaryResearchDirection),
+      )].sort();
+      const nowIso = new Date().toISOString();
+      this.cachedRecords = this.cachedRecords.map((item) => (
+        updatedSet.has(item.id)
+          ? {
+              ...item,
+              primaryResearchDirection: input.primaryResearchDirection,
+              secondaryResearchDirections: secondary,
+              researchDirectionCodingSource: "POST_HOC",
+              updatedAt: nowIso,
+            }
+          : item
+      ));
+      this.notifyListeners(this.cachedRecords);
+    }
+    return result;
   }
 
   async deleteRecord(recordId: string): Promise<void> {

@@ -9,7 +9,11 @@ import {
   AC_ASSESSMENTS_CHANGED_EVENT,
   listAssessmentsForGroup,
 } from "../features/answerCoverage/storage/answerCoverageStorage";
-import type { AnswerCoverageAssessment } from "../features/answerCoverage/types/answerCoverage";
+import {
+  RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
+  type AnswerCoverageAssessment,
+  type RntcResearchDirectionCode,
+} from "../features/answerCoverage/types/answerCoverage";
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
@@ -89,6 +93,32 @@ export function TarotRecordDetailPage() {
   const isOpenObservation = first?.recordType === "open_observation";
   const isArchivedReadOnly = Boolean(first?.archiveSetId);
   const activeArchiveSetId = first?.archiveSetId ?? null;
+
+  const groupDirectionDisplay = useMemo(() => {
+    if (!first || isOpenObservation) return null;
+    const recPrimary = first.primaryResearchDirection ?? null;
+    const recSecondary = [...new Set((first.secondaryResearchDirections ?? []).filter((c) => c && c !== recPrimary))].sort();
+    if (recPrimary || recSecondary.length > 0) {
+      return {
+        primary: recPrimary as RntcResearchDirectionCode | null,
+        secondary: recSecondary as RntcResearchDirectionCode[],
+        sourceLabel: first.researchDirectionCodingSource === "PRE_REGISTERED" ? "事前登記" : "題組補充分類",
+      };
+    }
+    const acWithDir = [...acAssessments]
+      .reverse()
+      .find((item) => Boolean(item.primaryResearchDirection) || item.secondaryResearchDirections.length > 0);
+    if (acWithDir) {
+      const primary = acWithDir.primaryResearchDirection ?? null;
+      const secondary = [...new Set(acWithDir.secondaryResearchDirections.filter((c) => c && c !== primary))].sort();
+      return {
+        primary,
+        secondary,
+        sourceLabel: "來自 AC 評估（事後分類）",
+      };
+    }
+    return null;
+  }, [acAssessments, first, isOpenObservation]);
 
   useEffect(() => {
     if (!first) return;
@@ -179,6 +209,26 @@ export function TarotRecordDetailPage() {
                 {formatDateForDisplay(first.observationDate)}　{first.observationTime}
                 {first.weekdayLabel ? `　${first.weekdayLabel}` : ""}
               </p>
+              {!isOpenObservation ? (
+                <div className="ac-direction-line">
+                  <span>十二大研究面向：</span>
+                  {groupDirectionDisplay ? (
+                    <>
+                      {groupDirectionDisplay.primary ? (
+                        <strong>主｜{groupDirectionDisplay.primary} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[groupDirectionDisplay.primary]}</strong>
+                      ) : null}
+                      {groupDirectionDisplay.secondary.map((code) => (
+                        <span key={code} className="ac-meta-pill">
+                          次｜{code} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[code]}
+                        </span>
+                      ))}
+                      <span className="ac-meta-pill is-posthoc">{groupDirectionDisplay.sourceLabel}</span>
+                    </>
+                  ) : (
+                    <span className="ac-meta-pill">未分類（null）</span>
+                  )}
+                </div>
+              ) : null}
               {isOpenObservation && first.drawMethod ? <p>抽牌方式：{first.drawMethod}</p> : null}
             </div>
             <div className="records-detail-heading-meta">

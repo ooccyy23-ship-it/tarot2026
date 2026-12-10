@@ -324,6 +324,102 @@ export class TarotRecordRepository {
     await batch.commit();
   }
 
+  /**
+   * 受控事後補登研究面向（僅限原始分類為空之有題觀測）：
+   * - 僅更新 primaryResearchDirection / secondaryResearchDirections / researchDirectionCodingSource('POST_HOC') / updatedAt
+   * - 絕不覆寫已有非空白分類之文件，絕不寫入無題觀測
+   * - 單一題組以單筆 writeBatch 原子提交
+   */
+  async backfillGroupResearchDirections(input: {
+    groupId: string;
+    recordIds: ReadonlyArray<string>;
+    primaryResearchDirection: TarotResearchDirectionCode;
+    secondaryResearchDirections: ReadonlyArray<TarotResearchDirectionCode>;
+    updateGroupSummary?: boolean;
+  }): Promise<{
+    groupId: string;
+    updatedGroupSummary: boolean;
+    updatedRecordIds: string[];
+    skippedExistingRecordIds: string[];
+  }> {
+    const primary = input.primaryResearchDirection;
+    if (!/^D(0[1-9]|1[0-2])$/.test(primary)) {
+      throw new Error(`無效的主要研究面向代碼：${String(primary)}`);
+    }
+    const secondary = [...new Set(
+      input.secondaryResearchDirections.filter(
+        (code): code is TarotResearchDirectionCode => /^D(0[1-9]|1[0-2])$/.test(code) && code !== primary,
+      ),
+    )].sort();
+
+    const groupRef = this.groupRef(input.groupId);
+    const groupSnap = await getDocFromServer(groupRef);
+    if (!groupSnap.exists()) {
+      throw new Error(`找不到題組文件：${input.groupId}`);
+    }
+    const groupData = groupSnap.data();
+    if (groupData.recordType === "open_observation") {
+      throw new Error(`無題觀測（${input.groupId}）禁止補登研究面向。`);
+    }
+
+    const batch = writeBatch(this.database);
+    const timestamp = serverTimestamp();
+    const patch = {
+      primaryResearchDirection: primary,
+      secondaryResearchDirections: secondary,
+      researchDirectionCodingSource: "POST_HOC" as const,
+      updatedAt: timestamp,
+    };
+
+    let updatedGroupSummary = false;
+    const hasExistingGroupDir =
+      Boolean(groupData.primaryResearchDirection)
+      || (Array.isArray(groupData.secondaryResearchDirections) && groupData.secondaryResearchDirections.length > 0)
+      || Boolean(groupData.researchDirectionCodingSource);
+    if (input.updateGroupSummary !== false && !hasExistingGroupDir) {
+      batch.update(groupRef, patch);
+      updatedGroupSummary = true;
+    }
+
+    const updatedRecordIds: string[] = [];
+    const skippedExistingRecordIds: string[] = [];
+    for (const recordId of input.recordIds) {
+      const recRef = this.recordRef(recordId);
+      const recSnap = await getDocFromServer(recRef);
+      if (!recSnap.exists()) {
+        throw new Error(`找不到原始牌卡紀錄：${recordId}`);
+      }
+      const recData = recSnap.data();
+      if (recData.groupId !== input.groupId) {
+        throw new Error(`紀錄 ${recordId} 所屬題組（${String(recData.groupId)}）與目標 ${input.groupId} 不符。`);
+      }
+      if (recData.recordType === "open_observation") {
+        throw new Error(`無題觀測紀錄（${recordId}）禁止補登研究面向。`);
+      }
+      const hasExistingRecDir =
+        Boolean(recData.primaryResearchDirection)
+        || (Array.isArray(recData.secondaryResearchDirections) && recData.secondaryResearchDirections.length > 0)
+        || Boolean(recData.researchDirectionCodingSource);
+      if (hasExistingRecDir) {
+        skippedExistingRecordIds.push(recordId);
+        continue;
+      }
+      batch.update(recRef, patch);
+      updatedRecordIds.push(recordId);
+    }
+
+    if (updatedGroupSummary || updatedRecordIds.length > 0) {
+      await batch.commit();
+    }
+
+    return {
+      groupId: input.groupId,
+      updatedGroupSummary,
+      updatedRecordIds,
+      skippedExistingRecordIds,
+    };
+  }
+
   async deleteRecord(recordId: string): Promise<void> {
     const recordRef = this.recordRef(recordId);
     const recordSnapshot = await getDocFromServer(recordRef);

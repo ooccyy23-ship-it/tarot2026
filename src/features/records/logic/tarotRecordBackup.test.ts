@@ -238,4 +238,23 @@ describe("tarotRecordBackup", () => {
     expect(payload.summary.dateTo).toBe("2026-12-05");
     expect(payload.timeAnalyses.map((item) => item.groupId)).toEqual(["GRP-20261205-1253"]);
   });
+
+  it("preserves 12-dimension research directions in synthesized group summaries", () => {
+    const recWithDir: ParsedTarotRecord = {
+      ...records[0],
+      id: "GRP-20261208-1343-01",
+      groupId: "GRP-20261208-1343",
+      primaryResearchDirection: "D02",
+      secondaryResearchDirections: ["D09", "D05", "D02"],
+      researchDirectionCodingSource: "POST_HOC",
+    };
+
+    const synthesized = buildGroupSummariesFromRecords([recWithDir]);
+    expect(synthesized[0]).toMatchObject({
+      groupId: "GRP-20261208-1343",
+      primaryResearchDirection: "D02",
+      secondaryResearchDirections: ["D05", "D09"],
+      researchDirectionCodingSource: "POST_HOC",
+    });
+  });
 });

@@ -90,6 +90,11 @@ export function buildGroupSummariesFromRecords(records: ParsedTarotRecord[]): Ta
       (left, right) => (left.position ?? left.questionOrder) - (right.position ?? right.questionOrder),
     );
     const first = ordered[0];
+    const primaryResearchDirection = first.primaryResearchDirection ?? null;
+    const secondaryResearchDirections = [...new Set(
+      (first.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection),
+    )].sort();
+    const hasDirection = Boolean(primaryResearchDirection) || secondaryResearchDirections.length > 0;
     summaries.push({
       groupId,
       groupTitle: first.groupTitle,
@@ -103,6 +108,9 @@ export function buildGroupSummariesFromRecords(records: ParsedTarotRecord[]): Ta
       drawResultId: first.drawResultId,
       drawMethod: first.drawMethod,
       note: first.note,
+      primaryResearchDirection,
+      secondaryResearchDirections,
+      researchDirectionCodingSource: hasDirection ? (first.researchDirectionCodingSource ?? null) : null,
       fingerprint: first.fingerprint,
       createdAt: first.createdAt,
       updatedAt: first.updatedAt,
@@ -291,6 +299,12 @@ export function createSelectedErasResearchJsonPayload(input: {
   const matchedAcAssessments = [...(input.answerCoverageAssessments ?? [])].filter((item) =>
     selectedSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId)),
   );
+  const selectedObsCodes = new Set(
+    groups.map((group) => group.observationCode).filter((code): code is string => Boolean(code)),
+  );
+  const matchedSupplements = [...(input.selfReflectionSupplements ?? [])].filter((item) =>
+    selectedGroupIds.has(item.relatedObservationId) || selectedObsCodes.has(item.relatedObservationId),
+  );
   const { dateFrom, dateTo } = getDateBounds(sortedRecords);
   const questionedGroupCount = groups.filter((group) => group.recordType !== "open_observation").length;
   const openObservationGroupCount = groups.filter((group) => group.recordType === "open_observation").length;
@@ -312,6 +326,7 @@ export function createSelectedErasResearchJsonPayload(input: {
       openObservationGroupCount,
       timeAnalysisCount: matchedTimeAnalyses.length,
       ...(matchedAcAssessments.length > 0 ? { answerCoverageCount: matchedAcAssessments.length } : {}),
+      ...(matchedSupplements.length > 0 ? { selfReflectionSupplementCount: matchedSupplements.length } : {}),
       totalGroupCount: groups.length,
       totalRecordCount: sortedRecords.length,
       dateFrom,
@@ -329,6 +344,7 @@ export function createSelectedErasResearchJsonPayload(input: {
     records: sortedRecords,
     timeAnalyses: matchedTimeAnalyses,
     ...(matchedAcAssessments.length > 0 ? { answerCoverageAssessments: matchedAcAssessments } : {}),
+    ...(matchedSupplements.length > 0 ? { selfReflectionSupplements: matchedSupplements } : {}),
   };
 }
 

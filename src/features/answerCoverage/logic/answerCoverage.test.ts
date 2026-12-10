@@ -970,4 +970,157 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
     expect(verifyOnly.summary.nValid).toBe(0);
     expect(verifyOnly.summary.fullCoverageRatePct).toBeNull();
   });
+
+  it("inherits 12-dimension classification from original records, normalizes aliases, warns when missing, and supports multi-group AC JSON import", () => {
+    const recWithDir = makeRecord({
+      id: "GRP-A-01",
+      groupId: "GRP-A",
+      questionOrder: 1,
+      primaryResearchDirection: "D03",
+      secondaryResearchDirections: ["D04", "D08"],
+      researchDirectionCodingSource: "PRE_REGISTERED",
+    });
+    const recWithoutDir = makeRecord({
+      id: "GRP-B-01",
+      groupId: "GRP-B",
+      questionOrder: 1,
+      primaryResearchDirection: null,
+      secondaryResearchDirections: [],
+      researchDirectionCodingSource: null,
+    });
+    const recAlias = makeRecord({
+      id: "GRP-C-01",
+      groupId: "GRP-C",
+      questionOrder: 1,
+      primaryResearchDirection: null,
+      secondaryResearchDirections: [],
+      researchDirectionCodingSource: null,
+    });
+
+    const multiGroupJson = JSON.stringify({
+      schemaVersion: 1,
+      app: "tarot2026",
+      exportType: "answer_coverage_assessments",
+      assessments: [
+        {
+          // Omitted directions -> should inherit D03 + [D04, D08] from recWithDir
+          groupId: "GRP-A",
+          recordId: "GRP-A-01",
+          questionOrder: 1,
+          archiveSetId: null,
+          functionalRole: "STATE",
+          coverageCode: "AC-F",
+          answeredContent: "完整",
+          unansweredContent: "",
+          limitationReasonCodes: [],
+          rationale: "繼承原題組面向",
+          evaluator: "chatgpt",
+        },
+        {
+          // Both JSON and record lack directions -> non-blocking warning & missingDirectionCount=1
+          groupId: "GRP-B",
+          recordId: "GRP-B-01",
+          questionOrder: 1,
+          archiveSetId: null,
+          functionalRole: "STATE",
+          coverageCode: "AC-P",
+          answeredContent: "部分",
+          unansweredContent: "缺方向",
+          limitationReasonCodes: ["AR07"],
+          rationale: "缺少12大面向",
+          evaluator: "chatgpt",
+        },
+        {
+          // Labeled & lowercase direction aliases should normalize cleanly
+          groupId: "GRP-C",
+          recordId: "GRP-C-01",
+          questionOrder: 1,
+          archiveSetId: null,
+          functionalRole: "STATE",
+          primaryDirection: "d04 關係循環機制",
+          secondaryDirections: [" d02 ", "D09｜長期伴侶與承諾"],
+          researchDirectionCodingSource: "post_hoc",
+          coverageCode: "AC-F",
+          answeredContent: "完整",
+          unansweredContent: "",
+          limitationReasonCodes: [],
+          rationale: "別名與大小寫正規化",
+          evaluator: "chatgpt",
+        },
+      ],
+    });
+
+    const preview = previewAnswerCoverageJsonImport(multiGroupJson, [recWithDir, recWithoutDir, recAlias]);
+    expect(preview.hasBlockingErrors).toBe(false);
+    expect(preview.counts.newInitial).toBe(3);
+    expect(preview.inheritedDirectionCount).toBe(1);
+    expect(preview.missingDirectionCount).toBe(1);
+    expect(preview.items[0].draft).toMatchObject({
+      primaryResearchDirection: "D03",
+      secondaryResearchDirections: ["D04", "D08"],
+      researchDirectionCodingSource: "PRE_REGISTERED",
+    });
+    expect(preview.items[0].resolvedSummary).toContain("D03+D04/D08");
+    expect(preview.items[1].warnings.some((w) => w.includes("未填寫十二大研究面向"))).toBe(true);
+    expect(preview.items[1].resolvedSummary).toContain("未填12面向");
+    expect(preview.items[2].draft).toMatchObject({
+      primaryResearchDirection: "D04",
+      secondaryResearchDirections: ["D02", "D09"],
+      researchDirectionCodingSource: "POST_HOC",
+    });
+
+    // Invalid direction code must still be blocked
+    const invalidDirPreview = previewAnswerCoverageJsonImport(JSON.stringify([
+      {
+        groupId: "GRP-B",
+        questionOrder: 1,
+        primaryResearchDirection: "D99",
+        coverageCode: "AC-F",
+        answeredContent: "完整",
+        unansweredContent: "",
+        limitationReasonCodes: [],
+        rationale: "無效面向代碼",
+        evaluator: "chatgpt",
+      },
+    ]), [recWithoutDir]);
+    expect(invalidDirPreview.hasBlockingErrors).toBe(true);
+    expect(invalidDirPreview.items[0].errors.some((e) => e.includes("無效的主要研究面向代碼"))).toBe(true);
+  });
+
+  it("preserves AC-derived 12-dimension classification across evaluators in dashboard breakdown", () => {
+    const rec = makeRecord({
+      id: "GRP-CROSS-01",
+      groupId: "GRP-CROSS",
+      questionOrder: 1,
+      primaryResearchDirection: null,
+      secondaryResearchDirections: [],
+    });
+
+    appendAnswerCoverageAssessment({
+      observationId: "GRP-CROSS",
+      recordId: "GRP-CROSS-01",
+      groupId: "GRP-CROSS",
+      questionOrder: 1,
+      functionalRole: "STATE",
+      primaryResearchDirection: "D09",
+      secondaryResearchDirections: ["D06"],
+      researchDirectionCodingSource: "POST_HOC",
+      coverageCode: "AC-F",
+      answeredContent: "完整",
+      unansweredContent: "",
+      limitationReasonCodes: [],
+      rationale: "ChatGPT 標記 D09",
+      evaluator: "chatgpt",
+    });
+
+    // Switching evaluator to gemini (who hasn't assessed yet) should still classify slot under D09/D06 instead of UNCLASSIFIED
+    const geminiView = buildAcDashboardReport({
+      records: [rec],
+      assessments: listAnswerCoverageAssessments(),
+      filters: { ...DEFAULT_AC_DASHBOARD_FILTERS, evaluator: "gemini" },
+    });
+    expect(geminiView.byResearchDirection.some((row) => row.key === "D09")).toBe(true);
+    expect(geminiView.byResearchDirection.some((row) => row.key === "D06")).toBe(true);
+    expect(geminiView.byResearchDirection.some((row) => row.key === "UNCLASSIFIED")).toBe(false);
+  });
 });

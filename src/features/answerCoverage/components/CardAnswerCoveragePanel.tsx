@@ -56,7 +56,15 @@ type FormState = {
   revisionNote: string;
 };
 
-function createEmptyForm(isArchived: boolean, isOpenObservation: boolean): FormState {
+function createEmptyForm(
+  record: ParsedTarotRecord,
+  isArchived: boolean,
+  isOpenObservation: boolean,
+): FormState {
+  const recPrimary = (record.primaryResearchDirection ?? "") as RntcResearchDirectionCode | "";
+  const recSecondary = [...new Set(
+    (record.secondaryResearchDirections ?? []).filter((code): code is RntcResearchDirectionCode => Boolean(code) && code !== recPrimary),
+  )].sort();
   return {
     coverageCode: isOpenObservation ? "AC-X" : "AC-P",
     answeredContent: "",
@@ -67,9 +75,11 @@ function createEmptyForm(isArchived: boolean, isOpenObservation: boolean): FormS
     handlingRecommendation: "",
     reviewStatus: "INITIAL",
     postHocFunctionalRole: "",
-    primaryResearchDirection: "",
-    secondaryResearchDirections: [],
-    researchDirectionCodingSource: isArchived ? "POST_HOC" : "PRE_REGISTERED",
+    primaryResearchDirection: recPrimary,
+    secondaryResearchDirections: recSecondary,
+    researchDirectionCodingSource: isArchived
+      ? "POST_HOC"
+      : (record.researchDirectionCodingSource ?? "PRE_REGISTERED"),
     assessmentStage: isArchived ? "POST_HOC" : "STANDARD_NEW_OBSERVATION",
     evaluatorModelLabel: "",
     revisionNote: "",
@@ -109,7 +119,7 @@ export function CardAnswerCoveragePanel({ record, assessments, onSaved }: Props)
   const [activeEvaluator, setActiveEvaluator] = useState<AnswerCoverageEvaluator>("chatgpt");
   const [editing, setEditing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [form, setForm] = useState<FormState>(() => createEmptyForm(isArchived, isOpenObservation));
+  const [form, setForm] = useState<FormState>(() => createEmptyForm(record, isArchived, isOpenObservation));
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [feedback, setFeedback] = useState("");
 
@@ -130,7 +140,7 @@ export function CardAnswerCoveragePanel({ record, assessments, onSaved }: Props)
   const startEditor = () => {
     setFormErrors([]);
     setFeedback("");
-    setForm(latestAssessment ? createRevisionFormFrom(latestAssessment) : createEmptyForm(isArchived, isOpenObservation));
+    setForm(latestAssessment ? createRevisionFormFrom(latestAssessment) : createEmptyForm(record, isArchived, isOpenObservation));
     setEditing(true);
   };
 
@@ -563,14 +573,32 @@ export function CardAnswerCoveragePanel({ record, assessments, onSaved }: Props)
                 <div className="ac-direction-line">
                   <span>研究面向：</span>
                   {latestAssessment.primaryResearchDirection ? (
-                    <strong>主｜{RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[latestAssessment.primaryResearchDirection]}</strong>
+                    <strong>主｜{latestAssessment.primaryResearchDirection} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[latestAssessment.primaryResearchDirection]}</strong>
                   ) : null}
                   {latestAssessment.secondaryResearchDirections.map((code) => (
-                    <span key={code} className="ac-meta-pill">次｜{RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[code]}</span>
+                    <span key={code} className="ac-meta-pill">次｜{code} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[code]}</span>
                   ))}
                   {latestAssessment.researchDirectionCodingSource === "POST_HOC" ? (
                     <span className="ac-meta-pill is-posthoc">事後編碼</span>
                   ) : null}
+                </div>
+              ) : record.primaryResearchDirection || (record.secondaryResearchDirections?.length ?? 0) > 0 ? (
+                <div className="ac-direction-line">
+                  <span>研究面向：</span>
+                  {record.primaryResearchDirection ? (
+                    <strong>主｜{record.primaryResearchDirection} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[record.primaryResearchDirection]}</strong>
+                  ) : null}
+                  {(record.secondaryResearchDirections ?? [])
+                    .filter((code) => code !== record.primaryResearchDirection)
+                    .map((code) => (
+                      <span key={code} className="ac-meta-pill">次｜{code} {RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[code]}</span>
+                    ))}
+                  <span className="ac-meta-pill">原題組登記（此筆 AC 未另填）</span>
+                </div>
+              ) : latestAssessment.coverageCode !== "AC-X" ? (
+                <div className="ac-direction-line">
+                  <span>研究面向：</span>
+                  <span className="ac-meta-pill">未分類（null）</span>
                 </div>
               ) : null}
 

@@ -12,6 +12,7 @@ import { syncAnswerCoverageWithCloud } from "../storage/answerCoverageCloudSync"
 
 type Props = {
   open: boolean;
+  mode?: "group" | "global";
   groupRecords: ReadonlyArray<ParsedTarotRecord>;
   groupAssessments: ReadonlyArray<AnswerCoverageAssessment>;
   onClose: () => void;
@@ -20,6 +21,7 @@ type Props = {
 
 export function GroupAnswerCoverageJsonModal({
   open,
+  mode = "group",
   groupRecords,
   groupAssessments,
   onClose,
@@ -37,8 +39,17 @@ export function GroupAnswerCoverageJsonModal({
 
   if (!open) return null;
 
+  const isGlobalMode = mode === "global";
   const first = groupRecords[0];
   const groupId = first?.groupId ?? "group";
+  const distinctGroupCount = isGlobalMode
+    ? new Set(groupRecords.map((rec) => `${rec.archiveSetId ?? "main"}::${rec.groupId}`)).size
+    : 1;
+  const looksLikeMultiGroupOnSinglePage =
+    !isGlobalMode
+    && Boolean(preview?.hasBlockingErrors)
+    && Boolean(preview?.items.some((item) => item.errors.some((err) => err.includes("找不到對應的原始觀測牌位"))))
+    && (preview?.items.length ?? 0) > groupRecords.length;
 
   const copyGroupTemplate = async () => {
     const template = buildGroupAnswerCoverageJsonTemplate(groupRecords);
@@ -108,21 +119,29 @@ export function GroupAnswerCoverageJsonModal({
       <div className="section-heading">
         <div>
           <p className="eyebrow">AC Draft 0.1 · Local Append-Only JSON</p>
-          <h3>回答涵蓋（AC）JSON 批次匯入與匯出</h3>
-          <p>免匯出模板，可直接貼上或上傳 ChatGPT／Gemini 輸出的結構化 AC JSON（系統自動依題序、牌卡與正逆位核對對應）；重複匯入相同內容具冪等性，絕不覆寫首次評估或原始觀測紀錄。</p>
+          <h3>{isGlobalMode ? "全庫回答涵蓋（AC）JSON 批次匯入與匯出" : "回答涵蓋（AC）JSON 批次匯入與匯出"}</h3>
+          <p>
+            {isGlobalMode
+              ? `可直接上傳「匯出全部本機 AC JSON」或多題組評估檔，自動與目前已載入的 ${distinctGroupCount} 組（${groupRecords.length} 張牌位）原始觀測核對；重複內容具冪等性，絕不覆寫首評或原始紀錄。`
+              : "免匯出模板，可直接貼上或上傳 ChatGPT／Gemini 輸出的結構化 AC JSON（系統自動依題序、牌卡與正逆位核對對應）；重複匯入相同內容具冪等性，絕不覆寫首次評估或原始觀測紀錄。"}
+          </p>
         </div>
         <button type="button" className="ghost-button compact-button" onClick={onClose}>關閉</button>
       </div>
 
       <div className="ac-json-actions-row">
-        <button type="button" className="secondary-button compact-button" onClick={() => void copyGroupTemplate()}>
-          {copiedTemplate ? `已複製本組 ${groupRecords.length} 題 JSON 模板` : `複製本組 ${groupRecords.length} 題 AC JSON 模板`}
-        </button>
-        <button type="button" className="secondary-button compact-button" disabled={groupAssessments.length === 0} onClick={handleExportGroup}>
-          匯出本組 AC JSON（{groupAssessments.length}）
-        </button>
+        {!isGlobalMode ? (
+          <>
+            <button type="button" className="secondary-button compact-button" onClick={() => void copyGroupTemplate()}>
+              {copiedTemplate ? `已複製本組 ${groupRecords.length} 題 JSON 模板` : `複製本組 ${groupRecords.length} 題 AC JSON 模板`}
+            </button>
+            <button type="button" className="secondary-button compact-button" disabled={groupAssessments.length === 0} onClick={handleExportGroup}>
+              匯出本組 AC JSON（{groupAssessments.length}）
+            </button>
+          </>
+        ) : null}
         <button type="button" className="ghost-button compact-button" onClick={handleExportAll}>
-          匯出全部本機 AC JSON
+          匯出全部本機 AC JSON{isGlobalMode ? `（${groupAssessments.length}）` : ""}
         </button>
         <button
           type="button"
@@ -137,7 +156,10 @@ export function GroupAnswerCoverageJsonModal({
           <input
             type="file"
             accept=".json,application/json"
-            onChange={(event) => handleFileUpload(event.target.files?.[0])}
+            onChange={(event) => {
+              handleFileUpload(event.target.files?.[0]);
+              event.target.value = "";
+            }}
           />
         </label>
       </div>
@@ -171,10 +193,27 @@ export function GroupAnswerCoverageJsonModal({
             {preview.hasBlockingErrors ? (
               <p className="status-message error" role="alert">
                 此批次包含 {preview.counts.errors} 筆核對或驗證錯誤，已阻擋整批寫入；請修正錯誤項目後重新貼上。
+                {looksLikeMultiGroupOnSinglePage ? (
+                  <>
+                    {" "}若您上傳的是包含多個題組的「全部本機 AC JSON」，請前往{" "}
+                    <a href="#/analytics/ac">AC 回答涵蓋分析</a> 點擊「AC JSON 批次匯入／匯出」一次匯入全庫。
+                  </>
+                ) : null}
               </p>
-            ) : preview.unverifiedCardCount > 0 ? (
+            ) : null}
+            {!preview.hasBlockingErrors && preview.missingDirectionCount > 0 ? (
               <p className="status-message" role="status">
-                提示：其中 {preview.unverifiedCardCount} 筆為舊版相容格式（缺少 expectedCardName／expectedOrientation），尚未進行原始牌卡與正逆位核對。
+                注意：其中 {preview.missingDirectionCount} 筆未填寫十二大研究面向（<code>primaryResearchDirection</code> 為空），寫入後將歸入「未分類」。
+              </p>
+            ) : null}
+            {!preview.hasBlockingErrors && preview.inheritedDirectionCount > 0 ? (
+              <p className="status-message" role="status">
+                其中 {preview.inheritedDirectionCount} 筆 JSON 未填研究面向，已自動繼承原始題組已登記之十二大研究面向。
+              </p>
+            ) : null}
+            {!preview.hasBlockingErrors && preview.unverifiedCardCount > 0 ? (
+              <p className="status-message" role="status">
+                提示：其中 {preview.unverifiedCardCount} 筆為舊版或匯出相容格式（缺少 expectedCardName／expectedOrientation），尚未進行原始牌卡與正逆位核對。
               </p>
             ) : null}
             <ul className="ac-import-preview-list">

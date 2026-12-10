@@ -18,6 +18,8 @@ import {
   AC_ASSESSMENTS_CHANGED_EVENT,
   listAnswerCoverageAssessments,
 } from "../features/answerCoverage/storage/answerCoverageStorage";
+import { GroupAnswerCoverageJsonModal } from "../features/answerCoverage/components/GroupAnswerCoverageJsonModal";
+import { DirectionBackfillDrawer } from "../features/records/components/DirectionBackfillDrawer";
 import { formatAcPercentage } from "../features/answerCoverage/logic/answerCoverageMetrics";
 import {
   buildAcDashboardReport,
@@ -79,7 +81,20 @@ export function AnswerCoverageAnalyticsPage() {
   const [displayMode, setDisplayMode] = useState<DisplayMode>("initial");
   const [dimension, setDimension] = useState<BreakdownDimension>("role");
   const [acFilters, setAcFilters] = useState<AcDashboardFilters>(DEFAULT_AC_DASHBOARD_FILTERS);
+  const [acJsonOpen, setAcJsonOpen] = useState(false);
+  const [backfillOpen, setBackfillOpen] = useState(false);
   const dualPanelRef = useRef<HTMLElement | null>(null);
+
+  const allMatchableRecords = useMemo(() => {
+    const bySlot = new Map<string, (typeof analysis.records)[number]>();
+    for (const rec of analysis.rawRecords) {
+      bySlot.set(`${rec.archiveSetId ?? "main"}::${rec.id}`, rec);
+    }
+    for (const rec of analysis.records) {
+      bySlot.set(`${rec.archiveSetId ?? "main"}::${rec.id}`, rec);
+    }
+    return [...bySlot.values()];
+  }, [analysis.rawRecords, analysis.records]);
 
   useEffect(() => {
     const refresh = () => setAssessments(listAnswerCoverageAssessments());
@@ -158,8 +173,47 @@ export function AnswerCoverageAnalyticsPage() {
         eyebrow="AC Draft 0.1 · Research Dashboard"
         title="AC 回答涵蓋分析"
         description="依觀測紀元、功能位、十二大研究面向、牌卡、正逆位、抽牌公式與評估者檢視回答涵蓋品質管理指標。"
+        actions={(
+          <div className="actions-row">
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              aria-expanded={acJsonOpen}
+              onClick={() => {
+                setAcJsonOpen((value) => !value);
+                setBackfillOpen(false);
+              }}
+            >
+              AC JSON 批次匯入／匯出
+            </button>
+            <button
+              type="button"
+              className="ghost-button compact-button"
+              aria-expanded={backfillOpen}
+              onClick={() => {
+                setBackfillOpen((value) => !value);
+                setAcJsonOpen(false);
+              }}
+            >
+              研究面向受控補登
+            </button>
+          </div>
+        )}
       />
       <AnalyticsSubNav active="ac" />
+      <GroupAnswerCoverageJsonModal
+        open={acJsonOpen}
+        mode="global"
+        groupRecords={allMatchableRecords}
+        groupAssessments={assessments}
+        onClose={() => setAcJsonOpen(false)}
+        onImported={() => setAssessments(listAnswerCoverageAssessments())}
+      />
+      <DirectionBackfillDrawer
+        open={backfillOpen}
+        onClose={() => setBackfillOpen(false)}
+        onCompleted={() => setAssessments(listAnswerCoverageAssessments())}
+      />
 
       {analysis.error ? <p className="status-message error" role="alert">{analysis.error}</p> : null}
 
@@ -201,6 +255,22 @@ export function AnswerCoverageAnalyticsPage() {
             <span>
               AC 為 C 模型衍生品質管理欄位（非第五個研究模型），用於評估合法象徵解讀是否涵蓋原提問核心，
               <strong>不得轉換或解讀為現實事件發生機率或預測準確率</strong>。
+            </span>
+          </div>
+
+          <div className="ac-dash-governance-banner" role="note" aria-label="AC 版本治理與去重摘要">
+            <strong>版本治理去重口徑：</strong>
+            <span>
+              原始觀測題位 {report.versionGovernance.originalSlotCount}
+              {" · "}AC 歷史文件總數 {report.versionGovernance.acHistoryDocCount}
+              {" · "}有效 AC 評估版本 {report.versionGovernance.effectiveEvaluatorSlotCount}
+              {" · "}同 AI 歷史修訂 {report.versionGovernance.historicalRevisionCount}
+              {report.versionGovernance.byEvaluator.length > 0
+                ? ` · 獨立評估者（${report.versionGovernance.byEvaluator.map((row) => `${ANSWER_COVERAGE_EVALUATOR_LABELS[row.evaluator]} ${row.effectiveSlotCount} 題位 / ${row.historyDocCount} 檔`).join("；")}）`
+                : ""}
+              {report.versionGovernance.unresolvedDuplicateInitialSlots.length > 0
+                ? ` · ⚠ 尚未解決之重複初始評估：${report.versionGovernance.unresolvedDuplicateInitialSlots.length} 題位（+${report.versionGovernance.unresolvedDuplicateInitialExtraDocCount} 筆 v1；影響首評判定 ${report.versionGovernance.initialEffectiveVersionBlockerCount} 題位、影響最新版判定 ${report.versionGovernance.latestEffectiveVersionBlockerCount} 題位，系統不自動合併或刪除）`
+                : " · 重複初始評估：0"}
             </span>
           </div>
 

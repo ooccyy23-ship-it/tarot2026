@@ -185,6 +185,8 @@ export type AnswerCoverageDraftInput = {
   evaluator: AnswerCoverageEvaluator;
   evaluatorModelLabel?: string;
   ruleVersion?: string;
+  /** 選填：明確指定本修訂版所取代之前一筆評估 ID（避免重複初始題位誤掛版本鏈） */
+  supersedesAssessmentId?: string | null;
   revisionNote?: string;
   assessedAt?: string;
 };

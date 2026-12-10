@@ -1,5 +1,6 @@
 import {
   ANSWER_COVERAGE_CODES,
+  ANSWER_COVERAGE_EVALUATORS,
   ANSWER_LIMITATION_REASON_CODES,
   makeAnswerCoverageEvaluatorSlotKey,
   makeAnswerCoverageSlotKey,
@@ -68,7 +69,10 @@ export function selectAssessmentsByVersionMode(
   const selected: AnswerCoverageAssessment[] = [];
   for (const chain of grouped.values()) {
     const ordered = [...chain].sort(
-      (a, b) => (a.revisionNumber - b.revisionNumber) || a.createdAt.localeCompare(b.createdAt),
+      (a, b) =>
+        (a.revisionNumber - b.revisionNumber)
+        || a.createdAt.localeCompare(b.createdAt)
+        || a.assessmentId.localeCompare(b.assessmentId),
     );
     if (versionMode === "initial") {
       const initial = ordered.find((item) => item.isInitialAssessment) ?? ordered[0];
@@ -78,6 +82,172 @@ export function selectAssessmentsByVersionMode(
     }
   }
   return selected;
+}
+
+export type UnresolvedDuplicateInitialSlot = {
+  evaluatorSlotKey: string;
+  slotKey: string;
+  recordId: string;
+  groupId: string;
+  questionOrder: number;
+  archiveSetId: string | null;
+  evaluator: AnswerCoverageEvaluator;
+  initialAssessmentIds: string[];
+  totalDocsInChain: number;
+  maxRevisionNumber: number;
+  /** initial 模式下存在多筆 v1 初始評估競爭 */
+  blocksInitialEffectiveVersion: boolean;
+  /** latest 模式下最高修訂版仍存在多筆同版號競爭 */
+  blocksLatestEffectiveVersion: boolean;
+  hasCoverageCodeDivergence: boolean;
+  hasDirectionDivergence: boolean;
+};
+
+export type EvaluatorVersionBreakdown = {
+  evaluator: AnswerCoverageEvaluator;
+  /** 該 AI 獨立有效評估題位數（不重複題位） */
+  effectiveSlotCount: number;
+  /** 該 AI 之 AC 歷史文件總數（含 v1、v2 及重複初始） */
+  historyDocCount: number;
+  /** 該 AI 的歷史修訂版本筆數（revisionNumber > 1 或具 supersedesAssessmentId） */
+  historicalRevisionCount: number;
+  /** 該 AI 尚未解決的重複初始評估題位數 */
+  unresolvedDuplicateInitialSlotCount: number;
+};
+
+export type AcVersionGovernanceSummary = {
+  /** 原始觀測題位數量（不重複 slotKey） */
+  originalSlotCount: number;
+  /** AC 歷史文件總數（含 v1、v2 及未解決重複初始） */
+  acHistoryDocCount: number;
+  /** 有效 AC 評估版本數（依 (slotKey, evaluator) 去重，不同 AI 獨立保留，不重複計入同 AI 的 v1/v2） */
+  effectiveEvaluatorSlotCount: number;
+  /** 至少被 1 位評估者評估之唯一題位數 */
+  distinctAssessedSlotCount: number;
+  /** 同一 AI 的歷史修訂版本筆數（不重複計入有效分母） */
+  historicalRevisionCount: number;
+  /** 不同 AI 各自獨立統計 */
+  byEvaluator: EvaluatorVersionBreakdown[];
+  /** 尚未解決的重複初始評估題位清冊（絕不自動刪除或合併） */
+  unresolvedDuplicateInitialSlots: UnresolvedDuplicateInitialSlot[];
+  /** 尚未解決重複初始評估造成的多餘 v1 文件數 */
+  unresolvedDuplicateInitialExtraDocCount: number;
+  /** 影響 initial 模式有效版本判定的重複初始題位數 */
+  initialEffectiveVersionBlockerCount: number;
+  /** 影響 latest 模式有效版本判定的重複初始題位數 */
+  latestEffectiveVersionBlockerCount: number;
+};
+
+/**
+ * 統計並稽核 AC 版本治理狀態：
+ * 嚴格區分「原始觀測題位數」「AC 歷史文件總數」「有效 AC 評估版本」「不同 AI 獨立評估」
+ * 「同一 AI 歷史修訂版本」與「尚未解決的重複初始評估」，不自行刪除或合併既有重複初始紀錄。
+ */
+export function analyzeAcVersionGovernance(
+  assessments: ReadonlyArray<AnswerCoverageAssessment>,
+  targetSlots?: ReadonlyArray<AnswerCoverageSlotRef>,
+): AcVersionGovernanceSummary {
+  const allowedSlotKeys = targetSlots
+    ? new Set(targetSlots.map((slot) => makeAnswerCoverageSlotKey(slot.recordId, slot.archiveSetId)))
+    : null;
+
+  const scoped = allowedSlotKeys
+    ? assessments.filter((item) => allowedSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId)))
+    : [...assessments];
+
+  const groupedByEvalSlot = new Map<string, AnswerCoverageAssessment[]>();
+  const assessedSlotKeys = new Set<string>();
+  for (const item of scoped) {
+    const slotKey = makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId);
+    assessedSlotKeys.add(slotKey);
+    const evalSlotKey = makeAnswerCoverageEvaluatorSlotKey(item.recordId, item.archiveSetId, item.evaluator);
+    const list = groupedByEvalSlot.get(evalSlotKey);
+    if (list) list.push(item);
+    else groupedByEvalSlot.set(evalSlotKey, [item]);
+  }
+
+  const evalAcc = new Map<AnswerCoverageEvaluator, EvaluatorVersionBreakdown>(
+    ANSWER_COVERAGE_EVALUATORS.map((ev) => [
+      ev,
+      {
+        evaluator: ev,
+        effectiveSlotCount: 0,
+        historyDocCount: 0,
+        historicalRevisionCount: 0,
+        unresolvedDuplicateInitialSlotCount: 0,
+      },
+    ]),
+  );
+
+  const unresolvedDuplicateInitialSlots: UnresolvedDuplicateInitialSlot[] = [];
+  let historicalRevisionCount = 0;
+  let unresolvedDuplicateInitialExtraDocCount = 0;
+
+  for (const [evalSlotKey, chain] of groupedByEvalSlot.entries()) {
+    const ordered = [...chain].sort(
+      (a, b) =>
+        (a.revisionNumber - b.revisionNumber)
+        || a.createdAt.localeCompare(b.createdAt)
+        || a.assessmentId.localeCompare(b.assessmentId),
+    );
+    const head = ordered[0];
+    const bucket = evalAcc.get(head.evaluator);
+    const revDocs = ordered.filter((item) => item.revisionNumber > 1 || Boolean(item.supersedesAssessmentId));
+    const initialDocs = ordered.filter((item) => item.isInitialAssessment || (item.revisionNumber === 1 && !item.supersedesAssessmentId));
+    const maxRev = ordered.reduce((m, item) => Math.max(m, item.revisionNumber), 1);
+    const topRevDocs = ordered.filter((item) => item.revisionNumber === maxRev);
+
+    historicalRevisionCount += revDocs.length;
+    if (bucket) {
+      bucket.effectiveSlotCount += 1;
+      bucket.historyDocCount += ordered.length;
+      bucket.historicalRevisionCount += revDocs.length;
+    }
+
+    if (initialDocs.length > 1) {
+      unresolvedDuplicateInitialExtraDocCount += initialDocs.length - 1;
+      if (bucket) bucket.unresolvedDuplicateInitialSlotCount += 1;
+      const distinctCodes = new Set(initialDocs.map((item) => item.coverageCode));
+      const distinctDirs = new Set(
+        initialDocs.map(
+          (item) => `${item.primaryResearchDirection ?? ""}::${[...(item.secondaryResearchDirections ?? [])].sort().join(",")}`,
+        ),
+      );
+      unresolvedDuplicateInitialSlots.push({
+        evaluatorSlotKey: evalSlotKey,
+        slotKey: makeAnswerCoverageSlotKey(head.recordId, head.archiveSetId),
+        recordId: head.recordId,
+        groupId: head.groupId,
+        questionOrder: head.questionOrder,
+        archiveSetId: head.archiveSetId ?? null,
+        evaluator: head.evaluator,
+        initialAssessmentIds: initialDocs.map((item) => item.assessmentId),
+        totalDocsInChain: ordered.length,
+        maxRevisionNumber: maxRev,
+        blocksInitialEffectiveVersion: true,
+        blocksLatestEffectiveVersion: topRevDocs.length > 1,
+        hasCoverageCodeDivergence: distinctCodes.size > 1,
+        hasDirectionDivergence: distinctDirs.size > 1,
+      });
+    }
+  }
+
+  unresolvedDuplicateInitialSlots.sort(
+    (a, b) => a.groupId.localeCompare(b.groupId) || a.questionOrder - b.questionOrder || a.evaluator.localeCompare(b.evaluator),
+  );
+
+  return {
+    originalSlotCount: allowedSlotKeys ? allowedSlotKeys.size : assessedSlotKeys.size,
+    acHistoryDocCount: scoped.length,
+    effectiveEvaluatorSlotCount: groupedByEvalSlot.size,
+    distinctAssessedSlotCount: assessedSlotKeys.size,
+    historicalRevisionCount,
+    byEvaluator: ANSWER_COVERAGE_EVALUATORS.map((ev) => evalAcc.get(ev)!).filter((row) => row.historyDocCount > 0),
+    unresolvedDuplicateInitialSlots,
+    unresolvedDuplicateInitialExtraDocCount,
+    initialEffectiveVersionBlockerCount: unresolvedDuplicateInitialSlots.filter((s) => s.blocksInitialEffectiveVersion).length,
+    latestEffectiveVersionBlockerCount: unresolvedDuplicateInitialSlots.filter((s) => s.blocksLatestEffectiveVersion).length,
+  };
 }
 
 /**

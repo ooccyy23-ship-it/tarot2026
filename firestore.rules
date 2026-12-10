@@ -13,6 +13,33 @@ service cloud.firestore {
       return isAllowedUser() && request.auth.uid == userId;
     }
 
+    function isValidResearchDirectionCode(code) {
+      return code in [
+        'D01', 'D02', 'D03', 'D04', 'D05', 'D06',
+        'D07', 'D08', 'D09', 'D10', 'D11', 'D12'
+      ];
+    }
+
+    function isControlledResearchDirectionBackfill() {
+      return (!('primaryResearchDirection' in resource.data) || resource.data.primaryResearchDirection == null)
+        && (!('secondaryResearchDirections' in resource.data) || resource.data.secondaryResearchDirections == null || resource.data.secondaryResearchDirections.size() == 0)
+        && (!('researchDirectionCodingSource' in resource.data) || resource.data.researchDirectionCodingSource == null)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'primaryResearchDirection',
+          'secondaryResearchDirections',
+          'researchDirectionCodingSource',
+          'updatedAt'
+        ])
+        && isValidResearchDirectionCode(request.resource.data.primaryResearchDirection)
+        && request.resource.data.secondaryResearchDirections is list
+        && request.resource.data.secondaryResearchDirections.hasOnly([
+          'D01', 'D02', 'D03', 'D04', 'D05', 'D06',
+          'D07', 'D08', 'D09', 'D10', 'D11', 'D12'
+        ])
+        && !(request.resource.data.primaryResearchDirection in request.resource.data.secondaryResearchDirections)
+        && request.resource.data.researchDirectionCodingSource == 'POST_HOC';
+    }
+
     function requestTaipeiDate() {
       let localTime = request.time + duration.value(8, 'h');
       return string(localTime.year())
@@ -339,18 +366,26 @@ service cloud.firestore {
           !('recordType' in resource.data)
           || request.resource.data.recordType == resource.data.recordType
         )
-        && request.resource.data.recordCount is int
-        && request.resource.data.recordCount >= 0
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'recordCount',
-          'note',
-          'updatedAt'
-        ])
         && (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['note'])
+          (
+            request.resource.data.recordCount is int
+            && request.resource.data.recordCount >= 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'recordCount',
+              'note',
+              'updatedAt'
+            ])
+            && (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['note'])
+              || (
+                resource.data.recordType == 'open_observation'
+                && request.resource.data.note is string
+              )
+            )
+          )
           || (
-            resource.data.recordType == 'open_observation'
-            && request.resource.data.note is string
+            (!('recordType' in resource.data) || resource.data.recordType == 'questioned')
+            && isControlledResearchDirectionBackfill()
           )
         );
       allow delete: if isAllowedUser();
@@ -411,24 +446,32 @@ service cloud.firestore {
           !('recordType' in resource.data)
           || request.resource.data.recordType == resource.data.recordType
         )
-        && updatedQuestionIsValid()
-        && request.resource.data.orientation in ['upright', 'reversed']
-        && request.resource.data.orientationLabel in ['正位', '逆位']
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'questionText',
-          'cardName',
-          'normalizedCardName',
-          'arcanaType',
-          'suit',
-          'rank',
-          'orientation',
-          'orientationLabel',
-          'note',
-          'updatedAt'
-        ])
         && (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['note'])
-          || (existingRecordIsOpen() && request.resource.data.note is string)
+          (
+            updatedQuestionIsValid()
+            && request.resource.data.orientation in ['upright', 'reversed']
+            && request.resource.data.orientationLabel in ['正位', '逆位']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'questionText',
+              'cardName',
+              'normalizedCardName',
+              'arcanaType',
+              'suit',
+              'rank',
+              'orientation',
+              'orientationLabel',
+              'note',
+              'updatedAt'
+            ])
+            && (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['note'])
+              || (existingRecordIsOpen() && request.resource.data.note is string)
+            )
+          )
+          || (
+            !existingRecordIsOpen()
+            && isControlledResearchDirectionBackfill()
+          )
         );
       allow delete: if isAllowedUser();
     }

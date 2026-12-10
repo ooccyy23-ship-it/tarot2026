@@ -131,7 +131,20 @@ export function appendAnswerCoverageAssessment(
   const existingAll = readRawList();
   const chain = getEvaluatorChainForSlot(existingAll, draft.recordId, archiveSetId, draft.evaluator);
   const isInitial = chain.length === 0;
-  const latestPrev = chain.length > 0 ? chain[chain.length - 1] : null;
+  let latestPrev = chain.length > 0 ? chain[chain.length - 1] : null;
+  if (draft.supersedesAssessmentId?.trim()) {
+    const requestedPrevId = draft.supersedesAssessmentId.trim();
+    const explicitPrev = chain.find((item) => item.assessmentId === requestedPrevId);
+    if (!explicitPrev) {
+      throw new Error(`指定的前一版本評估 ID（${requestedPrevId}）不存在於該題位評估鏈中。`);
+    }
+    const alreadySupersededBy = chain.find((item) => item.supersedesAssessmentId === requestedPrevId);
+    if (alreadySupersededBy) {
+      return { status: "duplicate_skipped", assessment: alreadySupersededBy };
+    }
+    latestPrev = explicitPrev;
+  }
+  const maxRevisionInChain = chain.reduce((max, item) => Math.max(max, item.revisionNumber), 0);
 
   const resolvedReviewStatus =
     draft.reviewStatus && !(isInitial && draft.reviewStatus === "REVISED")
@@ -203,7 +216,7 @@ export function appendAnswerCoverageAssessment(
     evaluator: draft.evaluator,
     evaluatorModelLabel: draft.evaluatorModelLabel?.trim() || undefined,
     ruleVersion,
-    revisionNumber: latestPrev ? latestPrev.revisionNumber + 1 : 1,
+    revisionNumber: latestPrev ? maxRevisionInChain + 1 : 1,
     isInitialAssessment: isInitial,
     supersedesAssessmentId: latestPrev ? latestPrev.assessmentId : null,
     revisionNote: !isInitial ? (draft.revisionNote?.trim() || undefined) : undefined,

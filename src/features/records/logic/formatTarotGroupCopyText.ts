@@ -1,3 +1,4 @@
+import { RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE } from "../../answerCoverage/types/answerCoverage";
 import { formatDateForDisplay } from "../parser/observationDateTime";
 import type { ParsedTarotRecord } from "../types/tarotRecord";
 
@@ -48,6 +49,18 @@ export function formatTarotGroupCopyText(groupRecords: ParsedTarotRecord[]): str
   if (summary.groupId) metaParts.push(`編號：${summary.groupId}`);
   if (metaParts.length) {
     lines.push(metaParts.join("｜"));
+  }
+  const primaryDir = summary.primaryResearchDirection ?? null;
+  const secondaryDirs = [...new Set((summary.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryDir))].sort();
+  if (primaryDir || secondaryDirs.length > 0) {
+    const dirParts: string[] = [];
+    if (primaryDir) {
+      dirParts.push(`主 ${primaryDir}（${RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[primaryDir]}）`);
+    }
+    if (secondaryDirs.length > 0) {
+      dirParts.push(`次 ${secondaryDirs.join("、")}`);
+    }
+    lines.push(`研究面向：${dirParts.join("｜")}`);
   }
   lines.push("");
 
