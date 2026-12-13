@@ -14,8 +14,6 @@ import { tarotRecordStorageErrorMessage } from "../storage/tarotRecordError";
 import { getTarotRecordService } from "../storage/tarotRecordService";
 import type { ParsedTarotRecord } from "../types/tarotRecord";
 import { getCardSuitKey, TarotCardSuitMarker } from "../../../components/ui/TarotCardSuitMarker";
-import { ImportSourceBadge } from "./ImportSourceBadge";
-import { RecordTypeBadge } from "./RecordTypeBadge";
 
 function compactRange(from: string, to: string): string {
   if (!from || !to) return "尚無日期範圍";
@@ -136,83 +134,163 @@ export default function DashboardLiveSummary() {
   }
 
   const latest = summary.latestObservation;
+  const latestRecordTypeLabel = latest
+    ? (latest.recordType === "open_observation" ? "無題觀測" : "題組觀測")
+    : "";
+  const latestImportSourceLabel = latest
+    ? (latest.importSource === "draw_result"
+      ? "系統抽牌"
+      : latest.importSource === "manual_text"
+        ? "手動匯入"
+        : "未標記來源")
+    : "";
+  const maxDailyCount = summary.recentSevenDay.highestCount;
 
   return (
-    <section className="panel dashboard-live-panel" aria-labelledby="dashboard-live-title">
-      <div className="section-heading">
+    <section className="panel dashboard-live-panel is-hero-observatory" aria-labelledby="dashboard-live-title">
+      <div className="dashboard-hero-head">
         <div>
-          <p className="eyebrow">
-            {archiveSettings.cutoffEnabled
+          <p className="eyebrow dashboard-hero-eyebrow">
+            ✦ {archiveSettings.cutoffEnabled
               ? `Plan B Era · ${archiveSettings.activeEraStartDate.replace(/-/g, "/")} 起`
               : "Live Snapshot"}
           </p>
-          <h2 id="dashboard-live-title">研究資料即時摘要</h2>
+          <h2 id="dashboard-live-title" className="dashboard-hero-title">研究資料即時摘要</h2>
         </div>
-        <span className="dashboard-live-range">{compactRange(summary.dateFrom, summary.dateTo)}</span>
+        <div className="dashboard-hero-head-right">
+          <span className="dashboard-hero-range">
+            <span className="dashboard-live-dot" aria-hidden="true" />
+            {compactRange(summary.dateFrom, summary.dateTo)}
+          </span>
+          <a className="dashboard-hero-cta" href="#/draw">✦ 前往抽牌</a>
+        </div>
       </div>
 
-      <div className="dashboard-kpi-grid">
-        <a className="dashboard-kpi-card" href="#/records">
-          <span>累計觀測規模</span>
-          <strong>{summary.totalGroups} 組</strong>
-          <small>共 {summary.totalRecords} 張單牌 · 正 {summary.uprightPercentage.toFixed(1)}% / 逆 {summary.reversedPercentage.toFixed(1)}%</small>
+      <div className="dashboard-kpi-grid is-hero-three">
+        <a className="dashboard-kpi-card is-featured" href="#/records">
+          <div>
+            <div className="dashboard-kpi-top">
+              <span>累計觀測規模</span>
+              <span className="dashboard-kpi-sub">共 {summary.totalRecords} 張單牌</span>
+            </div>
+            <strong className="dashboard-kpi-val is-gold">
+              {summary.totalGroups}<small>組</small>
+            </strong>
+          </div>
+          <div>
+            <div className="dashboard-balance-bar" aria-hidden="true">
+              <span className="dashboard-balance-up" style={{ width: `${summary.uprightPercentage}%` }} />
+              <span className="dashboard-balance-rev" style={{ width: `${summary.reversedPercentage}%` }} />
+            </div>
+            <div className="dashboard-balance-legend">
+              <span>正位 <em className="is-u">{summary.uprightPercentage.toFixed(1)}%</em></span>
+              <span>逆位 <em className="is-r">{summary.reversedPercentage.toFixed(1)}%</em></span>
+            </div>
+          </div>
         </a>
 
         <a className="dashboard-kpi-card" href="#/analytics/daily">
-          <span>近 7 日抽牌</span>
-          <strong>{summary.recentSevenDay.totalCount} 張</strong>
-          <small>
-            日均 {summary.recentSevenDay.dailyAverage.toFixed(1)} 張
-            {summary.recentSevenDay.highestDate ? ` · 高峰 ${summary.recentSevenDay.highestDate.slice(5).replace("-", "/")}（${summary.recentSevenDay.highestCount} 張）` : ""}
-          </small>
+          <div>
+            <div className="dashboard-kpi-top">
+              <span>近 7 日抽牌</span>
+              <span className="dashboard-kpi-sub">日均 {summary.recentSevenDay.dailyAverage.toFixed(1)} 張</span>
+            </div>
+            <strong className="dashboard-kpi-val">
+              {summary.recentSevenDay.totalCount}<small>張</small>
+            </strong>
+          </div>
+          <div>
+            <div className="dashboard-sparkline" aria-hidden="true">
+              {summary.recentSevenDay.days.map((day) => {
+                const isPeak = maxDailyCount > 0 && day.date === summary.recentSevenDay.highestDate;
+                const heightPct = maxDailyCount > 0 && day.count > 0
+                  ? Math.max(16, Math.round((day.count / maxDailyCount) * 100))
+                  : 10;
+                return (
+                  <span
+                    key={day.date}
+                    className={`dashboard-spark-bar${isPeak ? " is-peak" : ""}${day.count === 0 ? " is-empty" : ""}`}
+                    style={{ height: `${heightPct}%` }}
+                    title={`${day.label}：${day.count} 張`}
+                  />
+                );
+              })}
+            </div>
+            <div className="dashboard-kpi-foot">
+              {summary.recentSevenDay.highestDate
+                ? `高峰 ${summary.recentSevenDay.highestDate.slice(5).replace("-", "/")}（${summary.recentSevenDay.highestCount} 張）`
+                : "近 7 日尚無抽牌紀錄"}
+            </div>
+          </div>
         </a>
 
         <a className="dashboard-kpi-card" href="#/trends">
-          <span>本週主導構念</span>
-          <strong>{summary.topConstruct ? summary.topConstruct.label : "—"}</strong>
-          <small>
-            {summary.topConstruct
-              ? `${summary.topConstruct.share.toFixed(1)}% · 週期 ${summary.topConstruct.periodLabel}`
-              : "尚無本週構念資料"}
-          </small>
-        </a>
-
-        <a
-          className="dashboard-kpi-card"
-          href={latest ? buildRecordDetailHash(latest.groupId, "#/records") : "#/records"}
-        >
-          <span>最近一次抽牌</span>
-          <strong>{latest ? formatDateForDisplay(latest.observationDate) : "—"}</strong>
-          <small>{latest ? `${latest.observationTime} · ${latest.title}` : "尚無紀錄"}</small>
+          <div>
+            <div className="dashboard-kpi-top">
+              <span>本週主導構念</span>
+              <span className="dashboard-kpi-sub">
+                {summary.topConstruct ? `${summary.topConstruct.share.toFixed(1)}%` : "—"}
+              </span>
+            </div>
+            <strong className="dashboard-kpi-val is-serif">
+              {summary.topConstruct ? summary.topConstruct.label : "—"}
+            </strong>
+          </div>
+          <div>
+            <div className="dashboard-construct-bar" aria-hidden="true">
+              <span
+                className="dashboard-construct-fill"
+                style={{
+                  width: summary.topConstruct
+                    ? `${Math.min(100, Math.max(10, Math.round(summary.topConstruct.share * 2.4)))}%`
+                    : "0%",
+                }}
+              />
+            </div>
+            <div className="dashboard-kpi-foot">
+              {summary.topConstruct
+                ? `週期 ${summary.topConstruct.periodLabel} · 點擊查看趨勢`
+                : "尚無本週構念資料"}
+            </div>
+          </div>
         </a>
       </div>
 
       {latest ? (
-        <div className="dashboard-latest-strip">
-          <div className="dashboard-latest-header">
-            <div className="dashboard-latest-meta">
-              <RecordTypeBadge recordType={latest.recordType} />
-              <ImportSourceBadge importSource={latest.importSource} />
-              <strong>{latest.title}</strong>
-              <span>{formatDateForDisplay(latest.observationDate)} {latest.observationTime}</span>
+        <div className="dashboard-latest-stage">
+          <div className="dashboard-latest-stage-head">
+            <div className="dashboard-latest-title-group">
+              <div className="dashboard-latest-kicker">
+                <span className="dashboard-latest-badge">最新觀測</span>
+                <span>
+                  {formatDateForDisplay(latest.observationDate)} {latest.observationTime} · {latestRecordTypeLabel} · {latestImportSourceLabel}
+                </span>
+              </div>
+              <strong className="dashboard-latest-title">{latest.title}</strong>
             </div>
             <a
-              className="ghost-button compact-button button-link"
+              className="dashboard-latest-link"
               href={buildRecordDetailHash(latest.groupId, "#/records")}
             >
-              查看完整五張
+              查看完整 {latest.cards.length} 張 →
             </a>
           </div>
-          <div className="dashboard-latest-cards" aria-label="最近一次五張牌結果">
+          <div className="dashboard-mini-tarot-grid" aria-label={`最近一次 ${latest.cards.length} 張牌結果`}>
             {latest.cards.map((card) => {
               const suit = getCardSuitKey(card.cardName);
               return (
-                <span className={`dashboard-latest-pill is-${card.orientation} is-suit-${suit}`} key={`${latest.groupId}-${card.position}`}>
-                  <small>{String(card.position).padStart(2, "0")}</small>
-                  <TarotCardSuitMarker cardName={card.cardName} suit={suit} />
-                  {card.cardName}
-                  <em>{card.orientationLabel}</em>
-                </span>
+                <div className={`dashboard-mini-tarot-card is-suit-${suit}`} key={`${latest.groupId}-${card.position}`}>
+                  <div className="dashboard-mini-tarot-left">
+                    <span className="dashboard-mini-pos">{String(card.position).padStart(2, "0")}</span>
+                    <span className="dashboard-mini-name">
+                      <TarotCardSuitMarker cardName={card.cardName} suit={suit} />
+                      <span>{card.cardName}</span>
+                    </span>
+                  </div>
+                  <span className={`dashboard-mini-ori is-${card.orientation}`}>
+                    {card.orientationLabel}
+                  </span>
+                </div>
               );
             })}
           </div>
@@ -220,12 +298,12 @@ export default function DashboardLiveSummary() {
       ) : null}
 
       {archivedEraCount > 0 ? (
-        <div className="dashboard-archive-footer">
+        <div className="dashboard-archive-footer is-slim">
           <span>
             另有 <strong>{archivedEraCount}</strong> 個歷史封存紀元（獨立保存，可於分析頁勾選合併檢視）
           </span>
           <a
-            className="ghost-button compact-button button-link"
+            className="dashboard-archive-link"
             href="#/records"
             onClick={() => setSelectedArchiveEra(archiveSettings.cutoffEnabled ? "legacy_firestore" : `archiveSet:${archiveSettings.archivedSets[0].id}`)}
           >

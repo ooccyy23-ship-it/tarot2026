@@ -10623,3 +10623,440 @@ a.draw-mode-seg-btn {
 .records-icon-btn.is-open .records-chev {
   transform: rotate(180deg);
 }
+
+/* ==========================================================================
+   HOME HERO LIVE SUMMARY — Plan A Celestial Observatory
+   ========================================================================== */
+.dashboard-live-panel.is-hero-observatory {
+  padding: 24px 26px 20px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 88% 10%, rgba(214, 180, 108, 0.13), transparent 44%),
+    radial-gradient(circle at 10% 92%, rgba(94, 234, 212, 0.06), transparent 40%),
+    linear-gradient(180deg, rgba(18, 27, 47, 0.95) 0%, rgba(11, 17, 32, 0.98) 100%);
+  border: 1px solid rgba(214, 180, 108, 0.25);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+}
+
+.dashboard-hero-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.dashboard-hero-eyebrow {
+  margin: 0 0 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #e6c684;
+  text-transform: uppercase;
+}
+
+.dashboard-hero-title {
+  margin: 0;
+  font-family: "Noto Serif TC", Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.03em;
+}
+
+.dashboard-hero-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dashboard-hero-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(10, 16, 30, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5eead4;
+  box-shadow: 0 0 8px rgba(94, 234, 212, 0.8);
+}
+
+.dashboard-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(253, 230, 138, 0.48);
+  background: linear-gradient(180deg, rgba(235, 200, 125, 0.22) 0%, rgba(188, 146, 70, 0.13) 100%);
+  color: #f8e5b6;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.dashboard-hero-cta:hover {
+  background: linear-gradient(180deg, rgba(245, 212, 138, 0.3) 0%, rgba(196, 154, 76, 0.2) 100%);
+  border-color: rgba(253, 230, 138, 0.72);
+  transform: translateY(-1px);
+}
+
+.dashboard-kpi-grid.is-hero-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.dashboard-live-panel.is-hero-observatory .dashboard-kpi-card {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(9, 15, 28, 0.64);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  text-decoration: none;
+  transition: border-color 150ms ease, transform 150ms ease, background-color 150ms ease;
+}
+
+.dashboard-live-panel.is-hero-observatory .dashboard-kpi-card:hover {
+  border-color: rgba(214, 180, 108, 0.42);
+  background: rgba(13, 21, 38, 0.82);
+  transform: translateY(-1px);
+}
+
+.dashboard-live-panel.is-hero-observatory .dashboard-kpi-card.is-featured {
+  background: linear-gradient(155deg, rgba(214, 180, 108, 0.11) 0%, rgba(9, 15, 28, 0.74) 62%);
+  border-color: rgba(214, 180, 108, 0.28);
+}
+
+.dashboard-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.dashboard-kpi-sub {
+  font-size: 0.72rem;
+  color: #e6c684;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-kpi-val {
+  display: block;
+  margin-top: 6px;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-kpi-val.is-gold {
+  background: linear-gradient(180deg, #fff6d9 0%, #e4be73 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.dashboard-kpi-val.is-serif {
+  font-family: "Noto Serif TC", Georgia, serif;
+  font-size: 1.52rem;
+  margin-top: 8px;
+}
+
+.dashboard-kpi-val small {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: #94a3b8;
+  -webkit-text-fill-color: #94a3b8;
+  margin-left: 4px;
+}
+
+.dashboard-balance-bar {
+  display: flex;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.12);
+  gap: 2px;
+}
+
+.dashboard-balance-up {
+  background: linear-gradient(90deg, #2dd4bf, #5eead4);
+  border-radius: 999px;
+}
+
+.dashboard-balance-rev {
+  background: linear-gradient(90deg, #c084fc, #e9d5ff);
+  border-radius: 999px;
+}
+
+.dashboard-balance-legend {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-size: 0.73rem;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-balance-legend em {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.dashboard-balance-legend em.is-u {
+  color: #5eead4;
+}
+
+.dashboard-balance-legend em.is-r {
+  color: #e9d5ff;
+}
+
+.dashboard-sparkline {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 28px;
+}
+
+.dashboard-spark-bar {
+  flex: 1;
+  border-radius: 3px 3px 1px 1px;
+  background: rgba(148, 163, 184, 0.28);
+  transition: height 200ms ease;
+}
+
+.dashboard-spark-bar.is-empty {
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.dashboard-spark-bar.is-peak {
+  background: linear-gradient(180deg, #fde68a, #d6b46c);
+  box-shadow: 0 0 10px rgba(230, 198, 132, 0.35);
+}
+
+.dashboard-construct-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+  overflow: hidden;
+}
+
+.dashboard-construct-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d6b46c, #fde68a);
+}
+
+.dashboard-kpi-foot {
+  margin-top: 7px;
+  font-size: 0.74rem;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-latest-stage {
+  padding: 15px 18px;
+  border-radius: 14px;
+  background: rgba(10, 16, 30, 0.74);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.dashboard-latest-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.dashboard-latest-title-group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dashboard-latest-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-latest-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: rgba(214, 180, 108, 0.14);
+  border: 1px solid rgba(214, 180, 108, 0.36);
+  color: #f8e5b6;
+  font-size: 0.69rem;
+  font-weight: 700;
+}
+
+.dashboard-latest-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  line-height: 1.4;
+}
+
+.dashboard-latest-link {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.65);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.dashboard-latest-link:hover {
+  border-color: rgba(214, 180, 108, 0.45);
+  color: #fde68a;
+}
+
+.dashboard-mini-tarot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
+  gap: 10px;
+}
+
+.dashboard-mini-tarot-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(19, 29, 50, 0.92), rgba(12, 19, 35, 0.96));
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.dashboard-mini-tarot-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #fde68a;
+}
+
+.dashboard-mini-tarot-card.is-suit-major::before { background: #fde68a; }
+.dashboard-mini-tarot-card.is-suit-wands::before { background: #ff7a59; }
+.dashboard-mini-tarot-card.is-suit-cups::before { background: #60a5fa; }
+.dashboard-mini-tarot-card.is-suit-swords::before { background: #cbd5e1; }
+.dashboard-mini-tarot-card.is-suit-pentacles::before { background: #4ade80; }
+
+.dashboard-mini-tarot-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dashboard-mini-pos {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-mini-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.dashboard-mini-ori {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dashboard-mini-ori.is-upright {
+  background: rgba(94, 234, 212, 0.12);
+  border: 1px solid rgba(94, 234, 212, 0.32);
+  color: #5eead4;
+}
+
+.dashboard-mini-ori.is-reversed {
+  background: rgba(233, 213, 255, 0.12);
+  border: 1px solid rgba(233, 213, 255, 0.32);
+  color: #e9d5ff;
+}
+
+.dashboard-archive-footer.is-slim {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 0.78rem;
+}
+
+.dashboard-archive-link {
+  color: #e6c684;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.dashboard-archive-link:hover {
+  color: #fde68a;
+  text-decoration: underline;
+}
+
+@media (max-width: 860px) {
+  .dashboard-live-panel.is-hero-observatory {
+    padding: 18px 16px 16px;
+  }
+
+  .dashboard-kpi-grid.is-hero-three {
+    grid-template-columns: 1fr;
+  }
+}
