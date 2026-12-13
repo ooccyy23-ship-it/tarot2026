@@ -9,6 +9,8 @@ import { sortTarotRecordsNewest } from "./tarotRecordCollection";
 
 export type TarotBackupExportScope = "full_backup" | "selected_eras";
 
+export type ResearchAcExportTier = "all" | "chatgpt" | "gemini" | "dual_shared";
+
 export type TarotBackupEraBreakdownItem = {
   eraId: string;
   label: string;
@@ -23,6 +25,7 @@ export type TarotBackupSelectionMeta = {
   selectedEraIds: SelectableArchiveEraId[];
   label: string;
   eraLabels: string[];
+  acExportTier?: ResearchAcExportTier;
 };
 
 export type TarotFullBackupPayload = {
@@ -285,20 +288,63 @@ export function createSelectedErasResearchJsonPayload(input: {
   answerCoverageAssessments?: AnswerCoverageAssessment[];
   selfReflectionSupplements?: SelfReflectionSupplement[];
   archiveSettings?: ArchiveSettings;
+  acExportTier?: ResearchAcExportTier;
   exportedAt?: Date;
 }): TarotFullBackupPayload {
-  const sortedRecords = sortTarotRecordsNewest(input.records);
+  const acTier: ResearchAcExportTier = input.acExportTier ?? "all";
+  const allSortedRecords = sortTarotRecordsNewest(input.records);
+  const allSelectedSlotKeys = new Set(
+    allSortedRecords.map((record) => makeAnswerCoverageSlotKey(record.id, record.archiveSetId ?? null)),
+  );
+  const scopedAcAssessments = [...(input.answerCoverageAssessments ?? [])].filter((item) =>
+    allSelectedSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId)),
+  );
+
+  let sortedRecords = allSortedRecords;
+  let matchedAcAssessments = scopedAcAssessments;
+
+  if (acTier === "chatgpt") {
+    matchedAcAssessments = scopedAcAssessments.filter((item) => item.evaluator === "chatgpt");
+  } else if (acTier === "gemini") {
+    matchedAcAssessments = scopedAcAssessments.filter((item) => item.evaluator === "gemini");
+  } else if (acTier === "dual_shared") {
+    const evaluatorsBySlot = new Map<string, Set<string>>();
+    for (const item of scopedAcAssessments) {
+      if (item.evaluator !== "chatgpt" && item.evaluator !== "gemini") continue;
+      const slotKey = makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId);
+      let set = evaluatorsBySlot.get(slotKey);
+      if (!set) {
+        set = new Set<string>();
+        evaluatorsBySlot.set(slotKey, set);
+      }
+      set.add(item.evaluator);
+    }
+    const dualSlotKeys = new Set<string>();
+    for (const [slotKey, set] of evaluatorsBySlot.entries()) {
+      if (set.has("chatgpt") && set.has("gemini")) {
+        dualSlotKeys.add(slotKey);
+      }
+    }
+    const dualGroupKeys = new Set<string>();
+    for (const record of allSortedRecords) {
+      if (dualSlotKeys.has(makeAnswerCoverageSlotKey(record.id, record.archiveSetId ?? null))) {
+        dualGroupKeys.add(`${record.archiveSetId ?? "main"}::${record.groupId}`);
+      }
+    }
+    sortedRecords = allSortedRecords.filter((record) =>
+      dualGroupKeys.has(`${record.archiveSetId ?? "main"}::${record.groupId}`),
+    );
+    matchedAcAssessments = scopedAcAssessments.filter((item) =>
+      (item.evaluator === "chatgpt" || item.evaluator === "gemini")
+      && dualSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId)),
+    );
+  }
+
   const groups = buildGroupSummariesFromRecords(sortedRecords);
   const selectedGroupIds = new Set(groups.map((group) => group.groupId));
-  const selectedSlotKeys = new Set(
-    sortedRecords.map((record) => makeAnswerCoverageSlotKey(record.id, record.archiveSetId ?? null)),
-  );
   const matchedTimeAnalyses = [...(input.timeAnalyses ?? [])]
     .filter((item) => selectedGroupIds.has(item.groupId))
     .sort((left, right) => right.observationDateTime.localeCompare(left.observationDateTime));
-  const matchedAcAssessments = [...(input.answerCoverageAssessments ?? [])].filter((item) =>
-    selectedSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId)),
-  );
   const selectedObsCodes = new Set(
     groups.map((group) => group.observationCode).filter((code): code is string => Boolean(code)),
   );
@@ -318,6 +364,7 @@ export function createSelectedErasResearchJsonPayload(input: {
       selectedEraIds: [...input.selectedEraIds],
       label: input.selectionLabel,
       eraLabels: [...input.eraLabels],
+      ...(acTier !== "all" ? { acExportTier: acTier } : {}),
     },
     summary: {
       groupCount: groups.length,
@@ -362,8 +409,18 @@ export function tarotBackupFilename(date = new Date()): string {
   return `tarot-backup-${formatBackupDateKey(date)}.json`;
 }
 
-export function tarotSelectedErasJsonFilename(date = new Date()): string {
-  return `tarot-research-${formatBackupDateKey(date)}.json`;
+export function tarotSelectedErasJsonFilename(
+  date = new Date(),
+  acExportTier: ResearchAcExportTier = "all",
+): string {
+  const suffix = acExportTier === "chatgpt"
+    ? "-chatgpt"
+    : acExportTier === "gemini"
+      ? "-gemini"
+      : acExportTier === "dual_shared"
+        ? "-dual"
+        : "";
+  return `tarot-research${suffix}-${formatBackupDateKey(date)}.json`;
 }
 
 function triggerJsonDownload(payload: TarotFullBackupPayload, filename: string): void {
@@ -384,6 +441,10 @@ export function downloadTarotBackupJson(payload: TarotFullBackupPayload, date = 
   triggerJsonDownload(payload, tarotBackupFilename(date));
 }
 
-export function downloadSelectedErasResearchJson(payload: TarotFullBackupPayload, date = new Date()): void {
-  triggerJsonDownload(payload, tarotSelectedErasJsonFilename(date));
+export function downloadSelectedErasResearchJson(
+  payload: TarotFullBackupPayload,
+  date = new Date(),
+): void {
+  const tier = payload.selection?.acExportTier ?? "all";
+  triggerJsonDownload(payload, tarotSelectedErasJsonFilename(date, tier));
 }

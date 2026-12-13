@@ -257,4 +257,74 @@ describe("tarotRecordBackup", () => {
       researchDirectionCodingSource: "POST_HOC",
     });
   });
+
+  it("supports 3-tier research JSON export (chatgpt / gemini / dual_shared)", () => {
+    const recA: ParsedTarotRecord = { ...records[0], id: "GRP-A-01", groupId: "GRP-A" };
+    const recB: ParsedTarotRecord = { ...records[0], id: "GRP-B-01", groupId: "GRP-B" };
+    const baseAc = {
+      schemaVersion: 1 as const,
+      archiveSetId: null,
+      functionalRole: "STATE" as const,
+      secondaryResearchDirections: [],
+      coverageCode: "AC-F" as const,
+      answeredContent: "ok",
+      unansweredContent: "",
+      limitationReasonCodes: [],
+      rationale: "ok",
+      verificationContent: "",
+      handlingRecommendation: "",
+      reviewStatus: "INITIAL" as const,
+      originalRegistrationQualification: "PRE_REGISTERED" as const,
+      assessmentStage: "STANDARD_NEW_OBSERVATION" as const,
+      ruleVersion: "AC-0.1-draft",
+      revisionNumber: 1,
+      isInitialAssessment: true,
+      supersedesAssessmentId: null,
+      contentFingerprint: "fp",
+      assessedAt: "2026-12-14T00:00:00.000Z",
+      createdAt: "2026-12-14T00:00:00.000Z",
+    };
+    const acList = [
+      { ...baseAc, assessmentId: "ac-1", observationId: "GRP-A", recordId: "GRP-A-01", groupId: "GRP-A", questionOrder: 1, evaluator: "chatgpt" as const },
+      { ...baseAc, assessmentId: "ac-2", observationId: "GRP-A", recordId: "GRP-A-01", groupId: "GRP-A", questionOrder: 1, evaluator: "gemini" as const },
+      { ...baseAc, assessmentId: "ac-3", observationId: "GRP-B", recordId: "GRP-B-01", groupId: "GRP-B", questionOrder: 1, evaluator: "chatgpt" as const },
+    ];
+
+    const chatgptOnly = createSelectedErasResearchJsonPayload({
+      records: [recA, recB],
+      selectedEraIds: ["active"],
+      selectionLabel: "本期",
+      eraLabels: ["本期"],
+      localRngAudit: emptyRng,
+      answerCoverageAssessments: acList,
+      acExportTier: "chatgpt",
+    });
+    expect(chatgptOnly.summary.groupCount).toBe(2);
+    expect(chatgptOnly.answerCoverageAssessments?.map((a) => a.assessmentId)).toEqual(["ac-1", "ac-3"]);
+
+    const geminiOnly = createSelectedErasResearchJsonPayload({
+      records: [recA, recB],
+      selectedEraIds: ["active"],
+      selectionLabel: "本期",
+      eraLabels: ["本期"],
+      localRngAudit: emptyRng,
+      answerCoverageAssessments: acList,
+      acExportTier: "gemini",
+    });
+    expect(geminiOnly.summary.groupCount).toBe(2);
+    expect(geminiOnly.answerCoverageAssessments?.map((a) => a.assessmentId)).toEqual(["ac-2"]);
+
+    const dualShared = createSelectedErasResearchJsonPayload({
+      records: [recA, recB],
+      selectedEraIds: ["active"],
+      selectionLabel: "本期",
+      eraLabels: ["本期"],
+      localRngAudit: emptyRng,
+      answerCoverageAssessments: acList,
+      acExportTier: "dual_shared",
+    });
+    expect(dualShared.summary.groupCount).toBe(1);
+    expect(dualShared.groups.map((g) => g.groupId)).toEqual(["GRP-A"]);
+    expect(dualShared.answerCoverageAssessments?.map((a) => a.assessmentId)).toEqual(["ac-1", "ac-2"]);
+  });
 });

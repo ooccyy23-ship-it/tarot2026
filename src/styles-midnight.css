@@ -11516,3 +11516,49 @@ a.draw-mode-seg-btn {
     grid-template-columns: 24px minmax(0, 1fr);
   }
 }
+
+/* Split ChatGPT / Gemini / Dual AC badges & 3-tier export popover */
+.records-ac-badge.is-gemini-complete {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.44);
+  color: #7dd3fc;
+}
+
+.records-ac-badge.is-dual-badge {
+  background: rgba(214, 180, 108, 0.14);
+  border-color: rgba(214, 180, 108, 0.42);
+  color: #fde68a;
+  cursor: default;
+}
+
+.records-export-section-label {
+  padding: 6px 10px 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.records-export-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.records-export-tag.is-chatgpt {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #6ee7b7;
+}
+
+.records-export-tag.is-gemini {
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+
+.records-export-tag.is-dual {
+  background: rgba(214, 180, 108, 0.16);
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  color: #fde68a;
+}

@@ -1,14 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { ResearchAcExportTier } from "../logic/tarotRecordBackup";
 
 export type JsonExportDropdownProps = {
   selectionLabel: string;
   selectedGroupCount: number;
   selectedRecordCount: number;
+  chatgptAcCount?: number;
+  geminiAcCount?: number;
+  dualGroupCount?: number;
   exportingSelected: boolean;
   exportingFull: boolean;
   disabledSelected: boolean;
   disabledFull: boolean;
-  onExportSelected: () => void;
+  onExportSelected: (tier: ResearchAcExportTier) => void;
   onExportFull: () => void;
 };
 
@@ -16,6 +20,9 @@ export function JsonExportDropdown({
   selectionLabel,
   selectedGroupCount,
   selectedRecordCount,
+  chatgptAcCount = 0,
+  geminiAcCount = 0,
+  dualGroupCount = 0,
   exportingSelected,
   exportingFull,
   disabledSelected,
@@ -90,6 +97,7 @@ export function JsonExportDropdown({
           role="menu"
           aria-label="JSON 匯出選項"
         >
+          <div className="records-export-section-label">研究用分層匯出（{selectionLabel} · {selectedGroupCount} 組／{selectedRecordCount} 張）</div>
           <button
             type="button"
             role="menuitem"
@@ -97,17 +105,68 @@ export function JsonExportDropdown({
             disabled={disabledSelected || busy}
             onClick={() => {
               setOpen(false);
-              onExportSelected();
+              onExportSelected("chatgpt");
             }}
           >
             <div className="records-export-item-head">
-              <strong>匯出目前檢視 JSON</strong>
-              <span className="records-export-tag is-research">研究用</span>
+              <strong>ChatGPT 評估層 JSON</strong>
+              <span className="records-export-tag is-chatgpt">ChatGPT · {chatgptAcCount} 筆</span>
             </div>
-            <small>
-              僅含勾選時期（{selectionLabel} · {selectedGroupCount} 組／{selectedRecordCount} 張牌）與對應時間分析
-            </small>
+            <small>完整牌卡與題組 ＋ 僅含 ChatGPT AC 評估</small>
           </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            className="records-export-item"
+            disabled={disabledSelected || busy}
+            onClick={() => {
+              setOpen(false);
+              onExportSelected("gemini");
+            }}
+          >
+            <div className="records-export-item-head">
+              <strong>Gemini 評估層 JSON</strong>
+              <span className="records-export-tag is-gemini">Gemini · {geminiAcCount} 筆</span>
+            </div>
+            <small>完整牌卡與題組 ＋ 僅含 Gemini AC 評估</small>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            className="records-export-item"
+            disabled={disabledSelected || busy || dualGroupCount === 0}
+            onClick={() => {
+              setOpen(false);
+              onExportSelected("dual_shared");
+            }}
+          >
+            <div className="records-export-item-head">
+              <strong>共同評估層 JSON（雙評對照）</strong>
+              <span className="records-export-tag is-dual">共同雙評 · {dualGroupCount} 組</span>
+            </div>
+            <small>僅含同時具 ChatGPT＋Gemini 評估之完整題組與雙方 AC</small>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            className="records-export-item"
+            disabled={disabledSelected || busy}
+            onClick={() => {
+              setOpen(false);
+              onExportSelected("all");
+            }}
+          >
+            <div className="records-export-item-head">
+              <strong>全部研究用 JSON（不區分 AI）</strong>
+              <span className="records-export-tag is-research">全部研究</span>
+            </div>
+            <small>勾選時期全部牌卡、時間分析與所有 AC 評估</small>
+          </button>
+
+          <div className="records-export-divider" role="separator" />
 
           <button
             type="button"

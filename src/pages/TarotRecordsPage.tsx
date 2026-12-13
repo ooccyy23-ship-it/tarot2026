@@ -31,6 +31,7 @@ import {
   createTarotBackupPayload,
   downloadSelectedErasResearchJson,
   downloadTarotBackupJson,
+  type ResearchAcExportTier,
   type TarotBackupEraBreakdownItem,
 } from "../features/records/logic/tarotRecordBackup";
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
@@ -55,10 +56,10 @@ import {
 import {
   buildAcSlotEvaluatorMap,
   summarizeGroupAcStatus,
-  type GroupAcCompletionStatus,
 } from "../features/answerCoverage/logic/answerCoverageMetrics";
 import { buildGroupAnswerCoverageJsonTemplate } from "../features/answerCoverage/logic/answerCoverageJson";
 import {
+  makeAnswerCoverageSlotKey,
   RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
   type RntcResearchDirectionCode,
 } from "../features/answerCoverage/types/answerCoverage";
@@ -114,7 +115,18 @@ export function TarotRecordsPage() {
   const [editingId, setEditingId] = useState("");
   const [editFields, setEditFields] = useState<TarotRecordEditableFields | null>(null);
   const [selectedRoleTag, setSelectedRoleTag] = useState("");
-  const [acStatusFilter, setAcStatusFilter] = useState<GroupAcCompletionStatus | "">("");
+  const [acStatusFilter, setAcStatusFilter] = useState<
+    | ""
+    | "dual_complete"
+    | "chatgpt_complete"
+    | "chatgpt_pending"
+    | "gemini_complete"
+    | "gemini_pending"
+    | "complete"
+    | "partial"
+    | "unassessed"
+    | "na"
+  >("");
   const [acAssessments, setAcAssessments] = useState(() => listAnswerCoverageAssessments());
   const [copiedKey, setCopiedKey] = useState("");
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
@@ -279,6 +291,41 @@ export function TarotRecordsPage() {
     });
     return map;
   }, [records]);
+  const exportAcTierStats = useMemo(() => {
+    const slotKeys = new Set(
+      records.map((rec) => makeAnswerCoverageSlotKey(rec.id, rec.archiveSetId ?? null)),
+    );
+    let chatgptAcCount = 0;
+    let geminiAcCount = 0;
+    const evaluatorsBySlot = new Map<string, Set<string>>();
+    for (const item of acAssessments) {
+      const key = makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId);
+      if (!slotKeys.has(key)) continue;
+      if (item.evaluator === "chatgpt") chatgptAcCount += 1;
+      if (item.evaluator === "gemini") geminiAcCount += 1;
+      if (item.evaluator === "chatgpt" || item.evaluator === "gemini") {
+        let set = evaluatorsBySlot.get(key);
+        if (!set) {
+          set = new Set<string>();
+          evaluatorsBySlot.set(key, set);
+        }
+        set.add(item.evaluator);
+      }
+    }
+    const dualGroupKeys = new Set<string>();
+    for (const rec of records) {
+      const set = evaluatorsBySlot.get(makeAnswerCoverageSlotKey(rec.id, rec.archiveSetId ?? null));
+      if (set?.has("chatgpt") && set.has("gemini")) {
+        dualGroupKeys.add(`${rec.archiveSetId ?? "main"}::${rec.groupId}`);
+      }
+    }
+    return {
+      chatgptAcCount,
+      geminiAcCount,
+      dualGroupCount: dualGroupKeys.size,
+    };
+  }, [acAssessments, records]);
+
   const filteredRecords = useMemo(() => {
     let list = selectedRoleTag
       ? baseFilteredRecords.filter((record) =>
@@ -291,7 +338,24 @@ export function TarotRecordsPage() {
         if (seenGroups.has(rec.groupId)) continue;
         seenGroups.add(rec.groupId);
         const fullGroup = fullGroupRecordsByGroupId.get(rec.groupId) ?? [rec];
-        if (summarizeGroupAcStatus(fullGroup, acSlotEvaluatorMap).status === acStatusFilter) {
+        const st = summarizeGroupAcStatus(fullGroup, acSlotEvaluatorMap);
+        const isMatched = (() => {
+          switch (acStatusFilter) {
+            case "dual_complete":
+              return st.isDualAiComplete;
+            case "chatgpt_complete":
+              return st.status !== "na" && st.totalSlots > 0 && st.chatgptSlots === st.totalSlots;
+            case "chatgpt_pending":
+              return st.status !== "na" && st.totalSlots > 0 && st.chatgptSlots < st.totalSlots;
+            case "gemini_complete":
+              return st.status !== "na" && st.totalSlots > 0 && st.geminiSlots === st.totalSlots;
+            case "gemini_pending":
+              return st.status !== "na" && st.totalSlots > 0 && st.geminiSlots < st.totalSlots;
+            default:
+              return st.status === acStatusFilter;
+          }
+        })();
+        if (isMatched) {
           matchingGroupIds.add(rec.groupId);
         }
       }
@@ -403,7 +467,7 @@ export function TarotRecordsPage() {
     }
   };
 
-  const exportSelectedErasJson = async () => {
+  const exportSelectedErasJson = async (acTier: ResearchAcExportTier = "all") => {
     if (exportingSelectedJson || exportingBackup || records.length === 0) return;
     setExportingSelectedJson(true);
     setError("");
@@ -455,9 +519,17 @@ export function TarotRecordsPage() {
         answerCoverageAssessments: listAnswerCoverageAssessments(),
         selfReflectionSupplements: listSelfReflectionSupplements(),
         archiveSettings: archive.settings,
+        acExportTier: acTier,
       });
       downloadSelectedErasResearchJson(payload);
-      setNotice(`已依目前勾選時期（${archive.selectionSummary.fullTitle}）匯出研究用 JSON（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.timeAnalysisCount} 筆時間分析）。`);
+      const tierLabel = acTier === "chatgpt"
+        ? "ChatGPT 評估層"
+        : acTier === "gemini"
+          ? "Gemini 評估層"
+          : acTier === "dual_shared"
+            ? "共同評估層（雙評對照）"
+            : "全部研究用";
+      setNotice(`已依目前勾選時期（${archive.selectionSummary.fullTitle}）匯出「${tierLabel}」JSON（${payload.summary.groupCount} 組、${payload.summary.recordCount} 張牌、${payload.summary.answerCoverageCount ?? 0} 筆 AC）。`);
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
     } finally {
@@ -574,11 +646,14 @@ export function TarotRecordsPage() {
               selectionLabel={archive.selectionSummary.pillLabel || archive.selectionSummary.fullTitle}
               selectedGroupCount={groupOptions.length}
               selectedRecordCount={records.length}
+              chatgptAcCount={exportAcTierStats.chatgptAcCount}
+              geminiAcCount={exportAcTierStats.geminiAcCount}
+              dualGroupCount={exportAcTierStats.dualGroupCount}
               exportingSelected={exportingSelectedJson}
               exportingFull={exportingBackup}
               disabledSelected={loadingRecords || archive.loadingArchiveData || records.length === 0}
               disabledFull={loadingRecords || (rawRecords.length === 0 && archive.settings.archivedSets.length === 0)}
-              onExportSelected={() => void exportSelectedErasJson()}
+              onExportSelected={(tier) => void exportSelectedErasJson(tier)}
               onExportFull={() => void exportFullBackup()}
             />
           </>
@@ -706,12 +781,21 @@ export function TarotRecordsPage() {
               className="records-inline-select"
               aria-label="AC 評估狀態"
               value={acStatusFilter}
-              onChange={(event) => { setAcStatusFilter(event.target.value as GroupAcCompletionStatus | ""); setPage(1); }}
+              onChange={(event) => {
+                setAcStatusFilter(event.target.value as typeof acStatusFilter);
+                setPage(1);
+              }}
             >
               <option value="">全部 AC 狀態</option>
-              <option value="unassessed">未評估 AC</option>
-              <option value="partial">AC 進行中</option>
-              <option value="complete">已完成 AC</option>
+              <option value="dual_complete">✦ 共同評估完成（雙評）</option>
+              <option value="chatgpt_complete">✓ ChatGPT AC 已完成</option>
+              <option value="chatgpt_pending">○ ChatGPT AC 待評估</option>
+              <option value="gemini_complete">✓ Gemini AC 已完成</option>
+              <option value="gemini_pending">○ Gemini AC 待評估</option>
+              <option value="complete">任一 AI 已完成</option>
+              <option value="partial">任一 AI 進行中</option>
+              <option value="unassessed">雙 AI 皆未評估</option>
+              <option value="na">AC 不適用</option>
             </select>
             <select
               className="records-inline-select"
@@ -894,14 +978,60 @@ export function TarotRecordsPage() {
                             <span>{primaryDirName}</span>
                           </span>
                         ) : null}
-                        <a
-                          className={`records-ac-badge is-${acStatus.status}`}
-                          href={detailHash}
-                          onClick={markDetailNavigation}
-                          title={acStatus.tooltip}
-                        >
-                          {acStatus.label}
-                        </a>
+                        {acStatus.status === "na" ? (
+                          <a
+                            className="records-ac-badge is-na"
+                            href={detailHash}
+                            onClick={markDetailNavigation}
+                            title={acStatus.tooltip}
+                          >
+                            AC 不適用
+                          </a>
+                        ) : (
+                          <>
+                            <a
+                              className={`records-ac-badge ${
+                                acStatus.chatgptSlots === acStatus.totalSlots && acStatus.totalSlots > 0
+                                  ? "is-complete"
+                                  : acStatus.chatgptSlots > 0
+                                    ? "is-partial"
+                                    : "is-unassessed"
+                              }`}
+                              href={detailHash}
+                              onClick={markDetailNavigation}
+                              title={`ChatGPT AC：已完成 ${acStatus.chatgptSlots}/${acStatus.totalSlots} 題（${acStatus.tooltip}）`}
+                            >
+                              {acStatus.chatgptSlots === acStatus.totalSlots && acStatus.totalSlots > 0
+                                ? `✓ ChatGPT AC ${acStatus.chatgptSlots}/${acStatus.totalSlots}`
+                                : acStatus.chatgptSlots > 0
+                                  ? `ChatGPT AC ${acStatus.chatgptSlots}/${acStatus.totalSlots}`
+                                  : "ChatGPT 未評"}
+                            </a>
+                            <a
+                              className={`records-ac-badge ${
+                                acStatus.geminiSlots === acStatus.totalSlots && acStatus.totalSlots > 0
+                                  ? "is-gemini-complete"
+                                  : acStatus.geminiSlots > 0
+                                    ? "is-partial"
+                                    : "is-unassessed"
+                              }`}
+                              href={detailHash}
+                              onClick={markDetailNavigation}
+                              title={`Gemini AC：已完成 ${acStatus.geminiSlots}/${acStatus.totalSlots} 題（${acStatus.tooltip}）`}
+                            >
+                              {acStatus.geminiSlots === acStatus.totalSlots && acStatus.totalSlots > 0
+                                ? `✓ Gemini AC ${acStatus.geminiSlots}/${acStatus.totalSlots}`
+                                : acStatus.geminiSlots > 0
+                                  ? `Gemini AC ${acStatus.geminiSlots}/${acStatus.totalSlots}`
+                                  : "Gemini 未評"}
+                            </a>
+                            {acStatus.isDualAiComplete ? (
+                              <span className="records-ac-badge is-dual-badge" title="ChatGPT 與 Gemini 皆已完成全部題位評估">
+                                ✦ 共同雙評
+                              </span>
+                            ) : null}
+                          </>
+                        )}
                         {summary.archiveSetId ? <span className="status-chip pending">歷史封存（唯讀）</span> : null}
                       </div>
                       <h3 title={observationTitle}>{observationTitle}</h3>
