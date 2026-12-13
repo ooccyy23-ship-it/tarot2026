@@ -3,8 +3,6 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
-import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
-import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { JsonExportDropdown } from "../features/records/components/JsonExportDropdown";
 import { tarotCardNames } from "../data/tarotCardCatalog";
 import {
@@ -876,6 +874,12 @@ export function TarotRecordsPage() {
               const primaryDirName = primaryDir
                 ? (RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[primaryDir] ?? "").replace(/^\d{2}\s+/, "")
                 : "";
+              const recordTypeLabel = isOpenObservation ? "無題觀測" : "題組觀測";
+              const importSourceLabel = summary.importSource === "draw_result"
+                ? "系統抽牌"
+                : summary.importSource === "manual_text"
+                  ? "手動匯入"
+                  : "未標記來源";
               return (
                 <article
                   className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}${isCollapsed ? " is-collapsed" : ""}`}
@@ -884,8 +888,12 @@ export function TarotRecordsPage() {
                   <header className="records-observation-card-header">
                     <div className="records-observation-identity">
                       <div className="records-observation-meta">
-                        <RecordTypeBadge recordType={summary.recordType} />
-                        {summary.archiveSetId ? <span className="status-chip pending">歷史封存（唯讀）</span> : <ImportSourceBadge importSource={summary.importSource} />}
+                        {primaryDir ? (
+                          <span className="records-primary-dir-pill" title={`主要研究面向：${primaryDir} ${primaryDirName}`}>
+                            <span className="records-primary-dir-code">{primaryDir}</span>
+                            <span>{primaryDirName}</span>
+                          </span>
+                        ) : null}
                         <a
                           className={`records-ac-badge is-${acStatus.status}`}
                           href={detailHash}
@@ -894,19 +902,25 @@ export function TarotRecordsPage() {
                         >
                           {acStatus.label}
                         </a>
-                        {primaryDir ? (
-                          <span className="records-primary-dir-pill" title={`主要研究面向：${primaryDir} ${primaryDirName}`}>
-                            <span className="k">主</span>
-                            <span className="sep">｜</span>
-                            <span>{primaryDir} {primaryDirName}</span>
-                          </span>
-                        ) : null}
+                        {summary.archiveSetId ? <span className="status-chip pending">歷史封存（唯讀）</span> : null}
                       </div>
                       <h3 title={observationTitle}>{observationTitle}</h3>
                       <div className="records-observation-subline">
-                        {!isOpenObservation ? <small title={groupId}>{groupId}</small> : null}
-                        {!isOpenObservation ? <span aria-hidden="true">·</span> : null}
-                        <span>{formatDateForDisplay(summary.observationDate)}　{summary.observationTime}</span>
+                        <span>{formatDateForDisplay(summary.observationDate)} {summary.observationTime}</span>
+                        {!isOpenObservation ? (
+                          <>
+                            <span className="records-subline-dot" aria-hidden="true">·</span>
+                            <span title={groupId}>{groupId}</span>
+                          </>
+                        ) : null}
+                        <span className="records-subline-dot" aria-hidden="true">·</span>
+                        <span>{recordTypeLabel}</span>
+                        {!summary.archiveSetId ? (
+                          <>
+                            <span className="records-subline-dot" aria-hidden="true">·</span>
+                            <span>{importSourceLabel}</span>
+                          </>
+                        ) : null}
                       </div>
                     </div>
                     <div className="records-group-actions">
