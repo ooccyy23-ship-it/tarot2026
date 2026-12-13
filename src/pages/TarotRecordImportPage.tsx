@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PageHeader } from "../components/ui/PageHeader";
 import { tarotCardNames } from "../data/tarotCardCatalog";
+import { getCardSuitKey, TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { CoolingGovernanceBanner } from "../features/records/components/CoolingGovernanceBanner";
 import { ResearchDirectionSelector } from "../features/records/components/ResearchDirectionSelector";
+import { RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE } from "../features/answerCoverage/types/answerCoverage";
 import { evaluateCoolingGovernance } from "../features/records/logic/coolingGovernance";
 import { createTarotRecordFingerprint } from "../features/records/logic/tarotRecordFingerprint";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
@@ -51,6 +52,41 @@ export function TarotRecordImportPage() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
   const skipNextAutoParse = useRef(Boolean(restored?.group));
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+    if (!restored?.group) {
+      window.requestAnimationFrame(() => {
+        textareaRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }, [restored?.group]);
+
+  const handlePasteFromClipboard = async () => {
+    setError("");
+    try {
+      if (!navigator.clipboard?.readText) {
+        setError("目前瀏覽器不支援一鍵讀取剪貼簿，請於左側輸入框按 Ctrl+V 貼上。");
+        textareaRef.current?.focus();
+        return;
+      }
+      const clip = await navigator.clipboard.readText();
+      if (!clip.trim()) {
+        setError("剪貼簿目前沒有文字內容。");
+        return;
+      }
+      skipNextAutoParse.current = true;
+      setInput(clip);
+      const result = parseTarotRecordDraft(clip);
+      setDraft(result.group);
+      setParseIssues(result.issues.filter((issue) => issue.questionOrder === undefined));
+      setDuplicate(null);
+      setNotice(result.group ? "已從剪貼簿貼上並完成解析。" : "已貼上文字，請檢查格式後重新解析。");
+    } catch {
+      setError("瀏覽器未授權直接讀取剪貼簿，請於左側輸入框按 Ctrl+V 貼上。");
+      textareaRef.current?.focus();
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -163,14 +199,19 @@ export function TarotRecordImportPage() {
     }
   };
 
+  const primaryDirLabel = draft?.primaryResearchDirection
+    ? `${draft.primaryResearchDirection} ${(RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[draft.primaryResearchDirection] ?? "").replace(/^\d{2}\s+/, "")}`
+    : "";
+
   return (
     <main className="content-page records-page records-import-page">
-      <PageHeader
-        eyebrow="Record Import"
-        title="紀錄匯入"
-        description="支援三牌陣（3 題）與五牌陣（5 題）有題組紀錄解析與匯入，或由五抽結果一鍵帶入。"
-        actions={<a className="secondary-button button-link" href="#/records">前往抽牌資料庫</a>}
-      />
+      <div className="import-compact-topbar">
+        <div className="import-compact-topbar-left">
+          <h1>紀錄匯入</h1>
+          <span className="import-topbar-sub">支援三牌陣（3 題）與五牌陣（5 題），貼上後即時解析</span>
+        </div>
+        <a className="secondary-button compact-button button-link" href="#/records">前往抽牌資料庫 →</a>
+      </div>
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}
 
@@ -187,121 +228,180 @@ export function TarotRecordImportPage() {
           </div>
         </section>
       ) : (
-        <>
-          <section className="panel records-import-panel" aria-labelledby="records-import-title">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">01 · 資料來源</p>
-                <h2 id="records-import-title">{draft?.importSource === "draw_result" ? "已帶入完成的五抽結果" : "貼上完整三題或五題紀錄"}</h2>
-                <p className="section-description">{draft?.importSource === "draw_result" ? "不需再次複製或解析，請直接確認下方資料。" : "自動辨識三牌陣（3 題）或五牌陣（5 題），停止輸入約 0.4 秒後自動解析。"}</p>
+        <div className="import-workbench-grid">
+          <section className="panel import-pane import-source-pane" aria-labelledby="records-import-title">
+            <div className="import-pane-head">
+              <div className="import-pane-title">
+                <span className="import-step-num">1</span>
+                <h2 id="records-import-title">{draft?.importSource === "draw_result" ? "已帶入五抽結果" : "貼上抽牌紀錄"}</h2>
               </div>
+              {draft?.importSource !== "draw_result" ? (
+                <div className="import-pane-head-actions">
+                  <button className="import-paste-btn" type="button" onClick={() => void handlePasteFromClipboard()}>
+                    📋 貼上剪貼簿
+                  </button>
+                  <button className="ghost-button compact-button" type="button" disabled={!input && !draft} onClick={() => clearImport()}>
+                    清空
+                  </button>
+                </div>
+              ) : (
+                <button className="ghost-button compact-button" type="button" onClick={() => clearImport()}>
+                  放棄匯入
+                </button>
+              )}
             </div>
+
             {draft?.importSource !== "draw_result" ? (
               <>
-                <label className="records-input-label" htmlFor="tarot-record-input">抽牌紀錄文字</label>
+                <label className="sr-only" htmlFor="tarot-record-input">抽牌紀錄文字</label>
                 <textarea
                   ref={(element) => { textareaRef.current = element; fieldRefs.current.input = element; }}
                   id="tarot-record-input"
-                  className="records-import-textarea"
+                  className="import-workbench-textarea"
                   value={input}
-                  placeholder="請貼上完整的三題（三牌陣）或五題（五牌陣）抽牌紀錄……"
+                  placeholder="請貼上完整的三題（三牌陣）或五題（五牌陣）抽牌紀錄……&#10;&#10;支援自動辨識日期時間、題組標題、牌名與正逆位。"
                   onChange={(event) => { setInput(event.target.value); setNotice(""); setError(""); }}
                 />
-                <div className="actions-row records-import-actions">
-                  <button className="secondary-button" type="button" disabled={!input.trim()} onClick={handleParse}>重新解析</button>
-                  <button className="ghost-button" type="button" disabled={!input && !draft} onClick={() => clearImport()}>放棄匯入</button>
+                <div className="import-source-foot">
+                  <span>停止輸入約 0.4 秒自動解析</span>
+                  <button className="ghost-button compact-button" type="button" disabled={!input.trim()} onClick={handleParse}>
+                    重新解析
+                  </button>
                 </div>
               </>
             ) : (
-              <div className="records-prefill-note">
+              <div className="import-prefill-card">
                 <strong>已從剛完成的抽牌自動帶入</strong>
-                <span>抽牌日期：{formatDateForDisplay(draft.observationDate)}</span>
-                <span>抽牌時間：{draft.observationTime}</span>
-                <button className="ghost-button compact-button" type="button" onClick={() => clearImport()}>放棄匯入</button>
+                <p>不需再次複製或解析，請直接於右側確認題目與牌卡並儲存。</p>
+                <div className="import-prefill-meta">
+                  <span>抽牌日期：{formatDateForDisplay(draft.observationDate)}</span>
+                  <span>抽牌時間：{draft.observationTime}</span>
+                </div>
               </div>
             )}
           </section>
 
-          <section className="panel records-preview-panel" aria-labelledby="records-preview-title">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">02 · 解析預覽</p>
-                <h2 id="records-preview-title">確認辨識結果</h2>
+          <section className="panel import-pane import-preview-pane" aria-labelledby="records-preview-title">
+            <div className="import-pane-head">
+              <div className="import-pane-title">
+                <span className="import-step-num">2</span>
+                <h2 id="records-preview-title">即時辨識結果</h2>
               </div>
-              {draft ? <span className={`status-chip ${errors.length === 0 ? "verified" : "overdue"}`}>{errors.length === 0 ? "可儲存" : "需要修正"}</span> : null}
+              {draft ? (
+                <span className={`status-chip ${errors.length === 0 ? "verified" : "overdue"}`}>
+                  {errors.length === 0
+                    ? `✓ ${successfulRows} / ${draft.records.length} 題完整（${draft.records.length === 3 ? "三牌陣" : draft.records.length === 5 ? "五牌陣" : `${draft.records.length} 題`}）`
+                    : `需修正 ${errors.length} 項`}
+                </span>
+              ) : null}
             </div>
+
             {!draft ? (
-              <div className="ui-empty-state ui-empty-state-compact">
-                <span className="ui-empty-mark" aria-hidden="true">T</span>
-                <strong>尚無解析結果</strong>
-                <p>貼上內容後，系統會自動建立三牌陣或五牌陣預覽。</p>
+              <div className="import-preview-empty">
+                <span className="ui-empty-mark" aria-hidden="true">✦</span>
+                <strong>等待貼上紀錄</strong>
+                <p>於左側貼上三牌陣或五牌陣文字後，這裡會即時展開辨識結果，確認無誤即可一鍵儲存。</p>
                 {parseIssues.length > 0 ? <ul className="records-inline-errors">{parseIssues.map((issue) => <li key={`${issue.code}-${issue.message}`}>{issue.message}</li>)}</ul> : null}
               </div>
             ) : (
               <>
-                <div className="records-recognition-summary">
-                  <strong>解析完成</strong>
-                  <span>成功辨識：{successfulRows} 題</span>
-                  <span>警告：{warnings.length}</span>
-                  <span>錯誤：{errors.length}</span>
+                <div className="import-meta-strip">
+                  <strong title={draft.groupTitle}>{draft.groupTitle}</strong>
+                  <span>
+                    {formatDateForDisplay(draft.observationDate)} {draft.observationTime} · {draft.importSource === "draw_result" ? "系統抽牌" : "手動匯入"}
+                    {warnings.length > 0 ? ` · 警告 ${warnings.length}` : ""}
+                  </span>
                 </div>
-                <div className="records-preview-summary">
-                  <div><span>題組</span><strong>{draft.groupTitle}</strong></div>
-                  <div><span>日期</span><strong>{formatDateForDisplay(draft.observationDate)}</strong></div>
-                  <div><span>時間</span><strong>{draft.observationTime}</strong></div>
-                  <div><span>辨識結果</span><strong>{successfulRows} / {draft.records.length} 題完整（{draft.records.length === 3 ? "三牌陣" : draft.records.length === 5 ? "五牌陣" : `${draft.records.length} 題`}）</strong></div>
-                </div>
+
                 {warnings.length > 0 ? <div className="records-warning-list"><strong>建議確認：</strong><ul>{warnings.map((issue) => <li key={`${issue.code}-${issue.questionOrder ?? "group"}`}>{issue.message}</li>)}</ul></div> : null}
                 {errors.length > 0 ? <div className="records-error-list" role="alert"><strong>請先修正：</strong><ul>{errors.map((issue) => <li key={`${issue.code}-${issue.questionOrder ?? "group"}-${issue.message}`}>{issue.message}</li>)}</ul></div> : null}
-                <div className="records-preview-table-wrap">
-                  <table className="records-preview-table">
-                    <thead><tr><th>題序</th><th>題目</th><th>序號</th><th>牌卡</th><th>正逆位</th><th>狀態</th></tr></thead>
-                    <tbody>
-                      {draft.records.map((record) => {
-                        const rowErrors = errors.filter((issue) => issue.questionOrder === record.questionOrder);
-                        const rowWarnings = warnings.filter((issue) => issue.questionOrder === record.questionOrder);
-                        const status = rowErrors.length ? "error" : rowWarnings.length ? "warning" : "valid";
-                        return (
-                          <tr key={record.id} className={rowErrors.length ? "has-error" : ""}>
-                            <td><strong>{record.questionOrder}</strong></td>
-                            <td><textarea ref={(element) => { fieldRefs.current[`${record.questionOrder}:questionText`] = element; }} aria-label={`第${record.questionOrder}題題目`} value={record.questionText} onChange={(event) => updateRecord(record.questionOrder, (current) => ({ ...current, questionText: event.target.value, issues: current.issues.filter((issue) => issue.code !== "question_needs_confirmation") }))} /></td>
-                            <td>{record.sequence ?? "—"}</td>
-                            <td><input ref={(element) => { fieldRefs.current[`${record.questionOrder}:cardName`] = element; }} aria-label={`第${record.questionOrder}題牌卡`} list="tarot-card-name-options" value={record.cardName} onChange={(event) => updateRecord(record.questionOrder, (current) => updateDraftCardName(current, event.target.value))} /></td>
-                            <td>
-                              <select ref={(element) => { fieldRefs.current[`${record.questionOrder}:orientation`] = element; }} aria-label={`第${record.questionOrder}題正逆位`} value={record.issues.some((issue) => issue.code === "missing_orientation") ? "" : record.orientationLabel} onChange={(event) => updateRecord(record.questionOrder, (current) => updateOrientation(current, event.target.value as TarotOrientationLabel))}>
-                                <option value="" disabled>請選擇</option>
-                                <option value="正位">正位</option>
-                                <option value="逆位">逆位</option>
-                              </select>
-                            </td>
-                            <td><span className={`records-row-status ${status}`}>{status === "error" ? "錯誤" : status === "warning" ? "待確認" : "有效"}</span></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+
+                <div className="import-parsed-rows">
+                  {draft.records.map((record) => {
+                    const rowErrors = errors.filter((issue) => issue.questionOrder === record.questionOrder);
+                    const rowWarnings = warnings.filter((issue) => issue.questionOrder === record.questionOrder);
+                    const status = rowErrors.length ? "error" : rowWarnings.length ? "warning" : "valid";
+                    const suit = getCardSuitKey(record.cardName);
+                    const isMissingOrientation = record.issues.some((issue) => issue.code === "missing_orientation");
+                    const orientationClass = isMissingOrientation
+                      ? "is-missing"
+                      : record.orientation === "upright"
+                        ? "is-upright"
+                        : "is-reversed";
+                    return (
+                      <div key={record.id} className={`import-parsed-row is-${status} is-suit-${suit}`}>
+                        <span className="import-row-idx" title={record.sequence ? `序號 ${record.sequence}` : undefined}>
+                          {String(record.questionOrder).padStart(2, "0")}
+                        </span>
+                        <input
+                          ref={(element) => { fieldRefs.current[`${record.questionOrder}:questionText`] = element; }}
+                          className="import-row-question"
+                          type="text"
+                          aria-label={`第${record.questionOrder}題題目`}
+                          value={record.questionText}
+                          onChange={(event) => updateRecord(record.questionOrder, (current) => ({ ...current, questionText: event.target.value, issues: current.issues.filter((issue) => issue.code !== "question_needs_confirmation") }))}
+                        />
+                        <div className="import-row-card-wrap">
+                          <TarotCardSuitMarker cardName={record.cardName} suit={suit} />
+                          <input
+                            ref={(element) => { fieldRefs.current[`${record.questionOrder}:cardName`] = element; }}
+                            className="import-row-card"
+                            aria-label={`第${record.questionOrder}題牌卡`}
+                            list="tarot-card-name-options"
+                            value={record.cardName}
+                            onChange={(event) => updateRecord(record.questionOrder, (current) => updateDraftCardName(current, event.target.value))}
+                          />
+                        </div>
+                        <select
+                          ref={(element) => { fieldRefs.current[`${record.questionOrder}:orientation`] = element; }}
+                          className={`import-row-ori ${orientationClass}`}
+                          aria-label={`第${record.questionOrder}題正逆位`}
+                          value={isMissingOrientation ? "" : record.orientationLabel}
+                          onChange={(event) => updateRecord(record.questionOrder, (current) => updateOrientation(current, event.target.value as TarotOrientationLabel))}
+                        >
+                          <option value="" disabled>請選擇</option>
+                          <option value="正位">正位</option>
+                          <option value="逆位">逆位</option>
+                        </select>
+                      </div>
+                    );
+                  })}
                 </div>
                 <datalist id="tarot-card-name-options">{tarotCardNames.map((name) => <option key={name} value={name} />)}</datalist>
-                <ResearchDirectionSelector
-                  primary={draft.primaryResearchDirection ?? null}
-                  secondary={draft.secondaryResearchDirections ?? []}
-                  codingSource={draft.researchDirectionCodingSource ?? null}
-                  locked={draft.importSource === "draw_result"}
-                  mode={draft.importSource === "draw_result" ? "pre_draw" : "post_hoc"}
-                  onChange={(next) => {
-                    setDuplicate(null);
-                    setDraft((current) => current ? {
-                      ...current,
-                      primaryResearchDirection: next.primaryResearchDirection,
-                      secondaryResearchDirections: next.secondaryResearchDirections,
-                      researchDirectionCodingSource: next.researchDirectionCodingSource,
-                    } : current);
-                  }}
-                />
+
+                <details className="import-dir-details" open={Boolean(draft.primaryResearchDirection) || draft.importSource === "draw_result"}>
+                  <summary className="import-dir-summary">
+                    <span>
+                      ✦ 十二大研究面向（選填）
+                      <small>{primaryDirLabel ? ` · 主｜${primaryDirLabel}` : " · 尚未設定，點擊展開選擇"}</small>
+                    </span>
+                    <span className="import-dir-caret" aria-hidden="true">▾</span>
+                  </summary>
+                  <div className="import-dir-body">
+                    <ResearchDirectionSelector
+                      primary={draft.primaryResearchDirection ?? null}
+                      secondary={draft.secondaryResearchDirections ?? []}
+                      codingSource={draft.researchDirectionCodingSource ?? null}
+                      locked={draft.importSource === "draw_result"}
+                      mode={draft.importSource === "draw_result" ? "pre_draw" : "post_hoc"}
+                      onChange={(next) => {
+                        setDuplicate(null);
+                        setDraft((current) => current ? {
+                          ...current,
+                          primaryResearchDirection: next.primaryResearchDirection,
+                          secondaryResearchDirections: next.secondaryResearchDirections,
+                          researchDirectionCodingSource: next.researchDirectionCodingSource,
+                        } : current);
+                      }}
+                    />
+                  </div>
+                </details>
+
                 <CoolingGovernanceBanner
                   key={`${draft.observationDate}|${draft.observationTime}|${draft.groupTitle}`}
                   report={coolingReport}
                 />
+
                 {duplicate ? (
                   <div className="records-duplicate-warning" role="alert">
                     <strong>發現可能重複的抽牌紀錄</strong>
@@ -313,15 +413,35 @@ export function TarotRecordImportPage() {
                     </div>
                   </div>
                 ) : null}
-                <div className="actions-row records-preview-actions">
-                  <button className="primary-button" type="button" disabled={errors.length > 0 || saving || !online} onClick={() => void saveDraft()}>{saving ? "正在儲存……" : "確認儲存"}</button>
-                  <button className="secondary-button" type="button" onClick={focusFirstError}>{errors.length > 0 ? "查看第一個錯誤" : "返回確認"}</button>
+
+                <div className="import-save-bar">
+                  <span className="import-save-hint">
+                    {errors.length > 0
+                      ? `尚有 ${errors.length} 個錯誤需要修正`
+                      : !online
+                        ? "目前網路中斷，恢復後才能儲存"
+                        : "點擊任一題目、牌名或正逆位皆可直接微調"}
+                  </span>
+                  <div className="import-save-actions">
+                    {errors.length > 0 ? (
+                      <button className="secondary-button compact-button" type="button" onClick={focusFirstError}>
+                        定位錯誤
+                      </button>
+                    ) : null}
+                    <button
+                      className="import-save-btn"
+                      type="button"
+                      disabled={errors.length > 0 || saving || !online}
+                      onClick={() => void saveDraft()}
+                    >
+                      {saving ? "正在儲存……" : "✦ 確認儲存至雲端"}
+                    </button>
+                  </div>
                 </div>
-                {errors.length > 0 ? <small className="draw-disabled-reason">尚有 {errors.length} 個錯誤需要修正</small> : !online ? <small className="draw-disabled-reason">目前網路中斷，恢復後才能儲存</small> : null}
               </>
             )}
           </section>
-        </>
+        </div>
       )}
     </main>
   );
