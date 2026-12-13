@@ -1155,10 +1155,12 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
           cardName: "權杖1",
           orientation: "正位",
           coverageCode: "AC-P",
-          answeredContent: "部分回答",
-          unansweredContent: "互動細節",
+          answered: "部分回答",
+          unanswered: "互動細節",
           limitationReasonCodes: ["AR04"],
           rationale: "部分涵蓋",
+          verification: "實際行為紀錄",
+          recommendation: "保留競爭情境",
         },
         {
           cardName: "寶劍侍者",
@@ -1177,6 +1179,10 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
     expect(preview.items[0].draft?.recordId).toBe("GRP-20261213-2326-01");
     expect(preview.items[0].draft?.evaluator).toBe("chatgpt");
     expect(preview.items[0].draft?.evaluatorModelLabel).toBe("GPT-6.2");
+    expect(preview.items[0].draft?.answeredContent).toBe("部分回答");
+    expect(preview.items[0].draft?.unansweredContent).toBe("互動細節");
+    expect(preview.items[0].draft?.verificationContent).toBe("實際行為紀錄");
+    expect(preview.items[0].draft?.handlingRecommendation).toBe("保留競爭情境");
     expect(preview.items[1].draft?.recordId).toBe("GRP-20261213-2326-02");
     expect(preview.items[1].draft?.questionOrder).toBe(2);
   });

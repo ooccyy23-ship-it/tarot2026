@@ -715,14 +715,22 @@ export function previewAnswerCoverageJsonImport(
       secondaryResearchDirections: resolvedSecondaryDirections,
       researchDirectionCodingSource: resolvedDirectionCodingSource,
       coverageCode: resolvedCoverageCode,
-      answeredContent: typeof obj.answeredContent === "string" ? obj.answeredContent : "",
-      unansweredContent: typeof obj.unansweredContent === "string" ? obj.unansweredContent : "",
+      answeredContent: typeof obj.answeredContent === "string"
+        ? obj.answeredContent
+        : (typeof obj.answered === "string" ? obj.answered : ""),
+      unansweredContent: typeof obj.unansweredContent === "string"
+        ? obj.unansweredContent
+        : (typeof obj.unanswered === "string" ? obj.unanswered : ""),
       limitationReasonCodes: Array.isArray(obj.limitationReasonCodes)
         ? (obj.limitationReasonCodes.filter((v): v is string => typeof v === "string").map((v) => v.trim().toUpperCase()) as AnswerCoverageDraftInput["limitationReasonCodes"])
         : [],
       rationale: typeof obj.rationale === "string" ? obj.rationale : "",
-      verificationContent: typeof obj.verificationContent === "string" ? obj.verificationContent : "",
-      handlingRecommendation: typeof obj.handlingRecommendation === "string" ? obj.handlingRecommendation : "",
+      verificationContent: typeof obj.verificationContent === "string"
+        ? obj.verificationContent
+        : (typeof obj.verification === "string" ? obj.verification : ""),
+      handlingRecommendation: typeof obj.handlingRecommendation === "string"
+        ? obj.handlingRecommendation
+        : (typeof obj.recommendation === "string" ? obj.recommendation : ""),
       reviewStatus: rawReviewStatus
         ? (rawReviewStatus as AnswerCoverageDraftInput["reviewStatus"])
         : undefined,
