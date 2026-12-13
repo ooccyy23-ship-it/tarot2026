@@ -102,6 +102,57 @@ export function normalizeExpectedOrientation(raw: string): TarotOrientation | nu
   return null;
 }
 
+/** 解析題序欄位（支援 questionOrder 及常見外部 AI 別名與 "Q1" / "第1題" 格式） */
+function parseQuestionOrderInput(obj: Record<string, unknown>): number {
+  const candidate =
+    obj.questionOrder
+    ?? obj.position
+    ?? obj.cardOrder
+    ?? obj.slot
+    ?? obj.order
+    ?? obj.questionIndex
+    ?? obj.cardPosition
+    ?? obj.questionNo
+    ?? obj.cardIndex;
+  if (typeof candidate === "number") return candidate;
+  if (typeof candidate === "string") {
+    const trimmed = candidate.trim();
+    const match = trimmed.match(/^(?:[Qq#]|第)?\s*0*([1-5])\s*題?$/);
+    if (match) return Number(match[1]);
+    return Number(trimmed);
+  }
+  return Number.NaN;
+}
+
+/** 標準化評估者身分（例如將 "ChatGPT GPT-6.2" 拆為 evaluator="chatgpt" 與 modelLabel="GPT-6.2"） */
+function normalizeEvaluatorInput(
+  rawEvaluator: string,
+  rawModelLabel: string,
+): { evaluator: string; modelLabel: string } {
+  const trimmed = rawEvaluator.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower === "chatgpt" || lower === "gemini") {
+    return { evaluator: lower, modelLabel: rawModelLabel };
+  }
+  if (/^(?:chatgpt|openai|gpt[\s\-_/0-9])/i.test(trimmed)) {
+    const extracted = trimmed
+      .replace(/^(?:chatgpt|openai)\s*[:\-_/()]*\s*/i, "")
+      .replace(/[)]+$/, "")
+      .trim();
+    return {
+      evaluator: "chatgpt",
+      modelLabel: rawModelLabel || extracted,
+    };
+  }
+  if (/^gemini(?:\b|[\s\-_/0-9])/i.test(trimmed)) {
+    return {
+      evaluator: "gemini",
+      modelLabel: rawModelLabel || trimmed,
+    };
+  }
+  return { evaluator: lower, modelLabel: rawModelLabel };
+}
+
 /** 判斷是否為無題觀測或未指定用途之備用牌（依 AC-X 治理，不納入一般有題評估） */
 export function isNonQuestionedOrSpareSlot(record: ParsedTarotRecord): boolean {
   if (record.recordType === "open_observation") return true;
@@ -325,10 +376,26 @@ export function previewAnswerCoverageJsonImport(
     const rawRecordId = typeof obj.recordId === "string" ? obj.recordId.trim() : "";
     const rawGroupId = pickString("groupId");
     const rawObservationId = pickString("observationId");
-    const rawOrder = typeof obj.questionOrder === "number" ? obj.questionOrder : Number(obj.questionOrder);
+    const rawOrder = parseQuestionOrderInput(obj);
 
-    const rawExpectedCardName = typeof obj.expectedCardName === "string" ? obj.expectedCardName.trim() : "";
-    const rawExpectedOrientation = typeof obj.expectedOrientation === "string" ? obj.expectedOrientation.trim() : "";
+    const rawExpectedCardName = (
+      typeof obj.expectedCardName === "string" && obj.expectedCardName.trim()
+        ? obj.expectedCardName
+        : typeof obj.cardName === "string" && obj.cardName.trim()
+          ? obj.cardName
+          : typeof obj.card === "string"
+            ? obj.card
+            : ""
+    ).trim();
+    const rawExpectedOrientation = (
+      typeof obj.expectedOrientation === "string" && obj.expectedOrientation.trim()
+        ? obj.expectedOrientation
+        : typeof obj.orientation === "string" && obj.orientation.trim()
+          ? obj.orientation
+          : typeof obj.orientationLabel === "string"
+            ? obj.orientationLabel
+            : ""
+    ).trim();
     const normalizedExpectedCardForMatch = rawExpectedCardName ? normalizeTarotCardName(rawExpectedCardName) : null;
     const normalizedExpectedOrientationForMatch = rawExpectedOrientation ? normalizeExpectedOrientation(rawExpectedOrientation) : null;
 
@@ -395,20 +462,24 @@ export function previewAnswerCoverageJsonImport(
         unscopedCandidates = contextRecords.filter((rec) => rec.id === rawRecordId);
       }
 
-      // 免匯出模板相容：在單一題組詳情頁中，若外部 AI JSON 使用自訂群組代碼（如 GRP-YYYYMMDD-HHMM）
-      // 但題序＋牌卡名稱＋正逆位與本頁唯一牌位 100% 核對一致，則自動對應至本頁真實牌位。
-      if (matchingErrors.length === 0 && candidates.length === 0 && Number.isInteger(rawOrder)) {
+      // 免匯出模板相容：在單一題組詳情頁中，若外部 AI JSON 使用自訂群組代碼（如 OBS-YYYYMMDD-HHMM）
+      // 但題序＋牌卡名稱＋正逆位（或單組內唯一牌卡＋正逆位）與本頁唯一牌位 100% 核對一致，則自動對應至本頁真實牌位。
+      if (matchingErrors.length === 0 && candidates.length === 0) {
         const distinctScopedGroups = new Set(scopedRecords.map((rec) => `${rec.archiveSetId ?? "main"}::${rec.groupId}`));
         if (distinctScopedGroups.size === 1) {
-          const verifiedByCard = scopedRecords.filter(
-            (rec) => rec.questionOrder === rawOrder && matchesExpectedCardAndOrientation(rec),
-          );
+          const verifiedByCard = Number.isInteger(rawOrder)
+            ? scopedRecords.filter(
+                (rec) => rec.questionOrder === rawOrder && matchesExpectedCardAndOrientation(rec),
+              )
+            : (normalizedExpectedCardForMatch && normalizedExpectedOrientationForMatch
+                ? scopedRecords.filter((rec) => matchesExpectedCardAndOrientation(rec))
+                : []);
           if (verifiedByCard.length === 1) {
             candidates = verifiedByCard;
             const extTag = rawGroupId || rawObservationId;
-            if (extTag) {
+            if (extTag || !Number.isInteger(rawOrder)) {
               warnings.push(
-                `外部群組代碼（${extTag}）與系統內部代碼不同，已依本頁 Q${rawOrder} 牌卡與正逆位完整核對自動對應。`,
+                `外部紀錄代碼${extTag ? `（${extTag}）` : ""}已依本頁 Q${verifiedByCard[0].questionOrder} 牌卡與正逆位完整核對自動對應。`,
               );
             }
           }
@@ -614,6 +685,7 @@ export function previewAnswerCoverageJsonImport(
       : "";
     const rawEvaluator = pickString("evaluator");
     const rawEvaluatorModelLabel = pickString("evaluatorModelLabel");
+    const normalizedEval = normalizeEvaluatorInput(rawEvaluator, rawEvaluatorModelLabel);
     const rawRuleVersion = pickString("ruleVersion");
     const rawAssessedAt = pickString("assessedAt", "assessmentDate");
     const resolvedCoverageCode = (typeof obj.coverageCode === "string" ? obj.coverageCode.trim().toUpperCase() : "") as AnswerCoverageDraftInput["coverageCode"];
@@ -664,8 +736,8 @@ export function previewAnswerCoverageJsonImport(
         rawAssessmentStage === "STANDARD_NEW_OBSERVATION" || rawAssessmentStage === "POST_HOC"
           ? rawAssessmentStage
           : (resolvedArchiveSetId ? "POST_HOC" : "STANDARD_NEW_OBSERVATION"),
-      evaluator: rawEvaluator.toLowerCase() as AnswerCoverageEvaluator,
-      evaluatorModelLabel: rawEvaluatorModelLabel || undefined,
+      evaluator: normalizedEval.evaluator as AnswerCoverageEvaluator,
+      evaluatorModelLabel: normalizedEval.modelLabel || undefined,
       ruleVersion: rawRuleVersion || AC_RULE_VERSION,
       revisionNote: typeof obj.revisionNote === "string" ? obj.revisionNote : undefined,
       assessedAt: rawAssessedAt || undefined,

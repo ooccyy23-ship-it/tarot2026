@@ -1123,4 +1123,61 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
     expect(geminiView.byResearchDirection.some((row) => row.key === "D06")).toBe(true);
     expect(geminiView.byResearchDirection.some((row) => row.key === "UNCLASSIFIED")).toBe(false);
   });
+
+  it("normalizes combined evaluator labels (e.g. 'ChatGPT GPT-6.2') and questionOrder/card aliases on single-group direct import", () => {
+    const rec1 = makeRecord({
+      id: "GRP-20261213-2326-01",
+      groupId: "GRP-20261213-2326",
+      questionOrder: 1,
+      cardName: "權杖1",
+      normalizedCardName: "權杖1",
+      orientation: "upright",
+      orientationLabel: "正位",
+    });
+    const rec2 = makeRecord({
+      id: "GRP-20261213-2326-02",
+      groupId: "GRP-20261213-2326",
+      questionOrder: 2,
+      cardName: "寶劍侍者",
+      normalizedCardName: "寶劍侍者",
+      orientation: "reversed",
+      orientationLabel: "逆位",
+    });
+
+    const preview = previewAnswerCoverageJsonImport(JSON.stringify({
+      observationId: "OBS-20261213-2326",
+      evaluator: "ChatGPT GPT-6.2",
+      primaryResearchDirection: "D01",
+      secondaryResearchDirections: ["D03", "D09", "D11"],
+      assessments: [
+        {
+          position: "Q1",
+          cardName: "權杖1",
+          orientation: "正位",
+          coverageCode: "AC-P",
+          answeredContent: "部分回答",
+          unansweredContent: "互動細節",
+          limitationReasonCodes: ["AR04"],
+          rationale: "部分涵蓋",
+        },
+        {
+          cardName: "寶劍侍者",
+          orientation: "reversed",
+          coverageCode: "AC-F",
+          answeredContent: "完整回答",
+          unansweredContent: "",
+          limitationReasonCodes: [],
+          rationale: "完整涵蓋",
+        },
+      ],
+    }), [rec1, rec2]);
+
+    expect(preview.hasBlockingErrors).toBe(false);
+    expect(preview.counts.newInitial).toBe(2);
+    expect(preview.items[0].draft?.recordId).toBe("GRP-20261213-2326-01");
+    expect(preview.items[0].draft?.evaluator).toBe("chatgpt");
+    expect(preview.items[0].draft?.evaluatorModelLabel).toBe("GPT-6.2");
+    expect(preview.items[1].draft?.recordId).toBe("GRP-20261213-2326-02");
+    expect(preview.items[1].draft?.questionOrder).toBe(2);
+  });
 });
