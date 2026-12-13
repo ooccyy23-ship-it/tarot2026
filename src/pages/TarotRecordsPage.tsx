@@ -930,7 +930,7 @@ export function TarotRecordsPage() {
                           className={`records-copy-seg-btn${copiedKey === `${groupId}:full` ? " is-copied" : ""}`}
                           type="button"
                           title="複製完整題組與正逆位（偉特用）"
-                          onClick={() => void copyGroupText(groupId, groupRecords, true)}
+                          onClick={() => void copyGroupText(groupId, fullGroupForAc, true)}
                         >
                           {copiedKey === `${groupId}:full` ? "✓ 已複製" : "偉特"}
                         </button>
@@ -938,7 +938,7 @@ export function TarotRecordsPage() {
                           className={`records-copy-seg-btn${copiedKey === `${groupId}:thoth` ? " is-copied" : ""}`}
                           type="button"
                           title="複製純題組與牌名，去除正逆位（托特用）"
-                          onClick={() => void copyGroupText(groupId, groupRecords, false)}
+                          onClick={() => void copyGroupText(groupId, fullGroupForAc, false)}
                         >
                           {copiedKey === `${groupId}:thoth` ? "✓ 已複製" : "托特"}
                         </button>
