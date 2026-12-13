@@ -4,17 +4,15 @@ import type { AnswerCoverageAssessment } from "../types/answerCoverage";
 import {
   buildGroupAnswerCoverageJsonTemplate,
   commitAnswerCoverageJsonImport,
-  downloadAnswerCoverageJson,
   previewAnswerCoverageJsonImport,
 } from "../logic/answerCoverageJson";
-import { listAnswerCoverageAssessments } from "../storage/answerCoverageStorage";
 import { syncAnswerCoverageWithCloud } from "../storage/answerCoverageCloudSync";
 
 type Props = {
   open: boolean;
   mode?: "group" | "global";
   groupRecords: ReadonlyArray<ParsedTarotRecord>;
-  groupAssessments: ReadonlyArray<AnswerCoverageAssessment>;
+  groupAssessments?: ReadonlyArray<AnswerCoverageAssessment>;
   onClose: () => void;
   onImported: () => void;
 };
@@ -23,7 +21,6 @@ export function GroupAnswerCoverageJsonModal({
   open,
   mode = "group",
   groupRecords,
-  groupAssessments,
   onClose,
   onImported,
 }: Props) {
@@ -40,8 +37,6 @@ export function GroupAnswerCoverageJsonModal({
   if (!open) return null;
 
   const isGlobalMode = mode === "global";
-  const first = groupRecords[0];
-  const groupId = first?.groupId ?? "group";
   const distinctGroupCount = isGlobalMode
     ? new Set(groupRecords.map((rec) => `${rec.archiveSetId ?? "main"}::${rec.groupId}`)).size
     : 1;
@@ -83,11 +78,6 @@ export function GroupAnswerCoverageJsonModal({
     onImported();
   };
 
-  const handleExportGroup = () => {
-    downloadAnswerCoverageJson(groupAssessments, groupId);
-    setStatusMessage(`已匯出本組 AC JSON（${groupAssessments.length} 筆）。`);
-  };
-
   const handleSyncCloud = async () => {
     if (syncingCloud) return;
     setSyncingCloud(true);
@@ -108,22 +98,16 @@ export function GroupAnswerCoverageJsonModal({
     }
   };
 
-  const handleExportAll = () => {
-    const all = listAnswerCoverageAssessments();
-    downloadAnswerCoverageJson(all, "all");
-    setStatusMessage(`已匯出本機全部 AC JSON（${all.length} 筆）。`);
-  };
-
   return (
-    <section className="panel ac-json-drawer" aria-label="AC JSON 批次匯入與匯出">
+    <section className="panel ac-json-drawer" aria-label="AC JSON 批次匯入">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">AC Draft 0.1 · Local Append-Only JSON</p>
-          <h3>{isGlobalMode ? "全庫回答涵蓋（AC）JSON 批次匯入與匯出" : "回答涵蓋（AC）JSON 批次匯入與匯出"}</h3>
+          <p className="eyebrow">AC Draft 0.1 · Cloud Append-Only JSON</p>
+          <h3>{isGlobalMode ? "全庫回答涵蓋（AC）JSON 批次匯入" : "回答涵蓋（AC）JSON 批次匯入"}</h3>
           <p>
             {isGlobalMode
-              ? `可直接上傳「匯出全部本機 AC JSON」或多題組評估檔，自動與目前已載入的 ${distinctGroupCount} 組（${groupRecords.length} 張牌位）原始觀測核對；重複內容具冪等性，絕不覆寫首評或原始紀錄。`
-              : "免匯出模板，可直接貼上或上傳 ChatGPT／Gemini 輸出的結構化 AC JSON（系統自動依題序、牌卡與正逆位核對對應）；重複匯入相同內容具冪等性，絕不覆寫首次評估或原始觀測紀錄。"}
+              ? `可直接貼上或上傳多題組 AC 評估檔，自動與目前已載入的 ${distinctGroupCount} 組（${groupRecords.length} 張牌位）原始觀測核對；重複內容具冪等性，絕不覆寫首評或原始紀錄。完整資料含 AC 匯出請統一由「抽牌資料庫 → 匯出 JSON」下載。`
+              : "免匯出模板，可直接貼上或上傳 ChatGPT／Gemini 輸出的結構化 AC JSON（系統自動依題序、牌卡與正逆位核對對應）；重複匯入相同內容具冪等性，絕不覆寫首次評估或原始觀測紀錄。完整資料含 AC 匯出請統一由「抽牌資料庫 → 匯出 JSON」下載。"}
           </p>
         </div>
         <button type="button" className="ghost-button compact-button" onClick={onClose}>關閉</button>
@@ -131,18 +115,10 @@ export function GroupAnswerCoverageJsonModal({
 
       <div className="ac-json-actions-row">
         {!isGlobalMode ? (
-          <>
-            <button type="button" className="secondary-button compact-button" onClick={() => void copyGroupTemplate()}>
-              {copiedTemplate ? `已複製本組 ${groupRecords.length} 題 JSON 模板` : `複製本組 ${groupRecords.length} 題 AC JSON 模板`}
-            </button>
-            <button type="button" className="secondary-button compact-button" disabled={groupAssessments.length === 0} onClick={handleExportGroup}>
-              匯出本組 AC JSON（{groupAssessments.length}）
-            </button>
-          </>
+          <button type="button" className="secondary-button compact-button" onClick={() => void copyGroupTemplate()}>
+            {copiedTemplate ? `已複製本組 ${groupRecords.length} 題 JSON 模板` : `複製本組 ${groupRecords.length} 題 AC JSON 模板`}
+          </button>
         ) : null}
-        <button type="button" className="ghost-button compact-button" onClick={handleExportAll}>
-          匯出全部本機 AC JSON{isGlobalMode ? `（${groupAssessments.length}）` : ""}
-        </button>
         <button
           type="button"
           className="ghost-button compact-button"
