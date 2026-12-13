@@ -10450,3 +10450,160 @@ a.draw-mode-seg-btn {
   border-bottom: 0;
   padding-bottom: 0;
 }
+
+.records-observation-subline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.72rem;
+  color: #7b8aa8;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-observation-subline small {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.71rem;
+  color: #7b8aa8;
+}
+
+/* Style A 3D Primary Research Direction Pill on Records List */
+.records-primary-dir-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+  background: linear-gradient(180deg, rgba(248, 227, 160, 0.22) 0%, rgba(196, 148, 52, 0.14) 100%);
+  border: 1px solid rgba(253, 230, 138, 0.48);
+  color: #fef3c7;
+  box-shadow: inset 0 1px 0 rgba(255, 251, 235, 0.36), 0 2px 6px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+}
+
+.records-primary-dir-pill .k {
+  color: #fde68a;
+  font-weight: 800;
+}
+
+.records-primary-dir-pill .sep {
+  opacity: 0.45;
+}
+
+/* Harmonized Midnight × Champagne Gold Grouped Action Toolbar */
+.records-copy-seg {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(11, 17, 34, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.records-copy-seg-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #98a4be;
+  background: rgba(21, 31, 54, 0.78);
+  border-right: 1px solid rgba(148, 163, 184, 0.16);
+  user-select: none;
+}
+
+.records-copy-seg-btn {
+  border: 0;
+  background: transparent;
+  color: #f3ede0;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+  white-space: nowrap;
+}
+
+.records-copy-seg-btn + .records-copy-seg-btn {
+  border-left: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.records-copy-seg-btn:hover {
+  background: rgba(219, 185, 119, 0.15);
+  color: #fde68a;
+}
+
+.records-copy-seg-btn.is-ac:hover {
+  background: rgba(45, 212, 191, 0.14);
+  color: #5eead4;
+}
+
+.records-copy-seg-btn.is-copied {
+  background: rgba(45, 212, 191, 0.18);
+  color: #5eead4;
+}
+
+.records-detail-btn {
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  background: rgba(219, 185, 119, 0.12);
+  border: 1px solid rgba(219, 185, 119, 0.34);
+  color: #fde68a;
+  transition: background-color 140ms ease, border-color 140ms ease;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+}
+
+.records-detail-btn:hover {
+  background: rgba(219, 185, 119, 0.22);
+  border-color: rgba(253, 230, 138, 0.56);
+}
+
+.records-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: rgba(21, 31, 54, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #98a4be;
+  transition: all 140ms ease;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.records-icon-btn:hover:not(:disabled) {
+  border-color: rgba(219, 185, 119, 0.45);
+  color: #fde68a;
+  background: rgba(219, 185, 119, 0.1);
+}
+
+.records-icon-btn.is-danger:hover:not(:disabled) {
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.48);
+  background: rgba(244, 63, 94, 0.14);
+}
+
+.records-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.records-chev {
+  transition: transform 160ms ease;
+}
+
+.records-icon-btn.is-open .records-chev {
+  transform: rotate(180deg);
+}

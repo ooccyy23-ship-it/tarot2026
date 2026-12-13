@@ -59,6 +59,11 @@ import {
   summarizeGroupAcStatus,
   type GroupAcCompletionStatus,
 } from "../features/answerCoverage/logic/answerCoverageMetrics";
+import { buildGroupAnswerCoverageJsonTemplate } from "../features/answerCoverage/logic/answerCoverageJson";
+import {
+  RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
+  type RntcResearchDirectionCode,
+} from "../features/answerCoverage/types/answerCoverage";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
 import { listSelfReflectionSupplements } from "../features/selfReflection/storage/selfReflectionStorage";
 import { ArchiveManagerPanel } from "../features/archive/components/ArchiveManagerPanel";
@@ -114,12 +119,18 @@ export function TarotRecordsPage() {
   const [acStatusFilter, setAcStatusFilter] = useState<GroupAcCompletionStatus | "">("");
   const [acAssessments, setAcAssessments] = useState(() => listAnswerCoverageAssessments());
   const [copiedKey, setCopiedKey] = useState("");
-  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set());
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
   const copyResetTimer = useRef<number | null>(null);
 
   useEffect(() => () => {
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
   }, []);
+
+  const flashCopiedKey = (key: string) => {
+    setCopiedKey(key);
+    if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
+    copyResetTimer.current = window.setTimeout(() => setCopiedKey(""), 1600);
+  };
 
   const copyGroupText = async (
     groupId: string,
@@ -133,19 +144,39 @@ export function TarotRecordsPage() {
       setError("無法複製到剪貼簿，請確認瀏覽器剪貼簿權限。");
       return;
     }
-    setCopiedKey(`${groupId}:${includeOrientation ? "full" : "plain"}`);
-    if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
-    copyResetTimer.current = window.setTimeout(() => setCopiedKey(""), 1600);
+    flashCopiedKey(`${groupId}:${includeOrientation ? "full" : "thoth"}`);
   };
 
-  const toggleGroupCollapse = (groupId: string) => {
-    setCollapsedGroupIds((current) => {
+  const copyGroupAcTemplate = async (groupId: string, groupRecords: ParsedTarotRecord[]) => {
+    setError("");
+    const sorted = [...groupRecords].sort((a, b) => a.questionOrder - b.questionOrder);
+    const template = buildGroupAnswerCoverageJsonTemplate(sorted);
+    const copied = await copyPlainTextToClipboard(JSON.stringify(template, null, 2));
+    if (!copied) {
+      setError("無法複製 AC JSON 模板，請確認瀏覽器剪貼簿權限。");
+      return;
+    }
+    flashCopiedKey(`${groupId}:ac`);
+  };
+
+  const toggleGroupExpand = (groupId: string) => {
+    setExpandedGroupIds((current) => {
       const next = new Set(current);
       if (next.has(groupId)) next.delete(groupId);
       else next.add(groupId);
       return next;
     });
   };
+
+  const acPrimaryDirectionByGroupId = useMemo(() => {
+    const map = new Map<string, RntcResearchDirectionCode>();
+    for (const item of acAssessments) {
+      if (item.primaryResearchDirection) {
+        map.set(item.groupId, item.primaryResearchDirection);
+      }
+    }
+    return map;
+  }, [acAssessments]);
 
   useEffect(() => {
     const service = getTarotRecordService();
@@ -800,21 +831,21 @@ export function TarotRecordsPage() {
         ) : (
           <div className="records-observation-list">
             {groupedPageRecords.length > 0 ? (() => {
-              const allCollapsed = groupedPageRecords.every(({ groupId }) => collapsedGroupIds.has(groupId));
+              const allExpanded = groupedPageRecords.every(({ groupId }) => expandedGroupIds.has(groupId));
               return (
                 <div className="records-list-collapse-bar">
                   <button
                     type="button"
                     className="ghost-button compact-button"
                     onClick={() => {
-                      if (allCollapsed) {
-                        setCollapsedGroupIds((current) => {
+                      if (allExpanded) {
+                        setExpandedGroupIds((current) => {
                           const next = new Set(current);
                           groupedPageRecords.forEach(({ groupId }) => next.delete(groupId));
                           return next;
                         });
                       } else {
-                        setCollapsedGroupIds((current) => {
+                        setExpandedGroupIds((current) => {
                           const next = new Set(current);
                           groupedPageRecords.forEach(({ groupId }) => next.add(groupId));
                           return next;
@@ -822,7 +853,7 @@ export function TarotRecordsPage() {
                       }
                     }}
                   >
-                    {allCollapsed ? "▾ 展開本頁全部題組" : "▴ 收合本頁全部題組"}
+                    {allExpanded ? "▴ 收合本頁全部題組" : "▾ 展開本頁全部題組"}
                   </button>
                 </div>
               );
@@ -835,7 +866,16 @@ export function TarotRecordsPage() {
               const detailHash = buildRecordDetailHash(groupId, buildRecordsHash(filters, containedCardNames));
               const fullGroupForAc = fullGroupRecordsByGroupId.get(groupId) ?? groupRecords;
               const acStatus = summarizeGroupAcStatus(fullGroupForAc, acSlotEvaluatorMap);
-              const isCollapsed = collapsedGroupIds.has(groupId);
+              const isExpanded = expandedGroupIds.has(groupId);
+              const isCollapsed = !isExpanded;
+              const primaryDir = !isOpenObservation
+                ? ((summary.primaryResearchDirection as RntcResearchDirectionCode | null | undefined)
+                  ?? acPrimaryDirectionByGroupId.get(groupId)
+                  ?? null)
+                : null;
+              const primaryDirName = primaryDir
+                ? (RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[primaryDir] ?? "").replace(/^\d{2}\s+/, "")
+                : "";
               return (
                 <article
                   className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}${isCollapsed ? " is-collapsed" : ""}`}
@@ -854,42 +894,82 @@ export function TarotRecordsPage() {
                         >
                           {acStatus.label}
                         </a>
-                        <span>{formatDateForDisplay(summary.observationDate)}</span>
-                        <span>{summary.observationTime}</span>
+                        {primaryDir ? (
+                          <span className="records-primary-dir-pill" title={`主要研究面向：${primaryDir} ${primaryDirName}`}>
+                            <span className="k">主</span>
+                            <span className="sep">｜</span>
+                            <span>{primaryDir} {primaryDirName}</span>
+                          </span>
+                        ) : null}
                       </div>
                       <h3 title={observationTitle}>{observationTitle}</h3>
-                      {!isOpenObservation ? <small title={groupId}>{groupId}</small> : null}
+                      <div className="records-observation-subline">
+                        {!isOpenObservation ? <small title={groupId}>{groupId}</small> : null}
+                        {!isOpenObservation ? <span aria-hidden="true">·</span> : null}
+                        <span>{formatDateForDisplay(summary.observationDate)}　{summary.observationTime}</span>
+                      </div>
                     </div>
                     <div className="records-group-actions">
-                      <button
-                        className="compact-button ghost-button"
-                        type="button"
-                        aria-expanded={!isCollapsed}
-                        onClick={() => toggleGroupCollapse(groupId)}
+                      <div className="records-copy-seg" role="group" aria-label="快速複製">
+                        <span className="records-copy-seg-label">複製</span>
+                        <button
+                          className={`records-copy-seg-btn${copiedKey === `${groupId}:full` ? " is-copied" : ""}`}
+                          type="button"
+                          title="複製完整題組與正逆位（偉特用）"
+                          onClick={() => void copyGroupText(groupId, groupRecords, true)}
+                        >
+                          {copiedKey === `${groupId}:full` ? "✓ 已複製" : "偉特"}
+                        </button>
+                        <button
+                          className={`records-copy-seg-btn${copiedKey === `${groupId}:thoth` ? " is-copied" : ""}`}
+                          type="button"
+                          title="複製純題組與牌名，去除正逆位（托特用）"
+                          onClick={() => void copyGroupText(groupId, groupRecords, false)}
+                        >
+                          {copiedKey === `${groupId}:thoth` ? "✓ 已複製" : "托特"}
+                        </button>
+                        <button
+                          className={`records-copy-seg-btn is-ac${copiedKey === `${groupId}:ac` ? " is-copied" : ""}`}
+                          type="button"
+                          title="直接複製本組 AC Draft 0.1 JSON 模板"
+                          onClick={() => void copyGroupAcTemplate(groupId, fullGroupForAc)}
+                        >
+                          {copiedKey === `${groupId}:ac` ? "✓ 已複製" : "AC 模板"}
+                        </button>
+                      </div>
+                      <a
+                        className="records-detail-btn"
+                        href={detailHash}
+                        onClick={markDetailNavigation}
                       >
-                        {isCollapsed ? "展開 ▾" : "收合 ▴"}
-                      </button>
-                      <button
-                        className={`compact-button secondary-button records-copy-button${copiedKey === `${groupId}:full` ? " is-copied" : ""}`}
-                        type="button"
-                        onClick={() => void copyGroupText(groupId, groupRecords, true)}
-                      >
-                        {copiedKey === `${groupId}:full` ? "已複製" : "複製"}
-                      </button>
-                      <button
-                        className={`compact-button secondary-button records-copy-button${copiedKey === `${groupId}:plain` ? " is-copied" : ""}`}
-                        type="button"
-                        title="複製純題組與牌名（不含正逆位，方便直接貼給托特塔羅）"
-                        onClick={() => void copyGroupText(groupId, groupRecords, false)}
-                      >
-                        {copiedKey === `${groupId}:plain` ? "已複製" : "無正逆複製"}
-                      </button>
-                      <a className="compact-button secondary-button button-link" href={detailHash} onClick={markDetailNavigation}>
-                        {isOpenObservation ? "查看觀測" : "查看題組"}
+                        詳情
                       </a>
+                      <button
+                        className={`records-icon-btn${isExpanded ? " is-open" : ""}`}
+                        type="button"
+                        aria-expanded={isExpanded}
+                        title={isExpanded ? "收合牌卡內容" : "展開牌卡內容"}
+                        aria-label={isExpanded ? "收合牌卡內容" : "展開牌卡內容"}
+                        onClick={() => toggleGroupExpand(groupId)}
+                      >
+                        <svg className="records-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
                       {!isArchivedReadOnly ? (
-                        <button className="compact-button danger-button" type="button" disabled={Boolean(busyRecordId)} onClick={() => void deleteGroup(summary)}>
-                          {isOpenObservation ? "刪除觀測" : "刪除題組"}
+                        <button
+                          className="records-icon-btn is-danger"
+                          type="button"
+                          disabled={Boolean(busyRecordId)}
+                          title={isOpenObservation ? "刪除觀測" : "刪除題組"}
+                          aria-label={isOpenObservation ? "刪除觀測" : "刪除題組"}
+                          onClick={() => void deleteGroup(summary)}
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4h8v2" />
+                            <path d="M19 6l-1 14H6L5 6" />
+                          </svg>
                         </button>
                       ) : null}
                     </div>

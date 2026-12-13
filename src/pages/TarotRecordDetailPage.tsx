@@ -172,21 +172,25 @@ export function TarotRecordDetailPage() {
         </div>
         {records.length > 0 ? (
           <div className="detail-top-actions">
-            <button
-              className={`detail-tool-btn is-gold${copiedMode === "full" ? " is-copied" : ""}`}
-              type="button"
-              onClick={() => void copyGroupText(true)}
-            >
-              {copiedMode === "full" ? "✓ 已複製" : "複製題組"}
-            </button>
-            <button
-              className={`detail-tool-btn${copiedMode === "plain" ? " is-copied" : ""}`}
-              type="button"
-              title="複製純題組與牌名（不含正逆位，方便直接貼給托特塔羅）"
-              onClick={() => void copyGroupText(false)}
-            >
-              {copiedMode === "plain" ? "✓ 已複製" : "無正逆複製"}
-            </button>
+            <div className="records-copy-seg" role="group" aria-label="快速複製">
+              <span className="records-copy-seg-label">複製</span>
+              <button
+                className={`records-copy-seg-btn${copiedMode === "full" ? " is-copied" : ""}`}
+                type="button"
+                title="複製完整題組與正逆位（偉特用）"
+                onClick={() => void copyGroupText(true)}
+              >
+                {copiedMode === "full" ? "✓ 已複製" : "偉特"}
+              </button>
+              <button
+                className={`records-copy-seg-btn${copiedMode === "plain" ? " is-copied" : ""}`}
+                type="button"
+                title="複製純題組與牌名，去除正逆位（托特用）"
+                onClick={() => void copyGroupText(false)}
+              >
+                {copiedMode === "plain" ? "✓ 已複製" : "托特"}
+              </button>
+            </div>
             <button
               className={`detail-tool-btn${acJsonOpen ? " is-active" : ""}`}
               type="button"
