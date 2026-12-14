@@ -83,12 +83,11 @@ export function GroupAnswerCoverageJsonModal({
     if (!preview || !preview.validJson || preview.hasBlockingErrors) return;
     const result = commitAnswerCoverageJsonImport(preview);
     if (result.blocked) return;
-    setStatusMessage(
-      `✓ 匯入完成：新增首評 ${result.createdInitial} 筆、追加修訂 ${result.appendedRevision} 筆、冪等略過 ${result.duplicateSkipped} 筆（已自動同步雲端）。`,
-    );
     setRawJson("");
     setPasteError("");
+    setStatusMessage("");
     onImported();
+    onClose();
   };
 
   const renderCommitButton = () => {
@@ -101,9 +100,9 @@ export function GroupAnswerCoverageJsonModal({
         onClick={handleCommitImport}
       >
         {preview.hasBlockingErrors
-          ? `已阻擋寫入（${preview.counts.errors} 筆錯誤）`
+          ? `已阻擋（${preview.counts.errors} 錯）`
           : writableCount === 0
-            ? "內容已存在（無新項目）"
+            ? "內容已存在"
             : `✦ 確認寫入（${writableCount} 筆）`}
       </button>
     );
@@ -119,6 +118,7 @@ export function GroupAnswerCoverageJsonModal({
           </span>
         </div>
         <div className="ac-compact-tools">
+          {renderCommitButton()}
           <button
             type="button"
             className="ac-compact-btn is-gold"
@@ -220,10 +220,6 @@ export function GroupAnswerCoverageJsonModal({
                     </li>
                   ))}
                 </ul>
-
-                <div className="ac-compact-diag-foot">
-                  {renderCommitButton()}
-                </div>
               </>
             )}
           </div>
@@ -247,7 +243,6 @@ export function GroupAnswerCoverageJsonModal({
               <span className="is-muted">免匯出模板，貼上即自動核對並寫入雲端（具冪等性，不覆寫首評）</span>
             )}
           </div>
-          {renderCommitButton()}
         </div>
       ) : null}
     </section>
