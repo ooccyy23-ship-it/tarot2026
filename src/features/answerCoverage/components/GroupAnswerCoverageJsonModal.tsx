@@ -1,12 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 import type { AnswerCoverageAssessment } from "../types/answerCoverage";
 import {
-  buildGroupAnswerCoverageJsonTemplate,
   commitAnswerCoverageJsonImport,
   previewAnswerCoverageJsonImport,
 } from "../logic/answerCoverageJson";
-import { syncAnswerCoverageWithCloud } from "../storage/answerCoverageCloudSync";
 
 type Props = {
   open: boolean;
@@ -26,8 +24,8 @@ export function GroupAnswerCoverageJsonModal({
 }: Props) {
   const [rawJson, setRawJson] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
-  const [copiedTemplate, setCopiedTemplate] = useState(false);
-  const [syncingCloud, setSyncingCloud] = useState(false);
+  const [pasteError, setPasteError] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const preview = useMemo(() => {
     if (!rawJson.trim()) return null;
@@ -46,25 +44,39 @@ export function GroupAnswerCoverageJsonModal({
     && Boolean(preview?.items.some((item) => item.errors.some((err) => err.includes("找不到對應的原始觀測牌位"))))
     && (preview?.items.length ?? 0) > groupRecords.length;
 
-  const copyGroupTemplate = async () => {
-    const template = buildGroupAnswerCoverageJsonTemplate(groupRecords);
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(template, null, 2));
-      setCopiedTemplate(true);
-      window.setTimeout(() => setCopiedTemplate(false), 1800);
-    } catch {
-      setStatusMessage("無法自動複製模板，請檢查瀏覽器剪貼簿權限。");
-    }
-  };
+  const hasDiagnostics = Boolean(
+    preview && (
+      !preview.validJson
+      || preview.hasBlockingErrors
+      || preview.missingDirectionCount > 0
+      || preview.unverifiedCardCount > 0
+      || preview.items.some((item) => item.errors.length > 0 || item.warnings.length > 0)
+    ),
+  );
 
-  const handleFileUpload = (file: File | undefined) => {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setRawJson(typeof reader.result === "string" ? reader.result : "");
-      setStatusMessage("");
-    };
-    reader.readAsText(file, "utf-8");
+  const writableCount = preview?.validJson
+    ? preview.counts.newInitial + preview.counts.appendRevision
+    : 0;
+
+  const handlePasteClipboard = async () => {
+    setPasteError("");
+    setStatusMessage("");
+    try {
+      if (!navigator.clipboard?.readText) {
+        setPasteError("瀏覽器不支援一鍵讀取剪貼簿，請於輸入框按 Ctrl+V 貼上。");
+        textareaRef.current?.focus();
+        return;
+      }
+      const clip = await navigator.clipboard.readText();
+      if (!clip.trim()) {
+        setPasteError("剪貼簿目前沒有文字內容。");
+        return;
+      }
+      setRawJson(clip);
+    } catch {
+      setPasteError("瀏覽器未授權直接讀取剪貼簿，請於輸入框按 Ctrl+V 貼上。");
+      textareaRef.current?.focus();
+    }
   };
 
   const handleCommitImport = () => {
@@ -72,149 +84,171 @@ export function GroupAnswerCoverageJsonModal({
     const result = commitAnswerCoverageJsonImport(preview);
     if (result.blocked) return;
     setStatusMessage(
-      `匯入完成：新增首評 ${result.createdInitial} 筆、追加修訂 ${result.appendedRevision} 筆、冪等略過 ${result.duplicateSkipped} 筆。`,
+      `✓ 匯入完成：新增首評 ${result.createdInitial} 筆、追加修訂 ${result.appendedRevision} 筆、冪等略過 ${result.duplicateSkipped} 筆（已自動同步雲端）。`,
     );
     setRawJson("");
+    setPasteError("");
     onImported();
   };
 
-  const handleSyncCloud = async () => {
-    if (syncingCloud) return;
-    setSyncingCloud(true);
-    try {
-      const result = await syncAnswerCoverageWithCloud();
-      if (result.status === "synced") {
-        setStatusMessage(
-          `雲端同步完成：拉取 ${result.pulled} 筆、補傳 ${result.pushed} 筆，目前共 ${result.total} 筆 AC 評估。`,
-        );
-        onImported();
-      } else if (result.status === "rules_required") {
-        setStatusMessage("雲端同步權限尚未啟用：請至 Firebase Console 發布最新版 firestore.rules。");
-      } else {
-        setStatusMessage(`雲端同步暫時無法連線：${result.message}`);
-      }
-    } finally {
-      setSyncingCloud(false);
-    }
+  const renderCommitButton = () => {
+    if (!preview || !preview.validJson) return null;
+    return (
+      <button
+        type="button"
+        className="ac-compact-commit-btn"
+        disabled={preview.hasBlockingErrors || writableCount === 0}
+        onClick={handleCommitImport}
+      >
+        {preview.hasBlockingErrors
+          ? `已阻擋寫入（${preview.counts.errors} 筆錯誤）`
+          : writableCount === 0
+            ? "內容已存在（無新項目）"
+            : `✦ 確認寫入（${writableCount} 筆）`}
+      </button>
+    );
   };
 
   return (
-    <section className="panel ac-json-drawer" aria-label="AC JSON 批次匯入">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">AC Draft 0.1 · Cloud Append-Only JSON</p>
-          <h3>{isGlobalMode ? "全庫回答涵蓋（AC）JSON 批次匯入" : "回答涵蓋（AC）JSON 批次匯入"}</h3>
-          <p>
-            {isGlobalMode
-              ? `可直接貼上或上傳多題組 AC 評估檔，自動與目前已載入的 ${distinctGroupCount} 組（${groupRecords.length} 張牌位）原始觀測核對；重複內容具冪等性，絕不覆寫首評或原始紀錄。完整資料含 AC 匯出請統一由「抽牌資料庫 → 匯出 JSON」下載。`
-              : "免匯出模板，可直接貼上或上傳 ChatGPT／Gemini 輸出的結構化 AC JSON（系統自動依題序、牌卡與正逆位核對對應）；重複匯入相同內容具冪等性，絕不覆寫首次評估或原始觀測紀錄。完整資料含 AC 匯出請統一由「抽牌資料庫 → 匯出 JSON」下載。"}
-          </p>
+    <section className="ac-compact-drawer" aria-label="AC JSON 批次匯入">
+      <div className="ac-compact-head">
+        <div className="ac-compact-title">
+          <span>✦ {isGlobalMode ? "全庫 AC JSON 批次匯入" : "AC JSON 批次匯入"}</span>
+          <span className="ac-compact-chip">
+            {isGlobalMode ? `核對全庫 ${distinctGroupCount} 組` : `自動核對 ${groupRecords.length} 題`}
+          </span>
         </div>
-        <button type="button" className="ghost-button compact-button" onClick={onClose}>關閉</button>
+        <div className="ac-compact-tools">
+          <button
+            type="button"
+            className="ac-compact-btn is-gold"
+            onClick={() => void handlePasteClipboard()}
+          >
+            📋 貼上剪貼簿
+          </button>
+          {rawJson.trim() ? (
+            <button
+              type="button"
+              className="ac-compact-btn"
+              onClick={() => {
+                setRawJson("");
+                setPasteError("");
+                setStatusMessage("");
+              }}
+            >
+              清空
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="ac-compact-btn is-close"
+            title="關閉"
+            aria-label="關閉 AC JSON 匯入"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
-      <div className="ac-json-actions-row">
-        {!isGlobalMode ? (
-          <button type="button" className="secondary-button compact-button" onClick={() => void copyGroupTemplate()}>
-            {copiedTemplate ? `已複製本組 ${groupRecords.length} 題 JSON 模板` : `複製本組 ${groupRecords.length} 題 AC JSON 模板`}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="ghost-button compact-button"
-          disabled={syncingCloud}
-          onClick={() => void handleSyncCloud()}
-        >
-          {syncingCloud ? "雲端同步中…" : "↻ 立即同步雲端"}
-        </button>
-        <label className="ac-file-upload-btn">
-          <span>上傳 .json 檔</span>
-          <input
-            type="file"
-            accept=".json,application/json"
+      {pasteError ? <p className="ac-compact-msg is-error" role="alert">{pasteError}</p> : null}
+      {statusMessage ? <p className="ac-compact-msg is-success" role="status">{statusMessage}</p> : null}
+
+      <div className={hasDiagnostics ? "ac-compact-split" : "ac-compact-single"}>
+        <div className="ac-compact-input-col">
+          <label className="sr-only" htmlFor="ac-json-compact-textarea">貼上 AC JSON</label>
+          <textarea
+            ref={textareaRef}
+            id="ac-json-compact-textarea"
+            className={`ac-compact-textarea${hasDiagnostics ? " is-split" : ""}`}
+            value={rawJson}
+            placeholder="貼上 ChatGPT 或 Gemini 產出的 AC JSON（支援 [...] 或 { assessments: [...] }，系統自動核對題序、牌卡與正逆位並同步雲端）……"
             onChange={(event) => {
-              handleFileUpload(event.target.files?.[0]);
-              event.target.value = "";
+              setRawJson(event.target.value);
+              setStatusMessage("");
+              setPasteError("");
             }}
           />
-        </label>
+        </div>
+
+        {hasDiagnostics && preview ? (
+          <div className="ac-compact-diag-pane" role="region" aria-label="核對說明與錯誤清單">
+            {!preview.validJson ? (
+              <p className="ac-compact-diag-alert is-error" role="alert">{preview.fatalError}</p>
+            ) : (
+              <>
+                <div className="ac-compact-diag-head">
+                  <div className="ac-compact-stats">
+                    <span>新增 <strong>{preview.counts.newInitial}</strong></span>
+                    <span>修訂 <strong>{preview.counts.appendRevision}</strong></span>
+                    <span>略過 <strong>{preview.counts.duplicateSkipped}</strong></span>
+                    {preview.counts.errors > 0 ? (
+                      <span className="is-err">錯誤 <strong>{preview.counts.errors}</strong></span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {preview.hasBlockingErrors ? (
+                  <p className="ac-compact-diag-alert is-error" role="alert">
+                    包含 {preview.counts.errors} 筆核對或驗證錯誤，已阻擋寫入；請依右側說明修正後重貼。
+                    {looksLikeMultiGroupOnSinglePage ? (
+                      <>
+                        {" "}若為多題組檔案，請至 <a href="#/analytics/ac">AC 回答涵蓋分析</a> 匯入。
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+
+                {!preview.hasBlockingErrors && preview.missingDirectionCount > 0 ? (
+                  <p className="ac-compact-diag-alert is-warn">
+                    {preview.missingDirectionCount} 筆未填十二大研究面向，寫入後將歸入「未分類」。
+                  </p>
+                ) : null}
+
+                {!preview.hasBlockingErrors && preview.unverifiedCardCount > 0 ? (
+                  <p className="ac-compact-diag-alert is-warn">
+                    {preview.unverifiedCardCount} 筆缺少原始牌卡／正逆位欄位，採舊版相容核對。
+                  </p>
+                ) : null}
+
+                <ul className="ac-compact-diag-list">
+                  {preview.items.map((item) => (
+                    <li key={item.index} className={`is-${item.status}`}>
+                      <strong>{item.resolvedSummary}</strong>
+                      {item.errors.length > 0 ? <small className="ac-err-txt">{item.errors.join("；")}</small> : null}
+                      {item.warnings.length > 0 ? <small className="ac-warn-txt">{item.warnings.join("；")}</small> : null}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="ac-compact-diag-foot">
+                  {renderCommitButton()}
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
       </div>
 
-      {statusMessage ? <p className="status-message success" role="status">{statusMessage}</p> : null}
-
-      <label className="ac-field">
-        <span>貼上 AC JSON（支援評估陣列 `[...]` 或 `{`{ assessments: [...] }`}` 封裝格式）</span>
-        <textarea
-          rows={6}
-          value={rawJson}
-          placeholder='例如：[{"groupId":"GRP-20261205-1253","questionOrder":1,"evaluator":"chatgpt","coverageCode":"AC-P","limitationReasonCodes":["AR04"],"rationale":"..."}]'
-          onChange={(event) => {
-            setRawJson(event.target.value);
-            setStatusMessage("");
-          }}
-        />
-      </label>
-
-      {preview ? (
-        !preview.validJson ? (
-          <p className="status-message error" role="alert">{preview.fatalError}</p>
-        ) : (
-          <div className="ac-import-preview">
-            <div className="ac-import-preview-counts">
-              <span>新增首評：<strong>{preview.counts.newInitial}</strong></span>
-              <span>追加修訂：<strong>{preview.counts.appendRevision}</strong></span>
-              <span>冪等略過：<strong>{preview.counts.duplicateSkipped}</strong></span>
-              <span>驗證錯誤：<strong>{preview.counts.errors}</strong></span>
-            </div>
-            {preview.hasBlockingErrors ? (
-              <p className="status-message error" role="alert">
-                此批次包含 {preview.counts.errors} 筆核對或驗證錯誤，已阻擋整批寫入；請修正錯誤項目後重新貼上。
-                {looksLikeMultiGroupOnSinglePage ? (
-                  <>
-                    {" "}若您上傳的是包含多個題組的「全部本機 AC JSON」，請前往{" "}
-                    <a href="#/analytics/ac">AC 回答涵蓋分析</a> 點擊「AC JSON 批次匯入／匯出」一次匯入全庫。
-                  </>
+      {!hasDiagnostics ? (
+        <div className="ac-compact-foot">
+          <div className="ac-compact-stats">
+            {preview?.validJson ? (
+              <>
+                <span className="is-ok">✓ 核對通過</span>
+                <span>新增首評 <strong>{preview.counts.newInitial}</strong></span>
+                <span>修訂 <strong>{preview.counts.appendRevision}</strong></span>
+                <span>略過 <strong>{preview.counts.duplicateSkipped}</strong></span>
+                {preview.inheritedDirectionCount > 0 ? (
+                  <span className="is-muted">· 已自動繼承題組研究面向</span>
                 ) : null}
-              </p>
-            ) : null}
-            {!preview.hasBlockingErrors && preview.missingDirectionCount > 0 ? (
-              <p className="status-message" role="status">
-                注意：其中 {preview.missingDirectionCount} 筆未填寫十二大研究面向（<code>primaryResearchDirection</code> 為空），寫入後將歸入「未分類」。
-              </p>
-            ) : null}
-            {!preview.hasBlockingErrors && preview.inheritedDirectionCount > 0 ? (
-              <p className="status-message" role="status">
-                其中 {preview.inheritedDirectionCount} 筆 JSON 未填研究面向，已自動繼承原始題組已登記之十二大研究面向。
-              </p>
-            ) : null}
-            {!preview.hasBlockingErrors && preview.unverifiedCardCount > 0 ? (
-              <p className="status-message" role="status">
-                提示：其中 {preview.unverifiedCardCount} 筆為舊版或匯出相容格式（缺少 expectedCardName／expectedOrientation），尚未進行原始牌卡與正逆位核對。
-              </p>
-            ) : null}
-            <ul className="ac-import-preview-list">
-              {preview.items.map((item) => (
-                <li key={item.index} className={`is-${item.status}`}>
-                  <span>{item.resolvedSummary}</span>
-                  {item.errors.length > 0 ? <small className="ac-err-txt">{item.errors.join("；")}</small> : null}
-                  {item.warnings.length > 0 ? <small className="ac-warn-txt">{item.warnings.join("；")}</small> : null}
-                </li>
-              ))}
-            </ul>
-            <div className="ac-editor-actions">
-              <button
-                type="button"
-                className="primary-button compact-button"
-                disabled={preview.hasBlockingErrors || preview.counts.newInitial + preview.counts.appendRevision === 0}
-                onClick={handleCommitImport}
-              >
-                {preview.hasBlockingErrors
-                  ? `已阻擋寫入（${preview.counts.errors} 筆錯誤）`
-                  : `確認寫入有效項目（${preview.counts.newInitial + preview.counts.appendRevision} 筆）`}
-              </button>
-            </div>
+              </>
+            ) : (
+              <span className="is-muted">免匯出模板，貼上即自動核對並寫入雲端（具冪等性，不覆寫首評）</span>
+            )}
           </div>
-        )
+          {renderCommitButton()}
+        </div>
       ) : null}
     </section>
   );
