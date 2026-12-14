@@ -11562,3 +11562,57 @@ a.draw-mode-seg-btn {
   border: 1px solid rgba(253, 230, 138, 0.45);
   color: #fde68a;
 }
+
+/* Plan B Dual Pill + Semantic Colored Icon Buttons & Inline AC Import Drawer */
+.records-copy-seg-btn.is-active {
+  background: rgba(148, 163, 184, 0.2);
+  color: #ffffff;
+}
+
+.records-icon-btn.is-detail {
+  background: rgba(214, 180, 108, 0.14);
+  border-color: rgba(253, 230, 138, 0.42);
+  color: #fde68a;
+  text-decoration: none;
+}
+
+.records-icon-btn.is-detail:hover {
+  background: rgba(214, 180, 108, 0.25);
+  border-color: rgba(253, 230, 138, 0.7);
+  color: #fef3c7;
+}
+
+.records-icon-btn.is-expand {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(125, 211, 252, 0.38);
+  color: #7dd3fc;
+}
+
+.records-icon-btn.is-expand:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #bae6fd;
+}
+
+.records-icon-btn.is-danger {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(251, 113, 133, 0.38);
+  color: #fda4af;
+}
+
+.records-icon-btn.is-danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(251, 113, 133, 0.68);
+  color: #ffe4e6;
+}
+
+.records-inline-ac-import {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.records-inline-ac-import .ac-json-drawer {
+  margin: 0;
+  background: rgba(9, 15, 28, 0.85);
+}

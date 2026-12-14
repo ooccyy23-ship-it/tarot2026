@@ -58,6 +58,7 @@ import {
   summarizeGroupAcStatus,
 } from "../features/answerCoverage/logic/answerCoverageMetrics";
 import { buildGroupAnswerCoverageJsonTemplate } from "../features/answerCoverage/logic/answerCoverageJson";
+import { GroupAnswerCoverageJsonModal } from "../features/answerCoverage/components/GroupAnswerCoverageJsonModal";
 import {
   makeAnswerCoverageSlotKey,
   RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
@@ -130,6 +131,7 @@ export function TarotRecordsPage() {
   const [acAssessments, setAcAssessments] = useState(() => listAnswerCoverageAssessments());
   const [copiedKey, setCopiedKey] = useState("");
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
+  const [activeAcImportGroupId, setActiveAcImportGroupId] = useState("");
   const copyResetTimer = useRef<number | null>(null);
 
   useEffect(() => () => {
@@ -1054,7 +1056,7 @@ export function TarotRecordsPage() {
                       </div>
                     </div>
                     <div className="records-group-actions">
-                      <div className="records-copy-seg" role="group" aria-label="快速複製">
+                      <div className="records-copy-seg" role="group" aria-label="快速複製牌面">
                         <span className="records-copy-seg-label">複製</span>
                         <button
                           className={`records-copy-seg-btn${copiedKey === `${groupId}:full` ? " is-copied" : ""}`}
@@ -1072,24 +1074,41 @@ export function TarotRecordsPage() {
                         >
                           {copiedKey === `${groupId}:thoth` ? "✓ 已複製" : "托特"}
                         </button>
+                      </div>
+                      <div className="records-copy-seg" role="group" aria-label="AC 模板與匯入">
+                        <span className="records-copy-seg-label">AC</span>
                         <button
-                          className={`records-copy-seg-btn is-ac${copiedKey === `${groupId}:ac` ? " is-copied" : ""}`}
+                          className={`records-copy-seg-btn${copiedKey === `${groupId}:ac` ? " is-copied" : ""}`}
                           type="button"
                           title="直接複製本組 AC Draft 0.1 JSON 模板"
                           onClick={() => void copyGroupAcTemplate(groupId, fullGroupForAc)}
                         >
-                          {copiedKey === `${groupId}:ac` ? "✓ 已複製" : "AC 模板"}
+                          {copiedKey === `${groupId}:ac` ? "✓ 已複製" : "模板"}
+                        </button>
+                        <button
+                          className={`records-copy-seg-btn${activeAcImportGroupId === groupId ? " is-active" : ""}`}
+                          type="button"
+                          aria-expanded={activeAcImportGroupId === groupId}
+                          title="於列表原地展開本組 AC JSON 批次匯入抽屜"
+                          onClick={() => setActiveAcImportGroupId((current) => (current === groupId ? "" : groupId))}
+                        >
+                          匯入
                         </button>
                       </div>
                       <a
-                        className="records-detail-btn"
+                        className="records-icon-btn is-detail"
                         href={detailHash}
                         onClick={markDetailNavigation}
+                        title="查看題組詳情"
+                        aria-label="查看題組詳情"
                       >
-                        詳情
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
                       </a>
                       <button
-                        className={`records-icon-btn${isExpanded ? " is-open" : ""}`}
+                        className={`records-icon-btn is-expand${isExpanded ? " is-open" : ""}`}
                         type="button"
                         aria-expanded={isExpanded}
                         title={isExpanded ? "收合牌卡內容" : "展開牌卡內容"}
@@ -1118,6 +1137,20 @@ export function TarotRecordsPage() {
                       ) : null}
                     </div>
                   </header>
+
+                  {activeAcImportGroupId === groupId ? (
+                    <div className="records-inline-ac-import">
+                      <GroupAnswerCoverageJsonModal
+                        open={true}
+                        mode="group"
+                        groupRecords={fullGroupForAc}
+                        onClose={() => setActiveAcImportGroupId("")}
+                        onImported={() => {
+                          setAcAssessments(listAnswerCoverageAssessments());
+                        }}
+                      />
+                    </div>
+                  ) : null}
 
                   {!isCollapsed ? (
                   <div className="records-card-list" role="list" aria-label={`${observationTitle}的牌卡`}>
