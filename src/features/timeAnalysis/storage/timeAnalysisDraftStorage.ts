@@ -58,7 +58,7 @@ export function loadTimeAnalysisPrefill(
       || typeof parsed.observationDate !== "string"
       || typeof parsed.drawTime !== "string"
       || !Array.isArray(parsed.cards)
-      || parsed.cards.length !== 5
+      || (parsed.cards.length !== 3 && parsed.cards.length !== 5)
     ) {
       return null;
     }

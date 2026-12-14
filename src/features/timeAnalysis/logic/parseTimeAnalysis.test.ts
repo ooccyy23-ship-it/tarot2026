@@ -113,4 +113,51 @@ describe("parseTimeAnalysisText & calculations", () => {
     expect(result.record?.windows[0]).toMatchObject({ startDate: "2027-01-13", endDate: "2027-01-27" });
     expect(result.record?.windows[3]).toMatchObject({ startDate: "2027-02-27", endDate: "2027-03-12" });
   });
+
+  it("supports 3-card spreads and multi-line Chinese card blocks (第一牌｜第一時間窗口)", () => {
+    const threeCardSample = `T模型｜近期主動聯絡三牌陣觀測
+第一牌｜第一時間窗口
+2026/12/14–2026/12/15｜聖杯9正位
+觀測：此期間小峰主動直接聯絡我的可能性及象徵條件。
+第二牌｜第二時間窗口
+2026/12/16–2026/12/17｜權杖3正位
+觀測：此期間小峰主動直接聯絡我的可能性及象徵條件。
+第三牌｜第三時間窗口
+2026/12/18–2026/12/20｜聖杯1逆位
+
+2026/12/14 20:53`;
+
+    const result = parseTimeAnalysisText(threeCardSample);
+    expect(result.issues.filter((i) => i.severity === "error")).toHaveLength(0);
+    expect(result.windowContinuity).toBe("continuous");
+    expect(result.record).not.toBeNull();
+    expect(result.record?.spreadType).toBe("three_window");
+    expect(result.record?.windows).toHaveLength(3);
+    expect(result.record?.reserveCards).toHaveLength(0);
+    expect(result.record?.windows[0]).toMatchObject({
+      order: 1,
+      startDate: "2026-12-14",
+      endDate: "2026-12-15",
+      normalizedCardName: "聖杯9",
+      orientation: "upright",
+    });
+    expect(result.record?.windows[0].questionText).toContain("此期間小峰主動直接聯絡我的可能性及象徵條件");
+    expect(result.record?.windows[1]).toMatchObject({
+      order: 2,
+      startDate: "2026-12-16",
+      endDate: "2026-12-17",
+      normalizedCardName: "權杖3",
+      orientation: "upright",
+    });
+    expect(result.record?.windows[2]).toMatchObject({
+      order: 3,
+      startDate: "2026-12-18",
+      endDate: "2026-12-20",
+      normalizedCardName: "聖杯1",
+      orientation: "reversed",
+    });
+
+    const group = buildTarotGroupFromTimeAnalysis(result.record!);
+    expect(group.records).toHaveLength(3);
+  });
 });

@@ -32,10 +32,11 @@ const CARD_SUFFIX_PATTERN = new RegExp(
 );
 
 const ORIENTATION_SUFFIX_PATTERN = /(正位|逆位)\s*$/;
-const ITEM_PREFIX_PATTERN = /^\s*(?:第\s*(\d+)\s*題|([0-9]+)\s*[.、．]|([①②③④⑤]))\s*(.*?)\s*$/;
+const ITEM_PREFIX_PATTERN = /^\s*(?:第\s*([1-5一二三四五])\s*[題牌]\s*[｜|:：.、．]?|([0-9]+)\s*[.、．]|([①②③④⑤]))\s*(.*?)\s*$/;
 const RESERVE_PREFIX_PATTERN = /^備用牌\s*[:：｜|]?\s*(.+)$/;
 const WINDOW_DATE_PATTERN = /^(\d{3,4})[/-](\d{1,2})[/-](\d{1,2})\s*[－—–\-~～至]\s*(?:(\d{3,4})[/-])?(\d{1,2})[/-](\d{1,2})\s*[｜|：:]?\s*(.*)$/;
 const STANDALONE_DATETIME_PATTERN = /^\d{2,4}\s*[/-]\s*\d{1,2}\s*[/-]\s*\d{1,2}(?:\s*[（(][^）)]*[）)])?\s+\d{1,2}:\d{2}$/;
+const OBSERVATION_NOTE_PREFIX_PATTERN = /^(?:觀測|問題|題目|說明)\s*[:：｜|]\s*(.+)$/;
 
 const CIRCLED_NUMBERS: Record<string, number> = {
   "①": 1,
@@ -44,6 +45,21 @@ const CIRCLED_NUMBERS: Record<string, number> = {
   "④": 4,
   "⑤": 5,
 };
+
+const CHINESE_NUMERALS: Record<string, number> = {
+  "一": 1,
+  "二": 2,
+  "三": 3,
+  "四": 4,
+  "五": 5,
+};
+
+function parseOrderToken(token: string | undefined): number | undefined {
+  if (!token) return undefined;
+  if (CHINESE_NUMERALS[token] !== undefined) return CHINESE_NUMERALS[token];
+  const parsed = Number(token);
+  return Number.isInteger(parsed) ? parsed : undefined;
+}
 
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
@@ -305,8 +321,10 @@ export function parseTimeAnalysisText(input: string, now = new Date()): TimeAnal
 
   const windows: TimeAnalysisWindowItem[] = [];
   const reserveCards: TimeAnalysisReserveCard[] = [];
+  const bodyLines = lines.slice(1);
 
-  for (const line of lines.slice(1)) {
+  for (let lineIndex = 0; lineIndex < bodyLines.length; lineIndex += 1) {
+    const line = bodyLines[lineIndex];
     if (STANDALONE_DATETIME_PATTERN.test(line)) continue;
 
     // Standalone reserve line without numeric prefix (e.g. 備用牌：④ 06｜寶劍侍者正位；⑤ 15｜聖杯6正位)
@@ -316,7 +334,7 @@ export function parseTimeAnalysisText(input: string, now = new Date()): TimeAnal
       segments.forEach((segment) => {
         const orderMatch = ITEM_PREFIX_PATTERN.exec(segment);
         const order = orderMatch
-          ? Number(orderMatch[1] ?? orderMatch[2] ?? CIRCLED_NUMBERS[orderMatch[3]] ?? (windows.length + reserveCards.length + 1))
+          ? (parseOrderToken(orderMatch[1]) ?? parseOrderToken(orderMatch[2]) ?? CIRCLED_NUMBERS[orderMatch[3]] ?? (windows.length + reserveCards.length + 1))
           : windows.length + reserveCards.length + 1;
         const body = orderMatch ? orderMatch[4] : segment;
         const parsedCard = extractCardAndOrientation(body);
@@ -338,12 +356,11 @@ export function parseTimeAnalysisText(input: string, now = new Date()): TimeAnal
     const prefixMatch = ITEM_PREFIX_PATTERN.exec(line);
     if (!prefixMatch) continue;
 
-    const order = Number(
-      prefixMatch[1]
-      ?? prefixMatch[2]
+    const order =
+      parseOrderToken(prefixMatch[1])
+      ?? parseOrderToken(prefixMatch[2])
       ?? CIRCLED_NUMBERS[prefixMatch[3]]
-      ?? (windows.length + reserveCards.length + 1),
-    );
+      ?? (windows.length + reserveCards.length + 1);
     const content = prefixMatch[4].trim();
 
     // Numbered reserve line: e.g. 4.備用牌：權杖2逆位
@@ -364,24 +381,78 @@ export function parseTimeAnalysisText(input: string, now = new Date()): TimeAnal
       continue;
     }
 
-    const parsedDate = parseWindowRange(content);
+    let parsedDate = parseWindowRange(content);
+    let parsedCard = extractCardAndOrientation(parsedDate.rest);
+    const extraNotes: string[] = [];
+
+    // Multi-line card block support (e.g. 第一牌｜第一時間窗口 \n 2026/12/14–2026/12/15｜權杖3正位 \n 觀測：...)
+    if (!parsedCard.normalizedCardName || !parsedCard.orientation || !parsedCard.orientationLabel) {
+      const headerLabel = parsedDate.startDate ? parsedDate.rest : content;
+      while (lineIndex + 1 < bodyLines.length) {
+        const nextLine = bodyLines[lineIndex + 1];
+        if (
+          STANDALONE_DATETIME_PATTERN.test(nextLine)
+          || RESERVE_PREFIX_PATTERN.test(nextLine)
+          || ITEM_PREFIX_PATTERN.test(nextLine)
+        ) {
+          break;
+        }
+        lineIndex += 1;
+
+        const obsMatch = OBSERVATION_NOTE_PREFIX_PATTERN.exec(nextLine);
+        if (obsMatch) {
+          extraNotes.push(obsMatch[1].trim());
+          continue;
+        }
+
+        const nextDate = parseWindowRange(nextLine);
+        if (nextDate.invalidDate) {
+          parsedDate = nextDate;
+          continue;
+        }
+        if (nextDate.startDate && nextDate.endDate && !parsedDate.startDate) {
+          parsedDate = nextDate;
+        }
+
+        const candidateText = nextDate.startDate ? nextDate.rest : nextLine;
+        const nextCard = extractCardAndOrientation(candidateText);
+        if (nextCard.normalizedCardName && nextCard.orientation && nextCard.orientationLabel) {
+          parsedCard = {
+            ...nextCard,
+            remainingText: [headerLabel, nextCard.remainingText].filter(Boolean).join("｜"),
+          };
+        } else if (candidateText) {
+          extraNotes.push(candidateText);
+        }
+      }
+    } else {
+      // Also attach an immediately following 觀測：... line if present after a single-line item
+      while (lineIndex + 1 < bodyLines.length) {
+        const nextLine = bodyLines[lineIndex + 1];
+        const obsMatch = OBSERVATION_NOTE_PREFIX_PATTERN.exec(nextLine);
+        if (!obsMatch) break;
+        lineIndex += 1;
+        extraNotes.push(obsMatch[1].trim());
+      }
+    }
+
     if (parsedDate.invalidDate) {
       issues.push({ severity: "error", message: `第 ${order} 題的時間窗口日期無效，請確認日曆日期是否正確。` });
       continue;
     }
 
-    const parsedCard = extractCardAndOrientation(parsedDate.rest);
     if (!parsedCard.normalizedCardName || !parsedCard.orientation || !parsedCard.orientationLabel) {
       issues.push({ severity: "error", message: `第 ${order} 題缺少標準牌名或正逆位（需以「正位」或「逆位」結尾）。` });
       continue;
     }
 
+    const combinedQuestion = [parsedCard.remainingText, ...extraNotes].filter(Boolean).join("｜");
     const defaults = deriveDefaultCardSymbolism(parsedCard.normalizedCardName, parsedCard.orientation);
     windows.push({
       order,
       startDate: parsedDate.startDate,
       endDate: parsedDate.endDate,
-      questionText: parsedCard.remainingText || `第 ${order} 牌位`,
+      questionText: combinedQuestion || `第 ${order} 牌位`,
       cardName: parsedCard.normalizedCardName,
       normalizedCardName: parsedCard.normalizedCardName,
       orientation: parsedCard.orientation,
@@ -400,14 +471,14 @@ export function parseTimeAnalysisText(input: string, now = new Date()): TimeAnal
   reserveCards.sort((a, b) => a.order - b.order);
 
   if (windows.length === 0) {
-    issues.push({ severity: "error", message: "未辨識到任何主牌項目（請以 1.、2.、3. 開頭並於行尾標示牌名與正逆位）。" });
+    issues.push({ severity: "error", message: "未辨識到任何主牌項目（請以 1.、2.、3. 或 第一牌、第二牌、第三牌 開頭並標示牌名與正逆位）。" });
   }
 
   const totalCards = windows.length + reserveCards.length;
-  if (totalCards !== 5) {
+  if (totalCards !== 3 && totalCards !== 5) {
     issues.push({
       severity: "error",
-      message: `目前辨識到 ${totalCards} 張牌（主牌 ${windows.length} 張＋備用牌 ${reserveCards.length} 張）；加入全站統計需正好包含 5 張牌（例如 3 張主牌＋2 張備用牌，或 5 張主牌）。`,
+      message: `目前辨識到 ${totalCards} 張牌（主牌 ${windows.length} 張＋備用牌 ${reserveCards.length} 張）；加入全站統計需包含 3 張牌（三牌陣）或 5 張牌（例如 3 張主牌＋2 張備用牌，或 5 張主牌）。`,
     });
   }
 

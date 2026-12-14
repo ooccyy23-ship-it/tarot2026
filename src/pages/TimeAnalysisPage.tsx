@@ -168,10 +168,11 @@ export function TimeAnalysisPage() {
         clearTimeAnalysisPrefill();
         setDrawPrefill(null);
       }
+      const savedCardCount = result.saved.windows.length + result.saved.reserveCards.length;
       setNotice(
         result.reusedExistingTarotGroup
           ? `已儲存時間分析卡並關聯既有紀錄（${result.saved.groupId}，未重複計入統計）。`
-          : `已儲存時間分析卡，並同步將 5 張牌加入全站資料庫與統計（${result.saved.groupId}）。`,
+          : `已儲存時間分析卡，並同步將 ${savedCardCount} 張牌加入全站資料庫與統計（${result.saved.groupId}）。`,
       );
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
@@ -275,14 +276,15 @@ export function TimeAnalysisPage() {
   };
 
   const handleDeleteCard = async (record: TimeAnalysisRecord) => {
+    const cardCount = record.windows.length + record.reserveCards.length;
     if (!window.confirm(`確定要移除「${record.title}」的時間分析卡嗎？`)) return;
-    const alsoDeleteRecords = window.confirm("是否也要一併從「抽牌資料庫」與全站統計中刪除這 5 張牌？\n\n按「確定」＝兩邊一起刪除\n按「取消」＝只移除時間分析卡，保留資料庫統計");
+    const alsoDeleteRecords = window.confirm(`是否也要一併從「抽牌資料庫」與全站統計中刪除這 ${cardCount} 張牌？\n\n按「確定」＝兩邊一起刪除\n按「取消」＝只移除時間分析卡，保留資料庫統計`);
     setBusyGroupId(record.groupId);
     setError("");
     try {
       await deleteTimeAnalysis(record.groupId, alsoDeleteRecords);
       setItems((current) => current.filter((item) => item.groupId !== record.groupId));
-      setNotice(alsoDeleteRecords ? "已刪除時間分析卡及對應的 5 張牌紀錄。" : "已移除時間分析卡（保留資料庫紀錄）。");
+      setNotice(alsoDeleteRecords ? `已刪除時間分析卡及對應的 ${cardCount} 張牌紀錄。` : "已移除時間分析卡（保留資料庫紀錄）。");
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
     } finally {
