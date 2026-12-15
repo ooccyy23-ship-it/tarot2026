@@ -2805,8 +2805,8 @@ input[type="time"] {
     grid-column: 1 / -1;
     grid-row: 2;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
     width: 100%;
     overflow: visible;
     padding: 0;

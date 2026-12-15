@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
-import { AnalyticsSubNav } from "../components/ui/AnalyticsSubNav";
 import { getCardSuitKey, TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { buildRecordDetailHash } from "../features/records/logic/tarotRecordNavigation";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
@@ -308,7 +307,6 @@ export function TimeAnalysisPage() {
           </button>
         )}
       />
-      <AnalyticsSubNav active="time-analysis" />
 
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
       {notice ? <p className="status-message success" role="status">{notice}</p> : null}

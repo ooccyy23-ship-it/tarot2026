@@ -11,6 +11,7 @@ const navigation: Array<{ route: AppRoute; label: string }> = [
   { route: "/draw", label: "抽牌工具" },
   { route: "/import", label: "紀錄匯入" },
   { route: "/records", label: "抽牌資料庫" },
+  { route: "/time-analysis", label: "時間分析" },
   { route: "/analytics", label: "統計分析" },
 ];
 
@@ -18,7 +19,6 @@ const ANALYTICS_GROUP_ROUTES = new Set<string>([
   "/analytics",
   "/cooccurrence",
   "/trends",
-  "/time-analysis",
 ]);
 
 const routeTitles: Record<string, string> = {
@@ -85,7 +85,7 @@ export function AppLayout({ currentRoute, children }: { currentRoute: string; ch
                 || (item.route === "/draw" && activeRoute === "/open-observation")
                 || (item.route === "/analytics" && (activeRoute.startsWith("/analytics/") || ANALYTICS_GROUP_ROUTES.has(activeRoute)))
                 || (item.route === "/records" && activeRoute.startsWith("/records/"));
-              const showDueBadge = item.route === "/analytics" && dueTimeWindows > 0;
+              const showDueBadge = item.route === "/time-analysis" && dueTimeWindows > 0;
               return (
                 <a
                   key={item.route}
