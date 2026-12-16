@@ -4,6 +4,7 @@ export type QuestionRoleTone =
   | "verify"
   | "state"
   | "action"
+  | "time"
   | "neutral";
 
 export type CanonicalQuestionRole =
@@ -12,6 +13,7 @@ export type CanonicalQuestionRole =
   | "ACTION"
   | "VERIFY"
   | "STATE"
+  | "TIME"
   | "OTHER";
 
 export type ParsedQuestionRoleTag = {
@@ -25,6 +27,7 @@ export type ParsedQuestionRoleTag = {
 
 const ENGLISH_ROLE_TAG_PATTERN = /[（(]\s*([A-Z][A-Z0-9_-]{1,20})\s*[）)]/;
 const CHINESE_PREFIX_PATTERN = /^([^｜|？?]{2,14})\s*[｜|]\s*(.+)$/;
+const TIME_WINDOW_PREFIX_PATTERN = /^\d{3,4}[/-]\d{1,2}[/-]\d{1,2}\s*[－—–\-~～至]\s*(?:\d{3,4}[/-])?\d{1,2}[/-]\d{1,2}\s*[｜|]\s*(.+)$/;
 const ARCHIVE_SLOT_PREFIX_PATTERN = /^(?:第\s*\d+\s*(?:牌位|張|題)|位置\s*\d+)$/;
 
 const ENGLISH_TO_CANONICAL: Record<string, { role: CanonicalQuestionRole; tone: QuestionRoleTone }> = {
@@ -52,6 +55,8 @@ const ENGLISH_TO_CANONICAL: Record<string, { role: CanonicalQuestionRole; tone: 
   NEXT: { role: "ACTION", tone: "action" },
   TREND: { role: "ACTION", tone: "action" },
   DIRECTION: { role: "ACTION", tone: "action" },
+  TIME: { role: "TIME", tone: "time" },
+  WINDOW: { role: "TIME", tone: "time" },
 };
 
 const CANONICAL_ROLE_LABELS: Record<string, string> = {
@@ -60,6 +65,7 @@ const CANONICAL_ROLE_LABELS: Record<string, string> = {
   CONDITION: "條件突破",
   ACTION: "行動轉化",
   VERIFY: "現實驗證",
+  TIME: "時間窗口",
   OTHER: "其他主題",
 };
 
@@ -69,10 +75,14 @@ const KNOWN_ROLE_PRIORITY: Record<string, number> = {
   CONDITION: 3,
   ACTION: 4,
   VERIFY: 5,
+  TIME: 6,
   OTHER: 90,
 };
 
 function classifyChinesePrefix(prefix: string): { role: CanonicalQuestionRole; tone: QuestionRoleTone } {
+  if (/時間窗口|窗口|時段|備用牌/.test(prefix)) {
+    return { role: "TIME", tone: "time" };
+  }
   if (/條件|轉換|突破|關鍵|橋樑|能力|資源|門檻|前提/.test(prefix)) {
     return { role: "CONDITION", tone: "condition" };
   }
@@ -142,7 +152,17 @@ export function parseQuestionRoleTag(questionText: string | undefined | null): P
     };
   }
 
-  // 2) Short structured Chinese/title prefix before `｜` or `|`
+  // 2) T-Model date-range time window question (e.g. `2026/12/14－2026/12/15｜第一時間窗口｜...`)
+  if (TIME_WINDOW_PREFIX_PATTERN.test(raw)) {
+    return {
+      roleTag: "TIME",
+      displayLabel: "時間窗口",
+      roleTone: "time",
+      cleanedText: raw,
+    };
+  }
+
+  // 3) Short structured Chinese/title prefix before `｜` or `|`
   const prefixMatch = CHINESE_PREFIX_PATTERN.exec(raw);
   if (prefixMatch) {
     const prefix = prefixMatch[1].trim();
