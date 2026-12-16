@@ -297,33 +297,24 @@ export function TarotRecordsPage() {
     const slotKeys = new Set(
       records.map((rec) => makeAnswerCoverageSlotKey(rec.id, rec.archiveSetId ?? null)),
     );
-    let chatgptAcCount = 0;
-    let geminiAcCount = 0;
-    const evaluatorsBySlot = new Map<string, Set<string>>();
+    const chatgptSlotKeys = new Set<string>();
+    const geminiSlotKeys = new Set<string>();
     for (const item of acAssessments) {
       const key = makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId);
       if (!slotKeys.has(key)) continue;
-      if (item.evaluator === "chatgpt") chatgptAcCount += 1;
-      if (item.evaluator === "gemini") geminiAcCount += 1;
-      if (item.evaluator === "chatgpt" || item.evaluator === "gemini") {
-        let set = evaluatorsBySlot.get(key);
-        if (!set) {
-          set = new Set<string>();
-          evaluatorsBySlot.set(key, set);
-        }
-        set.add(item.evaluator);
-      }
+      if (item.evaluator === "chatgpt") chatgptSlotKeys.add(key);
+      if (item.evaluator === "gemini") geminiSlotKeys.add(key);
     }
     const dualGroupKeys = new Set<string>();
     for (const rec of records) {
-      const set = evaluatorsBySlot.get(makeAnswerCoverageSlotKey(rec.id, rec.archiveSetId ?? null));
-      if (set?.has("chatgpt") && set.has("gemini")) {
+      const key = makeAnswerCoverageSlotKey(rec.id, rec.archiveSetId ?? null);
+      if (chatgptSlotKeys.has(key) && geminiSlotKeys.has(key)) {
         dualGroupKeys.add(`${rec.archiveSetId ?? "main"}::${rec.groupId}`);
       }
     }
     return {
-      chatgptAcCount,
-      geminiAcCount,
+      chatgptAcCount: chatgptSlotKeys.size,
+      geminiAcCount: geminiSlotKeys.size,
       dualGroupCount: dualGroupKeys.size,
     };
   }, [acAssessments, records]);

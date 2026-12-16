@@ -110,7 +110,7 @@ export function JsonExportDropdown({
           >
             <div className="records-export-item-head">
               <strong>ChatGPT 評估層 JSON</strong>
-              <span className="records-export-tag is-chatgpt">ChatGPT · {chatgptAcCount} 筆</span>
+              <span className="records-export-tag is-chatgpt">ChatGPT · {chatgptAcCount} 題</span>
             </div>
             <small>完整牌卡與題組 ＋ 僅含 ChatGPT AC 評估</small>
           </button>
@@ -127,7 +127,7 @@ export function JsonExportDropdown({
           >
             <div className="records-export-item-head">
               <strong>Gemini 評估層 JSON</strong>
-              <span className="records-export-tag is-gemini">Gemini · {geminiAcCount} 筆</span>
+              <span className="records-export-tag is-gemini">Gemini · {geminiAcCount} 題</span>
             </div>
             <small>完整牌卡與題組 ＋ 僅含 Gemini AC 評估</small>
           </button>
