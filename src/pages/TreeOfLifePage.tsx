@@ -107,7 +107,7 @@ export function TreeOfLifePage() {
         } else if (firstCard.sephirahId) {
           setInspectTarget({ type: "sephirah", id: firstCard.sephirahId });
         }
-        setNotice(`已辨識 ${parsed.cards.length} 張牌並轉換為托特生命之樹地圖。`);
+        setNotice("");
       } else {
         setInputExpanded(true);
         setError("未在貼上文字中辨識到有效塔羅牌名，請確認格式後重試。");
@@ -124,7 +124,7 @@ export function TreeOfLifePage() {
     setRawInput(SAMPLE_GROUP_TEXT);
     setInputExpanded(false);
     setInspectTarget({ type: "path", num: 28 });
-    setNotice("已載入示範 5 牌題組（可點擊「📋 貼上剪貼簿」換成你的題組）。");
+    setNotice("");
   };
 
   const handleExportPng = async () => {
@@ -165,6 +165,26 @@ export function TreeOfLifePage() {
           </p>
         </div>
         <div className="tree-topbar-controls">
+          {hasCards ? (
+            <>
+              <button
+                type="button"
+                className="tree-topbar-ghost-btn"
+                onClick={handlePasteClipboard}
+                title="從剪貼簿直接貼上新題組"
+              >
+                📋 換組貼上
+              </button>
+              <button
+                type="button"
+                className={`tree-topbar-ghost-btn${inputExpanded ? " is-active" : ""}`}
+                onClick={() => setInputExpanded((prev) => !prev)}
+                title="展開或收合文字輸入與示範／清空選單"
+              >
+                {inputExpanded ? "✕ 收合輸入" : "✎ 編輯／清空"}
+              </button>
+            </>
+          ) : null}
           <div className="tree-mode-seg" role="group" aria-label="宮廷牌呈現方式">
             <button
               type="button"
@@ -197,57 +217,57 @@ export function TreeOfLifePage() {
       {notice ? <div className="status-banner success">{notice}</div> : null}
       {error ? <div className="status-banner error">{error}</div> : null}
 
-      {/* Paste & Input Card */}
-      <section className="panel-card tree-input-panel">
-        <div className="tree-input-head">
-          <div>
-            <strong>貼上題組文字（自動支援偉特轉譯托特 / 托特直接輸入）</strong>
-            <p className="muted-copy">
-              支援「抽牌資料庫 → 複製｜托特 / 偉特」格式或任意 3～5 牌清單，不使用正逆位判讀。
-            </p>
-          </div>
-          <div className="tree-input-actions">
-            <button
-              type="button"
-              className="primary-button compact-button"
-              onClick={handlePasteClipboard}
-            >
-              📋 貼上剪貼簿
-            </button>
-            <button
-              type="button"
-              className="ghost-button compact-button"
-              onClick={handleLoadSample}
-            >
-              填入示範題組
-            </button>
-            {hasCards ? (
+      {/* Paste & Input Card: auto-hidden once cards are rendered; expandable on demand via topbar */}
+      {!hasCards || inputExpanded ? (
+        <section className="panel-card tree-input-panel">
+          <div className="tree-input-head">
+            <div>
+              <strong>貼上題組文字（自動支援偉特轉譯托特 / 托特直接輸入）</strong>
+              <p className="muted-copy">
+                支援「抽牌資料庫 → 複製｜托特 / 偉特」格式或任意 3～5 牌清單，不使用正逆位判讀。
+              </p>
+            </div>
+            <div className="tree-input-actions">
+              <button
+                type="button"
+                className="primary-button compact-button"
+                onClick={handlePasteClipboard}
+              >
+                📋 貼上剪貼簿
+              </button>
               <button
                 type="button"
                 className="ghost-button compact-button"
-                onClick={() => setInputExpanded((prev) => !prev)}
+                onClick={handleLoadSample}
               >
-                {inputExpanded ? "收合輸入框" : "編輯貼上內容"}
+                填入示範題組
               </button>
-            ) : null}
-            {rawInput.trim() ? (
-              <button
-                type="button"
-                className="ghost-button compact-button"
-                onClick={() => {
-                  setRawInput("");
-                  setNotice("");
-                  setError("");
-                  setInputExpanded(true);
-                }}
-              >
-                清空
-              </button>
-            ) : null}
+              {hasCards ? (
+                <button
+                  type="button"
+                  className="ghost-button compact-button"
+                  onClick={() => setInputExpanded(false)}
+                >
+                  收合
+                </button>
+              ) : null}
+              {rawInput.trim() ? (
+                <button
+                  type="button"
+                  className="ghost-button compact-button"
+                  onClick={() => {
+                    setRawInput("");
+                    setNotice("");
+                    setError("");
+                    setInputExpanded(true);
+                  }}
+                >
+                  清空
+                </button>
+              ) : null}
+            </div>
           </div>
-        </div>
 
-        {inputExpanded || !hasCards ? (
           <textarea
             ref={textareaRef}
             className="tree-input-textarea"
@@ -258,9 +278,15 @@ export function TreeOfLifePage() {
               setError("");
               setNotice("");
             }}
+            onPaste={(event) => {
+              const pasted = event.clipboardData?.getData("text") ?? "";
+              if (pasted.trim() && parseTreeOfLifeInput(pasted).cards.length > 0) {
+                setTimeout(() => setInputExpanded(false), 0);
+              }
+            }}
           />
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
       {hasCards && analysis && layout ? (
         <section className="tree-research-card" aria-label="生命之樹完整研究圖卡">
