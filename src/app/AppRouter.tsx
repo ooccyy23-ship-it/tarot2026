@@ -14,8 +14,9 @@ const TarotRecordsPage = lazy(() => import("../pages/TarotRecordsPage").then((mo
 const TarotRecordDetailPage = lazy(() => import("../pages/TarotRecordDetailPage").then((module) => ({ default: module.TarotRecordDetailPage })));
 const TarotTrendAnalysisPage = lazy(() => import("../pages/TarotTrendAnalysisPage").then((module) => ({ default: module.TarotTrendAnalysisPage })));
 const TimeAnalysisPage = lazy(() => import("../pages/TimeAnalysisPage").then((module) => ({ default: module.TimeAnalysisPage })));
+const TreeOfLifePage = lazy(() => import("../pages/TreeOfLifePage").then((module) => ({ default: module.TreeOfLifePage })));
 
-const routes = ["/", "/draw", "/open-observation", "/import", "/records", "/records/detail", "/analytics", "/analytics/cross-era", "/analytics/ac", "/analytics/daily", "/cooccurrence", "/trends", "/time-analysis"] as const;
+const routes = ["/", "/draw", "/open-observation", "/import", "/records", "/records/detail", "/analytics", "/analytics/cross-era", "/analytics/ac", "/analytics/daily", "/cooccurrence", "/trends", "/time-analysis", "/tree-of-life"] as const;
 export type AppRoute = (typeof routes)[number];
 
 function getRoute(): string {
@@ -82,6 +83,9 @@ export function AppRouter() {
       break;
     case "/time-analysis":
       page = <TimeAnalysisPage />;
+      break;
+    case "/tree-of-life":
+      page = <TreeOfLifePage />;
       break;
     case "/records":
       page = <TarotRecordsPage />;

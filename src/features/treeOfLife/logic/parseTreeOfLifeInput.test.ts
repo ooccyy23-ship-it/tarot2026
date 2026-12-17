@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { parseTreeOfLifeInput } from "./parseTreeOfLifeInput";
+
+describe("parseTreeOfLifeInput (Thoth Kabbalah mapping)", () => {
+  it("translates Waite card names to official Thoth names and Crowley paths", () => {
+    const sample = `【題組】愛情與人生幸福的價值整合研究
+日期時間：2026/12/14 18:41｜編號：GRP-20261214-1841
+
+01. （STATE）｜伴侶關係的象徵性位置？
+   → 聖杯皇后（正位）
+02. （STATE）｜內在力量如何呈現？
+   → 力量（逆位）
+03. （OBSTACLE）｜外在現實阻力？
+   → 星幣侍者（逆位）
+04. （CONDITION）｜結構條件？
+   → 皇帝（正位）
+05. （VERIFY）｜整合指標？
+   → 正義（正位）`;
+
+    const result = parseTreeOfLifeInput(sample);
+    expect(result.title).toBe("愛情與人生幸福的價值整合研究");
+    expect(result.dateTimeLabel).toBe("2026/12/14 18:41");
+    expect(result.detectedSourceSystem).toBe("waite");
+    expect(result.cards).toHaveLength(5);
+
+    // 01 Queen of Cups -> Binah (3)
+    expect(result.cards[0]).toMatchObject({
+      thothShortZh: "聖杯皇后",
+      sephirahId: 3,
+      kind: "court",
+    });
+    // 02 Waite 力量 -> Thoth XI 慾望 (Path 19: 4 <-> 5)
+    expect(result.cards[1]).toMatchObject({
+      thothNameZh: "XI 慾望",
+      thothNameEn: "Lust",
+      translatedFromWaite: true,
+    });
+    expect(result.cards[1].path).toMatchObject({ pathNumber: 19, from: 4, to: 5 });
+
+    // 03 Waite 星幣侍者 -> Thoth 圓盤公主 (Malkuth 10)
+    expect(result.cards[2]).toMatchObject({
+      thothShortZh: "圓盤公主",
+      thothNameEn: "Princess of Disks",
+      sephirahId: 10,
+      translatedFromWaite: true,
+    });
+
+    // 04 IV 皇帝 -> Crowley Thoth Path 28 (Tzaddi: 7 <-> 9)
+    expect(result.cards[3].path).toMatchObject({ pathNumber: 28, from: 7, to: 9, hebrewLetter: "Tzaddi" });
+
+    // 05 Waite 正義 -> Thoth VIII 調節 (Path 22: 5 <-> 6)
+    expect(result.cards[4]).toMatchObject({
+      thothNameZh: "VIII 調節",
+      thothNameEn: "Adjustment",
+      translatedFromWaite: true,
+    });
+    expect(result.cards[4].path).toMatchObject({ pathNumber: 22, from: 5, to: 6 });
+    expect(result.reachesMalkuth).toBe(true);
+  });
+
+  it("handles orientation-free Thoth copy format and direct Thoth court ranks", () => {
+    const sample = `【題組】托特直接輸入測試
+01. 第一題
+   → 權杖騎士
+02. 第二題
+   → 圓盤8
+03. 第三題
+   → 星星`;
+
+    const result = parseTreeOfLifeInput(sample);
+    expect(result.detectedSourceSystem).toBe("thoth");
+    expect(result.cards).toHaveLength(3);
+    // In Thoth source mode, 權杖騎士 stays Knight of Wands -> Chokmah (2)
+    expect(result.cards[0]).toMatchObject({
+      thothShortZh: "權杖騎士",
+      thothNameEn: "Knight of Wands",
+      sephirahId: 2,
+    });
+    // 圓盤8 -> Prudence, Hod (8)
+    expect(result.cards[1]).toMatchObject({
+      thothNameZh: "圓盤 8 · 謹慎",
+      sephirahId: 8,
+    });
+    // XVII 星星 -> Crowley Thoth Path 15 (Heh: 2 <-> 6)
+    expect(result.cards[2].path).toMatchObject({ pathNumber: 15, from: 2, to: 6, hebrewLetter: "Heh" });
+    expect(result.reachesMalkuth).toBe(false);
+  });
+});

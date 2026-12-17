@@ -12,6 +12,7 @@ const navigation: Array<{ route: AppRoute; label: string }> = [
   { route: "/import", label: "紀錄匯入" },
   { route: "/records", label: "抽牌資料庫" },
   { route: "/time-analysis", label: "時間分析" },
+  { route: "/tree-of-life", label: "生命之樹" },
   { route: "/analytics", label: "統計分析" },
 ];
 
@@ -35,6 +36,7 @@ const routeTitles: Record<string, string> = {
   "/cooccurrence": "共現分析",
   "/trends": "趨勢分析",
   "/time-analysis": "時間分析",
+  "/tree-of-life": "卡巴拉生命之樹",
 };
 
 export function AppLayout({ currentRoute, children }: { currentRoute: string; children: ReactNode }) {
