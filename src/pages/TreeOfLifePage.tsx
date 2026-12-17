@@ -8,6 +8,10 @@ import {
   type ThothSuitKey,
 } from "../features/treeOfLife/data/thothKabbalahMap";
 import {
+  TREE_BACKDROP_ART_SVG,
+  TREE_BACKDROP_DEFS_SVG,
+} from "../features/treeOfLife/data/treeOfLifeBackdropSvg";
+import {
   downloadTreeOfLifePng,
   type CourtDisplayMode,
 } from "../features/treeOfLife/logic/exportTreeOfLifePng";
@@ -264,27 +268,17 @@ export function TreeOfLifePage() {
                 role="img"
                 aria-label="卡巴拉生命之樹互動結構圖"
               >
-                <defs>
-                  <filter id="treeGlowGold" x="-40%" y="-40%" width="180%" height="180%">
-                    <feGaussianBlur stdDeviation="4" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                </defs>
+                <defs dangerouslySetInnerHTML={{ __html: TREE_BACKDROP_DEFS_SVG }} />
 
-                {/* Pillar guides */}
-                <rect x="64" y="34" width="124" height="598" rx="14" fill="rgba(244,114,146,0.035)" stroke="rgba(244,114,146,0.13)" strokeDasharray="4 4" />
-                <rect x="218" y="20" width="124" height="624" rx="14" fill="rgba(230,198,132,0.04)" stroke="rgba(230,198,132,0.16)" strokeDasharray="4 4" />
-                <rect x="372" y="34" width="124" height="598" rx="14" fill="rgba(96,165,250,0.035)" stroke="rgba(96,165,250,0.13)" strokeDasharray="4 4" />
+                {/* Painterly Starry Ancient Tree of Life Backdrop */}
+                <g dangerouslySetInnerHTML={{ __html: TREE_BACKDROP_ART_SVG }} />
 
-                <text x="126" y="24" textAnchor="middle" fill="#fda4af" fontSize="11.5" fontWeight="700">嚴厲柱 · 界線結構</text>
-                <text x="280" y="14" textAnchor="middle" fill="#fde68a" fontSize="11.5" fontWeight="700">平衡柱 · 核心落地</text>
-                <text x="434" y="24" textAnchor="middle" fill="#7dd3fc" fontSize="11.5" fontWeight="700">慈悲柱 · 擴展流動</text>
+                <text x="116" y="28" textAnchor="middle" fill="#fda4af" fontSize="11" fontWeight="700">嚴厲柱 · 界線結構</text>
+                <text x="280" y="26" textAnchor="middle" fill="#fde68a" fontSize="11" fontWeight="700">平衡柱 · 核心落地</text>
+                <text x="444" y="28" textAnchor="middle" fill="#7dd3fc" fontSize="11" fontWeight="700">慈悲柱 · 擴展流動</text>
 
-                {/* 22 Base Paths */}
-                <g stroke="rgba(148,163,184,0.22)" strokeWidth="1.5">
+                {/* 22 Base Paths (Golden Hairlines) */}
+                <g stroke="rgba(253,230,138,0.28)" strokeWidth="1.4">
                   {THOTH_PATHS.map((p) => {
                     const a = SEPHIRAH_BY_ID[p.from];
                     const b = SEPHIRAH_BY_ID[p.to];
@@ -296,7 +290,7 @@ export function TreeOfLifePage() {
                   })}
                 </g>
 
-                {/* Active Major Arcana Paths */}
+                {/* Active Major Arcana Paths (3-Layer Luminous Energy Beams) */}
                 {[...svgMaps.activePathsByNum.entries()].map(([pathNum, cards]) => {
                   const path = THOTH_PATHS.find((p) => p.pathNumber === pathNum)!;
                   const a = SEPHIRAH_BY_ID[path.from];
@@ -312,13 +306,32 @@ export function TreeOfLifePage() {
                         y1={a.cy}
                         x2={b.cx}
                         y2={b.cy}
-                        stroke="#fde68a"
-                        strokeWidth="4"
+                        stroke="#f59e0b"
+                        strokeWidth="10"
+                        strokeOpacity="0.34"
                         strokeLinecap="round"
-                        filter="url(#treeGlowGold)"
+                        filter="url(#tolBeamGlow)"
+                      />
+                      <line
+                        x1={a.cx}
+                        y1={a.cy}
+                        x2={b.cx}
+                        y2={b.cy}
+                        stroke="#fde68a"
+                        strokeWidth="4.2"
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={a.cx}
+                        y1={a.cy}
+                        x2={b.cx}
+                        y2={b.cy}
+                        stroke="#fffbeb"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
                       />
                       <g transform={`translate(${mx}, ${my})`}>
-                        <rect x={-pillW / 2} y="-12" width={pillW} height="24" rx="12" fill="#181f36" stroke="#fde68a" strokeWidth="1.3" />
+                        <rect x={-pillW / 2} y="-12" width={pillW} height="24" rx="12" fill="rgba(16,22,40,0.92)" stroke="#fde68a" strokeWidth="1.4" />
                         <text x="0" y="4" textAnchor="middle" fill="#fef3c7" fontSize="11" fontWeight="700">
                           {`${label} · P${path.pathNumber}`}
                         </text>
@@ -345,7 +358,7 @@ export function TreeOfLifePage() {
                         strokeWidth="1.8"
                         strokeDasharray="5 4"
                       />
-                      <rect x={boxX} y={boxY} width="112" height="72" rx="10" fill="#12213d" stroke={color} strokeWidth="1.4" />
+                      <rect x={boxX} y={boxY} width="112" height="72" rx="10" fill="rgba(14,24,44,0.92)" stroke={color} strokeWidth="1.4" />
                       <text x={boxX + 56} y={boxY + 18} textAnchor="middle" fill={color} fontSize="10" fontWeight="700">宮廷席位</text>
                       <text x={boxX + 56} y={boxY + 36} textAnchor="middle" fill="#f8fafc" fontSize="11.5" fontWeight="700">
                         {`${String(card.position).padStart(2, "0")} ${card.thothShortZh}`}
@@ -356,7 +369,7 @@ export function TreeOfLifePage() {
                   );
                 })}
 
-                {/* 10 Sephiroth Nodes */}
+                {/* 10 Sephiroth Luminous Orbs */}
                 {SEPHIROTH_LIST.map((seph) => {
                   const cardsOnNode = svgMaps.nodeCardsBySeph.get(seph.id) ?? [];
                   const hasCards = cardsOnNode.length > 0;
@@ -364,22 +377,33 @@ export function TreeOfLifePage() {
                   const stroke = hasCards
                     ? SUIT_COLOR[cardsOnNode[0].suit]
                     : isEndpoint
-                      ? "rgba(253,230,138,0.58)"
-                      : "rgba(148,163,184,0.38)";
+                      ? "#fde68a"
+                      : "rgba(230,198,132,0.52)";
                   const radius = hasCards ? 27 : isEndpoint ? 25 : 23;
                   return (
                     <g key={seph.id} transform={`translate(${seph.cx}, ${seph.cy})`}>
+                      {hasCards || isEndpoint ? (
+                        <circle
+                          r={radius + 9}
+                          fill={hasCards ? stroke : "#fde68a"}
+                          opacity={hasCards ? 0.24 : 0.14}
+                          filter="url(#tolSoftGlow)"
+                        />
+                      ) : null}
                       <circle
                         r={radius}
-                        fill={hasCards ? "#1a2540" : isEndpoint ? "#16213a" : "#111a30"}
+                        fill={hasCards || isEndpoint ? "url(#tolOrbGold)" : "url(#tolOrbIdle)"}
                         stroke={stroke}
                         strokeWidth={hasCards ? 2.6 : 1.7}
-                        filter={hasCards ? "url(#treeGlowGold)" : undefined}
                       />
-                      <text y="-2" textAnchor="middle" fill={hasCards || isEndpoint ? "#ffffff" : "#cbd5e1"} fontSize="11.5" fontWeight="700">
+                      <circle
+                        r={radius - 3}
+                        fill="rgba(8,13,25,0.48)"
+                      />
+                      <text y="-2" textAnchor="middle" fill="#ffffff" fontSize="11.5" fontWeight="700">
                         {`${seph.id} ${seph.zhName}`}
                       </text>
-                      <text y="12" textAnchor="middle" fill={hasCards || isEndpoint ? "#cbd5e1" : "#64748b"} fontSize="9">
+                      <text y="12" textAnchor="middle" fill={hasCards || isEndpoint ? "#fef3c7" : "#94a3b8"} fontSize="9">
                         {seph.hebrewEn}
                       </text>
                       <title>{`${seph.id} ${seph.zhName}（${seph.hebrewEn}）：${seph.meaning}`}</title>
@@ -392,7 +416,7 @@ export function TreeOfLifePage() {
                         const yOffset = idx === 0 ? 32 : -53 - (idx - 1) * 24;
                         return (
                           <g key={`node-tag-${card.position}`}>
-                            <rect x={-tagW / 2} y={yOffset} width={tagW} height="21" rx="10" fill="#131e36" stroke={color} strokeWidth="1.2" />
+                            <rect x={-tagW / 2} y={yOffset} width={tagW} height="21" rx="10" fill="rgba(12,19,36,0.92)" stroke={color} strokeWidth="1.25" />
                             <text x="0" y={yOffset + 14} textAnchor="middle" fill="#f8fafc" fontSize="10.5" fontWeight="700">
                               {tagText}
                             </text>

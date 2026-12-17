@@ -6,6 +6,10 @@ import {
   type SephirahId,
   type ThothSuitKey,
 } from "../data/thothKabbalahMap";
+import {
+  TREE_BACKDROP_ART_SVG,
+  TREE_BACKDROP_DEFS_SVG,
+} from "../data/treeOfLifeBackdropSvg";
 import type { TreeOfLifeAnalysis, TreeOfLifeMappedCard } from "./parseTreeOfLifeInput";
 
 export type CourtDisplayMode = "node" | "side";
@@ -84,14 +88,14 @@ export function buildTreeOfLifeExportSvg(
   const treeOffsetX = 36;
   const treeOffsetY = 126;
 
-  // Build 22 inactive paths
+  // Build 22 inactive paths (golden hairlines)
   const inactivePathLines = THOTH_PATHS.map((p) => {
     const a = SEPHIRAH_BY_ID[p.from];
     const b = SEPHIRAH_BY_ID[p.to];
-    return `<line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="rgba(148,163,184,0.24)" stroke-width="1.6" />`;
+    return `<line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="rgba(253,230,138,0.28)" stroke-width="1.4" />`;
   }).join("\n");
 
-  // Build active major paths
+  // Build active major paths (3-layer luminous energy beams)
   const activePathEls = [...activePathsByNum.entries()].map(([pathNum, cards]) => {
     const path = THOTH_PATHS.find((p) => p.pathNumber === pathNum)!;
     const a = SEPHIRAH_BY_ID[path.from];
@@ -103,9 +107,11 @@ export function buildTreeOfLifeExportSvg(
       .join(" / ");
     const pillW = Math.max(96, label.length * 10 + 34);
     return `
-      <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fde68a" stroke-width="4.2" stroke-linecap="round" filter="url(#expGlow)" />
+      <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#f59e0b" stroke-width="10" stroke-opacity="0.34" stroke-linecap="round" filter="url(#tolBeamGlow)" />
+      <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fde68a" stroke-width="4.2" stroke-linecap="round" />
+      <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fffbeb" stroke-width="1.5" stroke-linecap="round" />
       <g transform="translate(${mx}, ${my})">
-        <rect x="${-pillW / 2}" y="-12" width="${pillW}" height="24" rx="12" fill="#172038" stroke="#fde68a" stroke-width="1.3" />
+        <rect x="${-pillW / 2}" y="-12" width="${pillW}" height="24" rx="12" fill="rgba(16,22,40,0.92)" stroke="#fde68a" stroke-width="1.4" />
         <text x="0" y="4" text-anchor="middle" fill="#fef3c7" font-size="11" font-weight="700" font-family="${fontFamily}">${escXml(`${label} · P${path.pathNumber}`)}</text>
       </g>`;
   }).join("\n");
@@ -125,7 +131,7 @@ export function buildTreeOfLifeExportSvg(
       <text x="${boxX + 55}" y="${boxY + 65}" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="${fontFamily}">→ ${seph.id} ${seph.zhName}</text>`;
   }).join("\n");
 
-  // Build 10 Sephiroth nodes + node card pills
+  // Build 10 Sephiroth luminous orbs + node card pills
   const sephNodes = SEPHIROTH_LIST.map((seph) => {
     const cardsOnNode = nodeCardsBySeph.get(seph.id) ?? [];
     const hasCards = cardsOnNode.length > 0;
@@ -133,10 +139,13 @@ export function buildTreeOfLifeExportSvg(
     const primaryColor = hasCards
       ? SUIT_COLOR[cardsOnNode[0].suit]
       : isEndpoint
-        ? "rgba(253,230,138,0.6)"
-        : "rgba(148,163,184,0.38)";
+        ? "#fde68a"
+        : "rgba(230,198,132,0.52)";
     const radius = hasCards ? 27 : isEndpoint ? 25 : 23;
-    const fill = hasCards ? "#1a2540" : isEndpoint ? "#16213a" : "#111a30";
+    const fill = hasCards || isEndpoint ? "url(#tolOrbGold)" : "url(#tolOrbIdle)";
+    const halo = hasCards || isEndpoint
+      ? `<circle r="${radius + 9}" fill="${hasCards ? primaryColor : "#fde68a"}" opacity="${hasCards ? 0.24 : 0.14}" filter="url(#tolSoftGlow)" />`
+      : "";
 
     const cardTags = cardsOnNode.map((card, idx) => {
       const color = SUIT_COLOR[card.suit];
@@ -145,15 +154,17 @@ export function buildTreeOfLifeExportSvg(
       const tagW = Math.max(94, tagText.length * 10 + 18);
       const yOffset = idx === 0 ? 32 : -53 - (idx - 1) * 24;
       return `
-        <rect x="${-tagW / 2}" y="${yOffset}" width="${tagW}" height="21" rx="10" fill="#131e36" stroke="${color}" stroke-width="1.2" />
+        <rect x="${-tagW / 2}" y="${yOffset}" width="${tagW}" height="21" rx="10" fill="rgba(12,19,36,0.92)" stroke="${color}" stroke-width="1.25" />
         <text x="0" y="${yOffset + 14}" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="${fontFamily}">${escXml(tagText)}</text>`;
     }).join("\n");
 
     return `
       <g transform="translate(${seph.cx}, ${seph.cy})">
-        <circle r="${radius}" fill="${fill}" stroke="${primaryColor}" stroke-width="${hasCards ? 2.6 : 1.7}" ${hasCards ? 'filter="url(#expGlow)"' : ""} />
-        <text y="-2" text-anchor="middle" fill="${hasCards || isEndpoint ? "#ffffff" : "#cbd5e1"}" font-size="11.5" font-weight="700" font-family="${fontFamily}">${seph.id} ${seph.zhName}</text>
-        <text y="12" text-anchor="middle" fill="${hasCards || isEndpoint ? "#cbd5e1" : "#64748b"}" font-size="9" font-family="${fontFamily}">${seph.hebrewEn}</text>
+        ${halo}
+        <circle r="${radius}" fill="${fill}" stroke="${primaryColor}" stroke-width="${hasCards ? 2.6 : 1.7}" />
+        <circle r="${radius - 3}" fill="rgba(8,13,25,0.48)" />
+        <text y="-2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700" font-family="${fontFamily}">${seph.id} ${seph.zhName}</text>
+        <text y="12" text-anchor="middle" fill="${hasCards || isEndpoint ? "#fef3c7" : "#94a3b8"}" font-size="9" font-family="${fontFamily}">${seph.hebrewEn}</text>
         ${cardTags}
       </g>`;
   }).join("\n");
@@ -208,10 +219,7 @@ export function buildTreeOfLifeExportSvg(
         <stop offset="0%" stop-color="#101a30" />
         <stop offset="100%" stop-color="#080e1c" />
       </linearGradient>
-      <filter id="expGlow" x="-40%" y="-40%" width="180%" height="180%">
-        <feGaussianBlur stdDeviation="3.5" result="blur" />
-        <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-      </filter>
+      ${TREE_BACKDROP_DEFS_SVG}
     </defs>
 
     <rect width="${width}" height="${height}" rx="20" fill="url(#bgGrad)" />
@@ -224,15 +232,13 @@ export function buildTreeOfLifeExportSvg(
     <text x="40" y="103" fill="#94a3b8" font-size="12" font-family="${fontFamily}">${escXml(subtitleParts.join("  ·  "))}</text>
     <line x1="36" y1="114" x2="${width - 36}" y2="114" stroke="rgba(214,180,108,0.2)" />
 
-    <!-- Left Tree Stage -->
-    <rect x="36" y="126" width="636" height="698" rx="16" fill="rgba(7,11,22,0.72)" stroke="rgba(214,180,108,0.22)" />
+    <!-- Left Tree Stage with Starry Ancient Tree Backdrop -->
+    <rect x="36" y="126" width="636" height="698" rx="16" fill="rgba(7,11,22,0.84)" stroke="rgba(214,180,108,0.24)" />
     <g transform="translate(${treeOffsetX}, ${treeOffsetY})">
-      <rect x="64" y="34" width="124" height="598" rx="14" fill="rgba(244,114,146,0.035)" stroke="rgba(244,114,146,0.13)" stroke-dasharray="4 4" />
-      <rect x="218" y="20" width="124" height="624" rx="14" fill="rgba(230,198,132,0.04)" stroke="rgba(230,198,132,0.16)" stroke-dasharray="4 4" />
-      <rect x="372" y="34" width="124" height="598" rx="14" fill="rgba(96,165,250,0.035)" stroke="rgba(96,165,250,0.13)" stroke-dasharray="4 4" />
-      <text x="126" y="24" text-anchor="middle" fill="#fda4af" font-size="11.5" font-weight="700" font-family="${fontFamily}">嚴厲柱 · 界線結構</text>
-      <text x="280" y="14" text-anchor="middle" fill="#fde68a" font-size="11.5" font-weight="700" font-family="${fontFamily}">平衡柱 · 核心落地</text>
-      <text x="434" y="24" text-anchor="middle" fill="#7dd3fc" font-size="11.5" font-weight="700" font-family="${fontFamily}">慈悲柱 · 擴展流動</text>
+      ${TREE_BACKDROP_ART_SVG}
+      <text x="116" y="28" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="700" font-family="${fontFamily}">嚴厲柱 · 界線結構</text>
+      <text x="280" y="26" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="${fontFamily}">平衡柱 · 核心落地</text>
+      <text x="444" y="28" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="${fontFamily}">慈悲柱 · 擴展流動</text>
       ${inactivePathLines}
       ${activePathEls}
       ${sideCourtEls}
