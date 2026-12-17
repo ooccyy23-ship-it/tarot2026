@@ -165,27 +165,26 @@ export function TreeOfLifePage() {
           </p>
         </div>
         <div className="tree-topbar-controls">
-          <div className="tree-mode-switch" role="group" aria-label="宮廷牌呈現方式">
-            <span className="tree-mode-label">宮廷牌</span>
+          <div className="tree-mode-seg" role="group" aria-label="宮廷牌呈現方式">
             <button
               type="button"
-              className={`tree-mode-btn${courtMode === "node" ? " active" : ""}`}
+              className={courtMode === "node" ? "is-active" : ""}
               onClick={() => setCourtMode("node")}
             >
-              質點落點
+              宮廷牌：質點落點
             </button>
             <button
               type="button"
-              className={`tree-mode-btn${courtMode === "side" ? " active" : ""}`}
+              className={courtMode === "side" ? "is-active" : ""}
               onClick={() => setCourtMode("side")}
             >
-              側欄虛線連線
+              宮廷牌：側欄虛線
             </button>
           </div>
           {hasCards ? (
             <button
               type="button"
-              className="primary-button compact-button"
+              className="tree-save-png-btn"
               disabled={savingPng}
               onClick={handleExportPng}
             >
@@ -199,7 +198,7 @@ export function TreeOfLifePage() {
       {error ? <div className="status-banner error">{error}</div> : null}
 
       {/* Paste & Input Card */}
-      <section className="panel-card tree-input-card">
+      <section className="panel-card tree-input-panel">
         <div className="tree-input-head">
           <div>
             <strong>貼上題組文字（自動支援偉特轉譯托特 / 托特直接輸入）</strong>
@@ -691,9 +690,45 @@ export function TreeOfLifePage() {
                     ))}
                 </div>
               </div>
+
+              {/* M05: Neutral Symbolic Summary + Malkuth A/B Split (placed in Left Column to balance heights) */}
+              <div className="tree-info-box">
+                <h3>
+                  <span>象徵結構摘要（去因果化表述）</span>
+                  <small>區分 10 王國直接落牌與路徑端點</small>
+                </h3>
+                <div className="tree-malkuth-split">
+                  <div className={`tree-malkuth-card${analysis.malkuthDirectCards.length > 0 ? " is-active" : ""}`}>
+                    <span className="tree-malkuth-label">情況 A｜10 王國直接質點落牌</span>
+                    <strong>10 王國｜直接質點落牌 {analysis.malkuthDirectCards.length} 張</strong>
+                    <small>
+                      {analysis.malkuthDirectCards.length > 0
+                        ? analysis.malkuthDirectCards.map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh}`).join("、")
+                        : "無數字牌／宮廷牌直接落於 10 王國"}
+                    </small>
+                  </div>
+                  <div className={`tree-malkuth-card${analysis.malkuthPathCards.length > 0 ? " is-active" : ""}`}>
+                    <span className="tree-malkuth-label">情況 B｜10 王國大牌路徑端點</span>
+                    <strong>10 王國｜大牌路徑端點涉及 {analysis.malkuthPathCards.length} 條路徑</strong>
+                    <small>
+                      {analysis.malkuthPathCards.length > 0
+                        ? analysis.malkuthPathCards.map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh} P${c.path!.pathNumber}`).join("、")
+                        : "大牌路徑未連結至 10 王國"}
+                    </small>
+                  </div>
+                </div>
+                <ul className="tree-insights-list">
+                  {analysis.insights.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+                <p className="tree-gov-footer">
+                  治理聲明：上述統計與摘要僅為托特生命之樹結構觀察描述，不代表心理強度、轉化程度或現實事件已發生；原始觀測正逆位資料完整保留於 RNTC 分析，不混入本圖。
+                </p>
+              </div>
             </div>
 
-            {/* RIGHT: M03 CARDS + A/B/C THREE-PART STATS + M05 SUMMARY */}
+            {/* RIGHT: M03 CARDS + A/B/C THREE-PART STATS */}
             <div className="tree-info-col">
               {/* M03: Cards with Separate Symbolic Function */}
               <div className="tree-info-box">
@@ -844,42 +879,6 @@ export function TreeOfLifePage() {
                     <p className="tree-stats-note">本組無大阿爾克那路徑端點涉及。</p>
                   )}
                 </div>
-              </div>
-
-              {/* M05: Neutral Symbolic Summary + Malkuth A/B Split */}
-              <div className="tree-info-box">
-                <h3>
-                  <span>象徵結構摘要（去因果化表述）</span>
-                  <small>區分 10 王國直接落牌與路徑端點</small>
-                </h3>
-                <div className="tree-malkuth-split">
-                  <div className={`tree-malkuth-card${analysis.malkuthDirectCards.length > 0 ? " is-active" : ""}`}>
-                    <span className="tree-malkuth-label">情況 A｜10 王國直接質點落牌</span>
-                    <strong>10 王國｜直接質點落牌 {analysis.malkuthDirectCards.length} 張</strong>
-                    <small>
-                      {analysis.malkuthDirectCards.length > 0
-                        ? analysis.malkuthDirectCards.map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh}`).join("、")
-                        : "無數字牌／宮廷牌直接落於 10 王國"}
-                    </small>
-                  </div>
-                  <div className={`tree-malkuth-card${analysis.malkuthPathCards.length > 0 ? " is-active" : ""}`}>
-                    <span className="tree-malkuth-label">情況 B｜10 王國大牌路徑端點</span>
-                    <strong>10 王國｜大牌路徑端點涉及 {analysis.malkuthPathCards.length} 條路徑</strong>
-                    <small>
-                      {analysis.malkuthPathCards.length > 0
-                        ? analysis.malkuthPathCards.map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh} P${c.path!.pathNumber}`).join("、")
-                        : "大牌路徑未連結至 10 王國"}
-                    </small>
-                  </div>
-                </div>
-                <ul className="tree-insights-list">
-                  {analysis.insights.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-                <p className="tree-gov-footer">
-                  治理聲明：上述統計與摘要僅為托特生命之樹結構觀察描述，不代表心理強度、轉化程度或現實事件已發生；原始觀測正逆位資料完整保留於 RNTC 分析，不混入本圖。
-                </p>
               </div>
             </div>
           </div>

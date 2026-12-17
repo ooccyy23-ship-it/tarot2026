@@ -11928,6 +11928,10 @@ a.draw-mode-seg-btn {
   border-bottom: 1px solid rgba(214, 180, 108, 0.22);
 }
 
+.tree-topbar > div:first-child {
+  flex: 1 1 340px;
+}
+
 .tree-topbar h1 {
   margin: 0;
   font-family: "Noto Serif TC", Georgia, serif;
@@ -12533,11 +12537,11 @@ a.draw-mode-seg-btn {
 }
 
 .tree-card-row {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 9px 11px;
   border-radius: 9px;
   background: rgba(16, 25, 45, 0.84);
   border: 1px solid rgba(148, 163, 184, 0.14);
