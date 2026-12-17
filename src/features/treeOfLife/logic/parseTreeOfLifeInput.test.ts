@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseTreeOfLifeInput } from "./parseTreeOfLifeInput";
+import {
+  computeTreeOfLifeLayout,
+  countLayoutCollisions,
+  TREE_LABEL_MIN_GAP,
+} from "./treeOfLifeLayoutEngine";
 
 describe("parseTreeOfLifeInput (Thoth Kabbalah mapping)", () => {
   it("translates Waite card names to official Thoth names and Crowley paths", () => {
@@ -90,5 +95,44 @@ describe("parseTreeOfLifeInput (Thoth Kabbalah mapping)", () => {
     // XVII 星星 -> Crowley Thoth Path 15 (Heh: 2 <-> 6)
     expect(result.cards[2].path).toMatchObject({ pathNumber: 15, from: 2, to: 6, hebrewLetter: "Heh" });
     expect(result.reachesMalkuth).toBe(false);
+  });
+
+  it("computes A/B/C three-part stats and zero-collision layout on GRP-20261217-1907 and 1718", () => {
+    const case1907 = `【題組】小峰的家庭責任與決策整合
+日期時間：2026/12/17 19:07｜編號：GRP-20261217-1907
+01. → 圓盤皇后
+02. → 塔
+03. → 皇帝
+04. → 寶劍6
+05. → 新紀元`;
+    const r1907 = parseTreeOfLifeInput(case1907);
+    expect(r1907.directNodeCount).toBe(2);
+    expect(r1907.directLevelCounts).toEqual({ supernal: 1, ethical: 1, astral_material: 0 });
+    expect(r1907.pathLayerCounts).toEqual({ supernal: 0, ethical: 0, astral_material: 3, cross: 0 });
+    expect(r1907.endpointPathCounts).toEqual([
+      { sephirahId: 7, count: 2 },
+      { sephirahId: 8, count: 2 },
+      { sephirahId: 9, count: 1 },
+      { sephirahId: 10, count: 1 },
+    ]);
+    expect(r1907.hasConnectedMajorPaths).toBe(true);
+    expect(r1907.malkuthDirectCards).toHaveLength(0);
+    expect(r1907.malkuthPathCards).toHaveLength(1);
+    expect(countLayoutCollisions(computeTreeOfLifeLayout(r1907.cards, "node"), TREE_LABEL_MIN_GAP).overlapCount).toBe(0);
+
+    const case1718 = `【題組】小峰的土元素功能
+日期時間：2026/12/17 17:18｜編號：GRP-20261217-1718
+01. → 權杖10
+02. → 寶劍王子
+03. → 圓盤10
+04. → 愚者
+05. → 惡魔`;
+    const r1718 = parseTreeOfLifeInput(case1718);
+    expect(r1718.directNodeCount).toBe(3);
+    expect(r1718.malkuthDirectCards).toHaveLength(2);
+    expect(r1718.malkuthPathCards).toHaveLength(0);
+    expect(r1718.pathLayerCounts.cross).toBe(1);
+    expect(countLayoutCollisions(computeTreeOfLifeLayout(r1718.cards, "node"), TREE_LABEL_MIN_GAP).overlapCount).toBe(0);
+    expect(countLayoutCollisions(computeTreeOfLifeLayout(r1718.cards, "side"), TREE_LABEL_MIN_GAP).overlapCount).toBe(0);
   });
 });

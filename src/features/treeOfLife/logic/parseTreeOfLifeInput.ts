@@ -1,3 +1,4 @@
+import { SEPHIRAH_KNOWLEDGE_BY_ID } from "../data/thothKabbalahKnowledge";
 import {
   getCourtElementCombo,
   SEPHIRAH_BY_ID,
@@ -36,19 +37,46 @@ export type TreeOfLifeMappedCard = {
   path?: ThothPathSpec;
 };
 
+export type TreeOfLifePathLayerSummary = {
+  supernal: number;
+  ethical: number;
+  astral_material: number;
+  cross: number;
+};
+
+export type TreeOfLifeCrossLayerPathItem = {
+  card: TreeOfLifeMappedCard;
+  fromLevel: KabbalahLevel;
+  toLevel: KabbalahLevel;
+};
+
 export type TreeOfLifeAnalysis = {
   title: string;
   dateTimeLabel: string;
   groupId: string;
   detectedSourceSystem: "thoth" | "waite";
   cards: TreeOfLifeMappedCard[];
-  /** 僅計算「質點落點牌（數字牌＋宮廷牌）」之三柱分布，不把跨柱大牌路徑混算進平衡柱 */
+  /** A. 質點直接落牌三柱分布（僅數字牌＋宮廷牌，不計大牌端點） */
   pillarCounts: Record<KabbalahPillar, number>;
   pillarPositions: Record<KabbalahPillar, number[]>;
+  /** A. 質點直接落牌高中下層分布（僅數字牌＋宮廷牌，不計大牌端點） */
+  directNodeCount: number;
+  directLevelCounts: Record<KabbalahLevel, number>;
+  directLevelCards: Record<KabbalahLevel, TreeOfLifeMappedCard[]>;
+  /** B. 大牌路徑層次分布（每張大牌計一次） */
   majorPathCount: number;
+  pathLayerCounts: TreeOfLifePathLayerSummary;
+  crossLayerPaths: TreeOfLifeCrossLayerPathItem[];
+  /** C. 質點路徑端點涉及情形（不計入直接落牌數） */
   majorTouchedSephiroth: SephirahId[];
+  endpointPathCounts: Array<{ sephirahId: SephirahId; count: number }>;
+  hasConnectedMajorPaths: boolean;
+  /** 舊欄位相容：同 directLevelCounts */
   levelCounts: Record<KabbalahLevel, number>;
   activeEndpointSephiroth: SephirahId[];
+  /** M05：10 王國分列情況 A（直接落牌）與情況 B（大牌路徑端點） */
+  malkuthDirectCards: TreeOfLifeMappedCard[];
+  malkuthPathCards: TreeOfLifeMappedCard[];
   reachesMalkuth: boolean;
   insights: string[];
   unmatchedLines: string[];
@@ -311,60 +339,101 @@ export function parseTreeOfLifeInput(rawText: string): TreeOfLifeAnalysis {
 
   const pillarCounts: Record<KabbalahPillar, number> = { severity: 0, middle: 0, mercy: 0 };
   const pillarPositions: Record<KabbalahPillar, number[]> = { severity: [], middle: [], mercy: [] };
-  const levelCounts: Record<KabbalahLevel, number> = { supernal: 0, ethical: 0, astral_material: 0 };
-  const endpointSet = new Set<SephirahId>();
+  const directLevelCounts: Record<KabbalahLevel, number> = { supernal: 0, ethical: 0, astral_material: 0 };
+  const directLevelCards: Record<KabbalahLevel, TreeOfLifeMappedCard[]> = {
+    supernal: [],
+    ethical: [],
+    astral_material: [],
+  };
+  const pathLayerCounts: TreeOfLifePathLayerSummary = {
+    supernal: 0,
+    ethical: 0,
+    astral_material: 0,
+    cross: 0,
+  };
+  const crossLayerPaths: TreeOfLifeCrossLayerPathItem[] = [];
+  const endpointCountMap = new Map<SephirahId, number>();
   const sephirahCardMap = new Map<SephirahId, TreeOfLifeMappedCard[]>();
+  const malkuthDirectCards: TreeOfLifeMappedCard[] = [];
+  const malkuthPathCards: TreeOfLifeMappedCard[] = [];
+  let directNodeCount = 0;
   let majorPathCount = 0;
 
   for (const card of cards) {
     if (card.sephirahId) {
+      directNodeCount += 1;
       const seph = SEPHIRAH_BY_ID[card.sephirahId];
       pillarCounts[seph.pillar] += 1;
       pillarPositions[seph.pillar].push(card.position);
-      levelCounts[seph.level] += 1;
+      directLevelCounts[seph.level] += 1;
+      directLevelCards[seph.level].push(card);
       const list = sephirahCardMap.get(card.sephirahId) ?? [];
       list.push(card);
       sephirahCardMap.set(card.sephirahId, list);
+      if (card.sephirahId === 10) {
+        malkuthDirectCards.push(card);
+      }
     } else if (card.path) {
       majorPathCount += 1;
-      endpointSet.add(card.path.from);
-      endpointSet.add(card.path.to);
-      // Count level by the lower (more grounded) endpoint of the path
-      const lowerId = Math.max(card.path.from, card.path.to) as SephirahId;
-      levelCounts[SEPHIRAH_BY_ID[lowerId].level] += 1;
+      const fromSeph = SEPHIRAH_BY_ID[card.path.from];
+      const toSeph = SEPHIRAH_BY_ID[card.path.to];
+      endpointCountMap.set(card.path.from, (endpointCountMap.get(card.path.from) ?? 0) + 1);
+      endpointCountMap.set(card.path.to, (endpointCountMap.get(card.path.to) ?? 0) + 1);
+      if (fromSeph.level === toSeph.level) {
+        pathLayerCounts[fromSeph.level] += 1;
+      } else {
+        pathLayerCounts.cross += 1;
+        crossLayerPaths.push({
+          card,
+          fromLevel: fromSeph.level,
+          toLevel: toSeph.level,
+        });
+      }
+      if (card.path.from === 10 || card.path.to === 10) {
+        malkuthPathCards.push(card);
+      }
     }
   }
 
-  const majorTouchedSephiroth = [...endpointSet].sort((a, b) => a - b);
+  const endpointPathCounts = [...endpointCountMap.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([sephirahId, count]) => ({ sephirahId, count }));
+  const majorTouchedSephiroth = endpointPathCounts.map((item) => item.sephirahId);
+  const hasConnectedMajorPaths = endpointPathCounts.some((item) => item.count >= 2);
 
-  const reachesMalkuth = cards.some(
-    (card) => card.sephirahId === 10 || card.path?.to === 10 || card.path?.from === 10,
-  );
+  const reachesMalkuth = malkuthDirectCards.length > 0 || malkuthPathCards.length > 0;
 
+  // M05: Neutral, non-causal structural summaries
   const insights: string[] = [];
   if (cards.length > 0) {
-    // 1) Repeated Sephirah focus
+    if (reachesMalkuth) {
+      insights.push(
+        "本牌組涉及 10 王國（Malkuth），象徵焦點包含物質世界、現實生活與具體實踐（不代表實際行動或事件已發生）。",
+      );
+    } else {
+      insights.push(
+        "本牌組未直接落牌亦未透過大牌路徑涉及 10 王國（Malkuth），象徵焦點分布於理念、核心整合或過渡層次。",
+      );
+    }
+
     const repeated = [...sephirahCardMap.entries()].filter(([, list]) => list.length >= 2);
     for (const [sephId, list] of repeated) {
       const seph = SEPHIRAH_BY_ID[sephId];
+      const kw = SEPHIRAH_KNOWLEDGE_BY_ID[sephId].shortKeyword;
       const labels = list.map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh}`).join("、");
-      insights.push(`多牌聚焦「${seph.id} ${seph.zhName}（${seph.hebrewEn}）」：${labels} 同落此站點，凸顯「${seph.meaning}」為核心焦點。`);
+      insights.push(
+        `多張直接落牌同位於「${seph.id} ${seph.zhName}（${seph.hebrewEn}）」：${labels}，象徵主題聚焦於「${kw}」。`,
+      );
     }
 
-    // 2) Major Arcana path flow
     const majors = cards.filter((c) => c.kind === "major" && c.path);
     if (majors.length > 0) {
       const pathSummary = majors
-        .map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh}（${c.path!.from}↔${c.path!.to}）`)
+        .map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh} P${c.path!.pathNumber}（${c.path!.from}↔${c.path!.to}）`)
         .join("、");
-      insights.push(`大牌路徑連動（共 ${majors.length} 條）：${pathSummary}，顯示能量跨站點轉換的關鍵通道。`);
-    }
-
-    // 3) Grounding to 10 Malkuth
-    if (reachesMalkuth) {
-      insights.push("能量已觸及「10 王國（Malkuth）」：牌組具備直接對應現實行動或具體落地結果的結構支點。");
-    } else {
-      insights.push("尚未直接連至「10 王國（Malkuth）」：目前重心停留在理念、心理或潛意識過渡層，現實落地仍需額外條件與行動轉化。");
+      insights.push(
+        `大牌路徑共 ${majors.length} 條：${pathSummary}，代表相關質點間的象徵性關聯，不代表固定轉換方向或因果順序。`,
+      );
     }
   }
 
@@ -376,10 +445,19 @@ export function parseTreeOfLifeInput(rawText: string): TreeOfLifeAnalysis {
     cards,
     pillarCounts,
     pillarPositions,
+    directNodeCount,
+    directLevelCounts,
+    directLevelCards,
     majorPathCount,
+    pathLayerCounts,
+    crossLayerPaths,
     majorTouchedSephiroth,
-    levelCounts,
+    endpointPathCounts,
+    hasConnectedMajorPaths,
+    levelCounts: directLevelCounts,
     activeEndpointSephiroth: majorTouchedSephiroth,
+    malkuthDirectCards,
+    malkuthPathCards,
     reachesMalkuth,
     insights,
     unmatchedLines,

@@ -1,17 +1,22 @@
+import treeOfLifeBgUrl from "../../../assets/tree-of-life-bg.jpg";
+import {
+  PATH_KNOWLEDGE_BY_NUM,
+  SEPHIRAH_KNOWLEDGE_BY_ID,
+  TOL_KNOWLEDGE_VERSION,
+} from "../data/thothKabbalahKnowledge";
 import {
   SEPHIRAH_BY_ID,
-  SEPHIROTH_LIST,
   THOTH_PATHS,
   THOTH_SUIT_META,
-  type SephirahId,
+  type KabbalahLevel,
   type ThothSuitKey,
 } from "../data/thothKabbalahMap";
-import treeOfLifeBgUrl from "../../../assets/tree-of-life-bg.jpg";
 import {
   buildTreeBackdropImageSvg,
   TREE_BACKDROP_DEFS_SVG,
 } from "../data/treeOfLifeBackdropSvg";
-import type { TreeOfLifeAnalysis, TreeOfLifeMappedCard } from "./parseTreeOfLifeInput";
+import type { TreeOfLifeAnalysis } from "./parseTreeOfLifeInput";
+import { computeTreeOfLifeLayout } from "./treeOfLifeLayoutEngine";
 
 export type CourtDisplayMode = "node" | "side";
 
@@ -36,6 +41,12 @@ function truncateText(text: string, maxChars: number): string {
   return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
 }
 
+function levelLabelZh(level: KabbalahLevel): string {
+  if (level === "supernal") return "高層(1–3)";
+  if (level === "ethical") return "中層(4–6)";
+  return "下層(7–10)";
+}
+
 function wrapLines(text: string, maxCharsPerLine: number, maxLines = 3): string[] {
   const lines: string[] = [];
   let remaining = text.trim();
@@ -45,7 +56,6 @@ function wrapLines(text: string, maxCharsPerLine: number, maxLines = 3): string[
       break;
     }
     let splitAt = maxCharsPerLine;
-    // Prefer breaking cleanly after Chinese punctuation or space
     const windowStr = remaining.slice(0, maxCharsPerLine);
     const punctIdx = Math.max(
       windowStr.lastIndexOf("、"),
@@ -59,7 +69,11 @@ function wrapLines(text: string, maxCharsPerLine: number, maxLines = 3): string[
       splitAt = punctIdx + 1;
     } else {
       // Never split inside ASCII numbers/letters/symbols (e.g. `05`, `P28`, `8↔10`)
-      while (splitAt > 1 && /[0-9A-Za-z↔\-]/.test(remaining[splitAt - 1]) && /[0-9A-Za-z↔\-]/.test(remaining[splitAt])) {
+      while (
+        splitAt > 1
+        && /[0-9A-Za-z↔\-]/.test(remaining[splitAt - 1])
+        && /[0-9A-Za-z↔\-]/.test(remaining[splitAt])
+      ) {
         splitAt -= 1;
       }
     }
@@ -90,183 +104,194 @@ function loadBackdropDataUrl(): Promise<string> {
 }
 
 /**
- * Generates a self-contained 1280×860 SVG of the complete Tree of Life Research Card
- * (Left: Thoth Kabbalah Tree of Life; Right: Thoth card table, pillar/level bars, and structural notes)
- * ready to rasterize to high-DPI PNG without any external font or CORS dependency.
+ * Generates a self-contained 1360×dynamicHeight SVG of the complete Tree of Life Research Card
+ * using the exact same 3-zone collision-free layout engine as the interactive page.
  */
 export function buildTreeOfLifeExportSvg(
   analysis: TreeOfLifeAnalysis,
   courtMode: CourtDisplayMode,
   backdropDataUrl = "",
-): string {
-  const width = 1280;
-  const height = 860;
+): { svg: string; width: number; height: number } {
+  const width = 1360;
   const fontFamily = "'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif";
+  const layout = computeTreeOfLifeLayout(analysis.cards, courtMode);
 
-  const activePathsByNum = new Map<number, TreeOfLifeMappedCard[]>();
-  const nodeCardsBySeph = new Map<SephirahId, TreeOfLifeMappedCard[]>();
-  const sideCourtCards: TreeOfLifeMappedCard[] = [];
-  const activeEndpoints = new Set<SephirahId>(analysis.activeEndpointSephiroth);
+  // Left stage spans x: 32..724 (width 692); tree viewBox is x: -62..622 (width 684) -> translate(98, 130)
+  const leftStageX = 32;
+  const leftStageW = 692;
+  const treeOffsetX = leftStageX + 66;
+  const treeOffsetY = 132;
 
-  for (const card of analysis.cards) {
-    if (card.kind === "major" && card.path) {
-      const list = activePathsByNum.get(card.path.pathNumber) ?? [];
-      list.push(card);
-      activePathsByNum.set(card.path.pathNumber, list);
-    } else if (card.sephirahId) {
-      if (card.kind === "court" && courtMode === "side") {
-        sideCourtCards.push(card);
-        activeEndpoints.add(card.sephirahId);
-      } else {
-        const list = nodeCardsBySeph.get(card.sephirahId) ?? [];
-        list.push(card);
-        nodeCardsBySeph.set(card.sephirahId, list);
-      }
-    }
-  }
-
-  // Offset tree into left stage (x: 36..672, y: 126..824); center when no side court cards
-  const treeOffsetX = courtMode === "side" && sideCourtCards.length > 0 ? 36 : 74;
-  const treeOffsetY = 126;
-
-  // Build 22 inactive paths (golden hairlines)
+  // Build 22 base paths
   const inactivePathLines = THOTH_PATHS.map((p) => {
     const a = SEPHIRAH_BY_ID[p.from];
     const b = SEPHIRAH_BY_ID[p.to];
-    return `<line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="rgba(253,230,138,0.28)" stroke-width="1.4" />`;
+    return `<line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="rgba(253,230,138,0.26)" stroke-width="1.35" />`;
   }).join("\n");
 
-  // Build active major paths (3-layer luminous energy beams)
-  const activePathEls = [...activePathsByNum.entries()].map(([pathNum, cards]) => {
-    const path = THOTH_PATHS.find((p) => p.pathNumber === pathNum)!;
-    const a = SEPHIRAH_BY_ID[path.from];
-    const b = SEPHIRAH_BY_ID[path.to];
-    const mx = (a.cx + b.cx) / 2;
-    const my = (a.cy + b.cy) / 2;
-    const label = cards
-      .map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh}`)
-      .join(" / ");
-    const pillW = Math.max(96, label.length * 10 + 34);
-    return `
-      <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#f59e0b" stroke-width="10" stroke-opacity="0.34" stroke-linecap="round" filter="url(#tolBeamGlow)" />
-      <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fde68a" stroke-width="4.2" stroke-linecap="round" />
-      <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fffbeb" stroke-width="1.5" stroke-linecap="round" />
-      <g transform="translate(${mx}, ${my})">
-        <rect x="${-pillW / 2}" y="-12" width="${pillW}" height="24" rx="12" fill="rgba(16,22,40,0.92)" stroke="#fde68a" stroke-width="1.4" />
-        <text x="0" y="4" text-anchor="middle" fill="#fef3c7" font-size="11" font-weight="700" font-family="${fontFamily}">${escXml(`${label} · P${path.pathNumber}`)}</text>
-      </g>`;
-  }).join("\n");
+  // Active major beams
+  const activeBeamsSvg = layout.activePaths
+    .map(({ path }) => {
+      const a = SEPHIRAH_BY_ID[path.from];
+      const b = SEPHIRAH_BY_ID[path.to];
+      return `
+        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#f59e0b" stroke-width="10" stroke-opacity="0.34" stroke-linecap="round" filter="url(#tolBeamGlow)" />
+        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fde68a" stroke-width="4" stroke-linecap="round" />
+        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fffbeb" stroke-width="1.4" stroke-linecap="round" />`;
+    })
+    .join("\n");
 
-  // Build side court cards if courtMode === "side"
-  const sideCourtEls = sideCourtCards.map((card, idx) => {
-    const seph = SEPHIRAH_BY_ID[card.sephirahId!];
-    const boxX = 508;
-    const boxY = 82 + idx * 92;
-    const color = SUIT_COLOR[card.suit];
-    return `
-      <line x1="${seph.cx}" y1="${seph.cy}" x2="${boxX}" y2="${boxY + 34}" stroke="${color}" stroke-width="1.8" stroke-dasharray="5 4" />
-      <rect x="${boxX}" y="${boxY}" width="110" height="72" rx="10" fill="#12213d" stroke="${color}" stroke-width="1.4" />
-      <text x="${boxX + 55}" y="${boxY + 18}" text-anchor="middle" fill="${color}" font-size="10" font-weight="700" font-family="${fontFamily}">宮廷席位</text>
-      <text x="${boxX + 55}" y="${boxY + 36}" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700" font-family="${fontFamily}">${escXml(`${String(card.position).padStart(2, "0")} ${card.thothShortZh}`)}</text>
-      <text x="${boxX + 55}" y="${boxY + 52}" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="${fontFamily}">${escXml(card.courtElementCombo ?? "")}</text>
-      <text x="${boxX + 55}" y="${boxY + 65}" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="${fontFamily}">→ ${seph.id} ${seph.zhName}</text>`;
-  }).join("\n");
+  // Zone A: 10 Sephiroth orbs + M01 fixed short keywords
+  const zoneANodesSvg = layout.nodes
+    .map((node) => {
+      const seph = SEPHIRAH_BY_ID[node.sephirahId];
+      const stroke = node.hasCards
+        ? SUIT_COLOR[node.cardsOnNode[0].suit]
+        : node.isEndpoint
+          ? "#fde68a"
+          : "rgba(230,198,132,0.52)";
+      const fill = node.hasCards || node.isEndpoint ? "url(#tolOrbGold)" : "url(#tolOrbIdle)";
+      const halo =
+        node.hasCards || node.isEndpoint
+          ? `<circle r="${node.r + 9}" fill="${node.hasCards ? stroke : "#fde68a"}" opacity="${node.hasCards ? 0.24 : 0.14}" filter="url(#tolSoftGlow)" />`
+          : "";
+      return `
+        <g transform="translate(${node.cx}, ${node.cy})">
+          ${halo}
+          <circle r="${node.r}" fill="${fill}" stroke="${stroke}" stroke-width="${node.hasCards ? 2.5 : 1.7}" />
+          <circle r="${node.r - 3}" fill="rgba(8,13,25,0.48)" />
+          <text y="-2" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" font-family="${fontFamily}">${seph.id} ${seph.zhName}</text>
+          <text y="10.5" text-anchor="middle" fill="${node.hasCards || node.isEndpoint ? "#fef3c7" : "#94a3b8"}" font-size="8.4" font-family="${fontFamily}">${seph.hebrewEn}</text>
+        </g>
+        <rect x="${node.kwRect.x}" y="${node.kwRect.y}" width="${node.kwRect.w}" height="${node.kwRect.h}" rx="8" fill="rgba(6,11,22,0.88)" stroke="rgba(214,180,108,0.28)" stroke-width="0.8" />
+        <text x="${node.kwRect.x + node.kwRect.w / 2}" y="${node.kwRect.y + 11.4}" text-anchor="middle" fill="#cbd5e1" font-size="8.8" font-weight="600" font-family="${fontFamily}">${escXml(node.shortKeyword)}</text>`;
+    })
+    .join("\n");
 
-  // Build 10 Sephiroth luminous orbs + node card pills
-  const sephNodes = SEPHIROTH_LIST.map((seph) => {
-    const cardsOnNode = nodeCardsBySeph.get(seph.id) ?? [];
-    const hasCards = cardsOnNode.length > 0;
-    const isEndpoint = activeEndpoints.has(seph.id);
-    const primaryColor = hasCards
-      ? SUIT_COLOR[cardsOnNode[0].suit]
-      : isEndpoint
-        ? "#fde68a"
-        : "rgba(230,198,132,0.52)";
-    const radius = hasCards ? 27 : isEndpoint ? 25 : 23;
-    const fill = hasCards || isEndpoint ? "url(#tolOrbGold)" : "url(#tolOrbIdle)";
-    const halo = hasCards || isEndpoint
-      ? `<circle r="${radius + 9}" fill="${hasCards ? primaryColor : "#fde68a"}" opacity="${hasCards ? 0.24 : 0.14}" filter="url(#tolSoftGlow)" />`
+  // Zone B: Court & Minor card side callouts + dashed leader lines
+  const zoneBCardsSvg = layout.cardCallouts
+    .map((item) => {
+      const color = SUIT_COLOR[item.card.suit];
+      const { x, y, w, h } = item.rect;
+      return `
+        <line x1="${item.startX}" y1="${item.startY}" x2="${item.endX}" y2="${item.endY}" stroke="${color}" stroke-width="1.3" stroke-dasharray="3.5 3" stroke-opacity="0.85" />
+        <circle cx="${item.startX}" cy="${item.startY}" r="2.6" fill="${color}" />
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="11.5" fill="rgba(12,19,36,0.96)" stroke="${color}" stroke-width="1.45" />
+        <text x="${x + w / 2}" y="${y + 15.2}" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="${fontFamily}">${escXml(item.text)}</text>`;
+    })
+    .join("\n");
+
+  // Zone C: Major Arcana path callouts + short leader lines
+  const zoneCPathsSvg = layout.pathCallouts
+    .map((item) => {
+      const { x, y, w, h } = item.rect;
+      const leader = item.needsLeader
+        ? `<line x1="${item.anchorX}" y1="${item.anchorY}" x2="${item.targetX}" y2="${item.targetY}" stroke="#fde68a" stroke-width="1.25" stroke-opacity="0.82" />
+           <circle cx="${item.anchorX}" cy="${item.anchorY}" r="2.8" fill="#fde68a" stroke="#0b1326" stroke-width="1" />`
+        : "";
+      return `
+        ${leader}
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="rgba(16,22,40,0.96)" stroke="#fde68a" stroke-width="1.45" />
+        <text x="${x + w / 2}" y="${y + 15.6}" text-anchor="middle" fill="#fef3c7" font-size="10.5" font-weight="700" font-family="${fontFamily}">${escXml(item.text)}</text>`;
+    })
+    .join("\n");
+
+  // Right Column (x: 742..1328, width: 586)
+  const rightX = 742;
+  const rightW = 586;
+  const cardRowH = 74;
+  const coordPillW = 160;
+  const coordPillX = rightW - 32 - coordPillW - 10;
+
+  const cardsToRender = analysis.cards.slice(0, 6);
+  const cardRowsSvg = cardsToRender
+    .map((card, i) => {
+      const y = 174 + i * (cardRowH + 8);
+      const color = SUIT_COLOR[card.suit];
+      const originNote = card.translatedFromWaite ? ` · 原：${card.rawCardName}` : "";
+      const isMajor = card.kind === "major" && card.path;
+      const symbolLine = isMajor
+        ? `路徑象徵：${PATH_KNOWLEDGE_BY_NUM[card.path!.pathNumber]?.endpointRelation ?? ""}`
+        : card.sephirahId
+          ? `質點象徵：${SEPHIRAH_KNOWLEDGE_BY_ID[card.sephirahId].detailedFunction}`
+          : "";
+
+      return `
+        <g transform="translate(${rightX + 16}, ${y})">
+          <rect width="${rightW - 32}" height="${cardRowH}" rx="10" fill="#121d35" stroke="rgba(148,163,184,0.18)" />
+          <rect width="4" height="${cardRowH}" rx="2" fill="${color}" />
+          <text x="16" y="23" fill="#e6c684" font-size="12.5" font-weight="700" font-family="${fontFamily}">${String(card.position).padStart(2, "0")}</text>
+          <text x="40" y="23" fill="#f8fafc" font-size="12.8" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(`${card.thothNameZh}（${card.thothNameEn}）`, 29))}</text>
+          <text x="40" y="40" fill="#94a3b8" font-size="10.4" font-family="${fontFamily}">${escXml(truncateText(`${card.metaSubtitle}${originNote}`, 38))}</text>
+          <rect x="40" y="47" width="${rightW - 84}" height="20" rx="5" fill="rgba(6,11,22,0.58)" />
+          <text x="48" y="60.5" fill="#cbd5e1" font-size="10.2" font-family="${fontFamily}">${escXml(truncateText(symbolLine, 44))}</text>
+          <rect x="${coordPillX}" y="10" width="${coordPillW}" height="24" rx="6" fill="rgba(214,180,108,0.12)" stroke="rgba(214,180,108,0.34)" />
+          <text x="${coordPillX + coordPillW / 2}" y="25.5" text-anchor="middle" fill="#fde68a" font-size="10.5" font-weight="700" font-family="${fontFamily}">${escXml(card.coordinateLabel)}</text>
+        </g>`;
+    })
+    .join("\n");
+
+  const listBoxH = 56 + cardsToRender.length * (cardRowH + 8) + 8;
+
+  // Box 2: A / B / C Three-Part Independent Statistics
+  const statsBoxY = 126 + listBoxH + 12;
+  const statsBoxH = 162;
+  const fmtPos = (pos: number[]) =>
+    pos.length > 0 ? `（${pos.map((n) => String(n).padStart(2, "0")).join("、")}）` : "";
+  const endpointText =
+    analysis.endpointPathCounts.length > 0
+      ? analysis.endpointPathCounts
+          .map((e) => `${e.sephirahId} ${SEPHIRAH_BY_ID[e.sephirahId].zhName} ${e.count}條`)
+          .join("、")
+      : "無大牌路徑端點";
+  const crossText =
+    analysis.crossLayerPaths.length > 0
+      ? `（${analysis.crossLayerPaths.map((x) => `${x.card.thothShortZh} ${levelLabelZh(x.fromLevel)}↔${levelLabelZh(x.toLevel)}`).join("、")}）`
       : "";
 
-    const cardTags = cardsOnNode.map((card, idx) => {
-      const color = SUIT_COLOR[card.suit];
-      const prefix = card.kind === "court" ? "♛ " : "";
-      const tagText = `${prefix}${String(card.position).padStart(2, "0")} ${card.thothShortZh}`;
-      const tagW = Math.max(94, tagText.length * 10 + 18);
-      const yOffset = idx === 0 ? 32 : -53 - (idx - 1) * 24;
-      return `
-        <rect x="${-tagW / 2}" y="${yOffset}" width="${tagW}" height="21" rx="10" fill="rgba(12,19,36,0.92)" stroke="${color}" stroke-width="1.25" />
-        <text x="0" y="${yOffset + 14}" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="${fontFamily}">${escXml(tagText)}</text>`;
-    }).join("\n");
+  // Box 3: M05 Malkuth A/B Split + Neutral Summary
+  const summaryBoxY = statsBoxY + statsBoxH + 12;
+  let insightCursorY = summaryBoxY + 96;
+  const insightLinesSvg = analysis.insights
+    .slice(0, 3)
+    .map((ins) => {
+      const wrapped = wrapLines(ins, 42, 2);
+      const block = wrapped
+        .map((line, li) => {
+          const y = insightCursorY;
+          insightCursorY += 16.5;
+          return `<text x="${rightX + 18}" y="${y}" fill="${li === 0 ? "#e2e8f0" : "#cbd5e1"}" font-size="11.2" font-family="${fontFamily}">${li === 0 ? "• " : "  "}${escXml(line)}</text>`;
+        })
+        .join("\n");
+      insightCursorY += 5;
+      return block;
+    })
+    .join("\n");
 
-    return `
-      <g transform="translate(${seph.cx}, ${seph.cy})">
-        ${halo}
-        <circle r="${radius}" fill="${fill}" stroke="${primaryColor}" stroke-width="${hasCards ? 2.6 : 1.7}" />
-        <circle r="${radius - 3}" fill="rgba(8,13,25,0.48)" />
-        <text y="-2" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700" font-family="${fontFamily}">${seph.id} ${seph.zhName}</text>
-        <text y="12" text-anchor="middle" fill="${hasCards || isEndpoint ? "#fef3c7" : "#94a3b8"}" font-size="9" font-family="${fontFamily}">${seph.hebrewEn}</text>
-        ${cardTags}
-      </g>`;
-  }).join("\n");
-
-  // Right column cards list (x: 690..1244)
-  const rightX = 690;
-  const rightW = 554;
-  const cardRowH = 54;
-  const coordPillW = 158;
-  const coordPillX = rightW - 32 - coordPillW - 10;
-  const cardRowsSvg = analysis.cards.slice(0, 6).map((card, i) => {
-    const y = 176 + i * (cardRowH + 8);
-    const color = SUIT_COLOR[card.suit];
-    const originNote = card.translatedFromWaite ? ` · 原：${card.rawCardName}` : "";
-    return `
-      <g transform="translate(${rightX + 16}, ${y})">
-        <rect width="${rightW - 32}" height="${cardRowH}" rx="10" fill="#121d35" stroke="rgba(148,163,184,0.18)" />
-        <rect width="4" height="${cardRowH}" rx="2" fill="${color}" />
-        <text x="18" y="32" fill="#e6c684" font-size="13" font-weight="700" font-family="${fontFamily}">${String(card.position).padStart(2, "0")}</text>
-        <text x="44" y="23" fill="#f8fafc" font-size="13" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(`${card.thothNameZh}（${card.thothNameEn}）`, 27))}</text>
-        <text x="44" y="42" fill="#94a3b8" font-size="10.8" font-family="${fontFamily}">${escXml(truncateText(`${card.metaSubtitle}${originNote}`, 34))}</text>
-        <rect x="${coordPillX}" y="14" width="${coordPillW}" height="26" rx="6" fill="rgba(214,180,108,0.12)" stroke="rgba(214,180,108,0.34)" />
-        <text x="${coordPillX + coordPillW / 2}" y="31" text-anchor="middle" fill="#fde68a" font-size="10.8" font-weight="700" font-family="${fontFamily}">${escXml(card.coordinateLabel)}</text>
-      </g>`;
-  }).join("\n");
-
-  const listBoxH = Math.max(120, 56 + analysis.cards.slice(0, 6).length * (cardRowH + 8));
-  const statsBoxY = 126 + listBoxH + 14;
-  const nodeTotal = Math.max(1, analysis.pillarCounts.severity + analysis.pillarCounts.middle + analysis.pillarCounts.mercy);
-  const barW = rightW - 36;
-
-  const sevW = Math.round((analysis.pillarCounts.severity / nodeTotal) * barW);
-  const midW = Math.round((analysis.pillarCounts.middle / nodeTotal) * barW);
-  const merW = Math.round((analysis.pillarCounts.mercy / nodeTotal) * barW);
-  const fmtPos = (arr: number[]) => (arr.length > 0 ? `（${arr.map((n) => String(n).padStart(2, "0")).join("、")}）` : "");
-  const touchedText = analysis.majorTouchedSephiroth.length > 0
-    ? analysis.majorTouchedSephiroth.map((id) => `${id} ${SEPHIRAH_BY_ID[id].zhName}`).join("、")
-    : "無";
-
-  const statsBoxH = 158;
-  const insightsBoxY = statsBoxY + statsBoxH + 14;
-  let insightCursorY = insightsBoxY + 44;
-  const insightLinesSvg = analysis.insights.slice(0, 3).map((ins) => {
-    const wrapped = wrapLines(ins, 36, 3);
-    const block = wrapped.map((line, li) => {
-      const y = insightCursorY;
-      insightCursorY += 17;
-      return `<text x="${rightX + 20}" y="${y}" fill="${li === 0 ? "#e2e8f0" : "#cbd5e1"}" font-size="11.8" font-family="${fontFamily}">${li === 0 ? "• " : "  "}${escXml(line)}</text>`;
-    }).join("\n");
-    insightCursorY += 6;
-    return block;
-  }).join("\n");
+  const summaryBoxH = Math.max(150, insightCursorY - summaryBoxY + 26);
+  const rightBottom = summaryBoxY + summaryBoxH;
+  const leftBottom = 126 + 754;
+  const height = Math.max(910, rightBottom + 24, leftBottom + 24);
+  const leftStageH = height - 150;
 
   const subtitleParts = [
     analysis.dateTimeLabel,
     analysis.groupId,
+    `知識版本 ${TOL_KNOWLEDGE_VERSION}`,
     "托特標準（VIII 調節 / XI 慾望 / IV 皇帝 P28 / XVII 星星 P15）",
     courtMode === "node" ? "宮廷牌：質點落點" : "宮廷牌：側欄虛線連線",
   ].filter(Boolean);
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  const malkuthAText =
+    analysis.malkuthDirectCards.length > 0
+      ? `${analysis.malkuthDirectCards.length} 張（${analysis.malkuthDirectCards.map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh}`).join("、")}）`
+      : "0 張";
+  const malkuthBText =
+    analysis.malkuthPathCards.length > 0
+      ? `${analysis.malkuthPathCards.length} 條（${analysis.malkuthPathCards.map((c) => `${String(c.position).padStart(2, "0")} ${c.thothShortZh} P${c.path!.pathNumber}`).join("、")}）`
+      : "0 條";
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs>
       <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#101a30" />
@@ -279,59 +304,72 @@ export function buildTreeOfLifeExportSvg(
     <rect x="12" y="12" width="${width - 24}" height="${height - 24}" rx="16" fill="none" stroke="rgba(214,180,108,0.34)" stroke-width="1.2" />
 
     <!-- Header -->
-    <text x="40" y="48" fill="#e6c684" font-size="12" font-weight="700" letter-spacing="2" font-family="${fontFamily}">✦ KABBALAH TREE OF LIFE · THOTH TAROT MAP</text>
-    <text x="${width - 40}" y="48" text-anchor="end" fill="rgba(230,198,132,0.58)" font-size="11" font-family="${fontFamily}">TAROT VALIDATION SYSTEM</text>
-    <text x="40" y="80" fill="#f8fafc" font-size="22" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(analysis.title, 44))}</text>
-    <text x="40" y="103" fill="#94a3b8" font-size="12" font-family="${fontFamily}">${escXml(subtitleParts.join("  ·  "))}</text>
-    <line x1="36" y1="114" x2="${width - 36}" y2="114" stroke="rgba(214,180,108,0.2)" />
+    <text x="38" y="46" fill="#e6c684" font-size="11.5" font-weight="700" letter-spacing="2" font-family="${fontFamily}">✦ KABBALAH TREE OF LIFE · THOTH TAROT MAP</text>
+    <text x="${width - 38}" y="46" text-anchor="end" fill="rgba(230,198,132,0.62)" font-size="11" font-family="${fontFamily}">TAROT VALIDATION SYSTEM · 不使用正逆位</text>
+    <text x="38" y="78" fill="#f8fafc" font-size="21" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(analysis.title, 48))}</text>
+    <text x="38" y="101" fill="#94a3b8" font-size="11.5" font-family="${fontFamily}">${escXml(subtitleParts.join("  ·  "))}</text>
+    <line x1="34" y1="112" x2="${width - 34}" y2="112" stroke="rgba(214,180,108,0.2)" />
 
-    <!-- Left Tree Stage with Custom Midnight Botanical Tree of Life Backdrop -->
-    <rect x="36" y="126" width="636" height="698" rx="16" fill="rgba(7,11,22,0.84)" stroke="rgba(214,180,108,0.24)" />
+    <!-- Left Tree Stage -->
+    <rect x="${leftStageX}" y="126" width="${leftStageW}" height="${leftStageH}" rx="16" fill="rgba(7,11,22,0.88)" stroke="rgba(214,180,108,0.24)" />
     <g transform="translate(${treeOffsetX}, ${treeOffsetY})">
       ${buildTreeBackdropImageSvg(backdropDataUrl)}
-      <text x="116" y="28" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="700" font-family="${fontFamily}">嚴厲柱 · 界線結構</text>
-      <text x="280" y="26" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="${fontFamily}">平衡柱 · 核心落地</text>
-      <text x="444" y="28" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="${fontFamily}">慈悲柱 · 擴展流動</text>
+      <text x="126" y="23" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="700" font-family="${fontFamily}">嚴厲柱 · 界線結構</text>
+      <text x="280" y="21" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="${fontFamily}">平衡柱 · 核心整合</text>
+      <text x="434" y="23" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="${fontFamily}">慈悲柱 · 擴展流動</text>
       ${inactivePathLines}
-      ${activePathEls}
-      ${sideCourtEls}
-      ${sephNodes}
+      ${activeBeamsSvg}
+      ${zoneANodesSvg}
+      ${zoneBCardsSvg}
+      ${zoneCPathsSvg}
     </g>
 
-    <!-- Legend at bottom of Left Stage -->
-    <g transform="translate(80, 804)" font-size="11" fill="#94a3b8" font-family="${fontFamily}">
+    <!-- Legend & Governance Note at bottom of Left Stage -->
+    <g transform="translate(${leftStageX + 100}, ${126 + leftStageH - 42})" font-size="11" fill="#94a3b8" font-family="${fontFamily}">
       <circle cx="0" cy="-4" r="4" fill="#fde68a" /><text x="10" y="0">大牌路徑</text>
-      <circle cx="88" cy="-4" r="4" fill="${THOTH_SUIT_META.wands.color}" /><text x="98" y="0">權杖・火</text>
-      <circle cx="176" cy="-4" r="4" fill="${THOTH_SUIT_META.cups.color}" /><text x="186" y="0">聖杯・水</text>
-      <circle cx="264" cy="-4" r="4" fill="${THOTH_SUIT_META.swords.color}" /><text x="274" y="0">寶劍・風</text>
-      <circle cx="352" cy="-4" r="4" fill="${THOTH_SUIT_META.pentacles.color}" /><text x="362" y="0">圓盤・土</text>
+      <circle cx="96" cy="-4" r="4" fill="${THOTH_SUIT_META.wands.color}" /><text x="106" y="0">權杖・火</text>
+      <circle cx="192" cy="-4" r="4" fill="${THOTH_SUIT_META.cups.color}" /><text x="202" y="0">聖杯・水</text>
+      <circle cx="288" cy="-4" r="4" fill="${THOTH_SUIT_META.swords.color}" /><text x="298" y="0">寶劍・風</text>
+      <circle cx="384" cy="-4" r="4" fill="${THOTH_SUIT_META.pentacles.color}" /><text x="394" y="0">圓盤・土</text>
     </g>
+    <text x="${leftStageX + leftStageW / 2}" y="${126 + leftStageH - 16}" text-anchor="middle" fill="#64748b" font-size="10" font-family="${fontFamily}">大牌路徑僅表結構象徵關聯，不代表固定轉換方向、時間順序或因果關係；宮廷／數字牌以虛線連回所屬質點。</text>
 
-    <!-- Right Column Box 1: Thoth Cards & Coordinates -->
-    <rect x="${rightX}" y="126" width="${rightW}" height="${listBoxH}" rx="14" fill="rgba(11,18,34,0.78)" stroke="rgba(148,163,184,0.18)" />
-    <text x="${rightX + 18}" y="156" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">托特牌名與生命之樹座標（共 ${analysis.cards.length} 張）</text>
+    <!-- Right Box 1: M03 Cards -->
+    <rect x="${rightX}" y="126" width="${rightW}" height="${listBoxH}" rx="14" fill="rgba(11,18,34,0.82)" stroke="rgba(148,163,184,0.18)" />
+    <text x="${rightX + 18}" y="155" fill="#fde68a" font-size="13.2" font-weight="700" font-family="${fontFamily}">托特牌名、元素與生命之樹象徵功能（共 ${analysis.cards.length} 張）</text>
     ${cardRowsSvg}
 
-    <!-- Right Column Box 2: Three Pillars (Nodes Only) + Major Paths + Grounding -->
-    <rect x="${rightX}" y="${statsBoxY}" width="${rightW}" height="${statsBoxH}" rx="14" fill="rgba(11,18,34,0.78)" stroke="rgba(148,163,184,0.18)" />
-    <text x="${rightX + 18}" y="${statsBoxY + 26}" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">三柱落點、大牌路徑與落地層次</text>
-    <text x="${rightX + 18}" y="${statsBoxY + 50}" fill="#cbd5e1" font-size="11.2" font-family="${fontFamily}">${escXml(`質點落點：嚴厲柱 ${analysis.pillarCounts.severity} 張${fmtPos(analysis.pillarPositions.severity)} ｜ 平衡柱 ${analysis.pillarCounts.middle} 張${fmtPos(analysis.pillarPositions.middle)} ｜ 慈悲柱 ${analysis.pillarCounts.mercy} 張${fmtPos(analysis.pillarPositions.mercy)}`)}</text>
-    <rect x="${rightX + 18}" y="${statsBoxY + 60}" width="${barW}" height="7" rx="3.5" fill="rgba(148,163,184,0.14)" />
-    <rect x="${rightX + 18}" y="${statsBoxY + 60}" width="${sevW}" height="7" rx="3.5" fill="#fda4af" />
-    <rect x="${rightX + 18 + sevW}" y="${statsBoxY + 60}" width="${midW}" height="7" rx="3.5" fill="#fde68a" />
-    <rect x="${rightX + 18 + sevW + midW}" y="${statsBoxY + 60}" width="${merW}" height="7" rx="3.5" fill="#7dd3fc" />
+    <!-- Right Box 2: A / B / C Three-Part Independent Statistics -->
+    <rect x="${rightX}" y="${statsBoxY}" width="${rightW}" height="${statsBoxH}" rx="14" fill="rgba(11,18,34,0.82)" stroke="rgba(148,163,184,0.18)" />
+    <text x="${rightX + 18}" y="${statsBoxY + 25}" fill="#fde68a" font-size="13.2" font-weight="700" font-family="${fontFamily}">三柱與高・中・下層三段獨立統計（整組維持 ${analysis.cards.length} 張）</text>
 
-    <text x="${rightX + 18}" y="${statsBoxY + 90}" fill="#fde68a" font-size="11.2" font-family="${fontFamily}">${escXml(truncateText(`大牌路徑（跨柱連動）：${analysis.majorPathCount} 條（觸及 ${touchedText}）`, 44))}</text>
-    <text x="${rightX + 18}" y="${statsBoxY + 114}" fill="#cbd5e1" font-size="11.2" font-family="${fontFamily}">高層理念（1–3）：${analysis.levelCounts.supernal} 張　｜　中層心理（4–6）：${analysis.levelCounts.ethical} 張　｜　行動與現實（7–10）：${analysis.levelCounts.astral_material} 張</text>
-    <text x="${rightX + 18}" y="${statsBoxY + 138}" fill="${analysis.reachesMalkuth ? "#6ee7b7" : "#fde68a"}" font-size="11.2" font-weight="700" font-family="${fontFamily}">${analysis.reachesMalkuth ? "✓ 已觸及 10 王國（Malkuth）現實落地節點" : "○ 尚未直接連至 10 王國（Malkuth）現實落地節點"}</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 48}" fill="#e6c684" font-size="11.2" font-weight="700" font-family="${fontFamily}">A. 質點直接落牌（合計 ${analysis.directNodeCount} 張，不計大牌端點）</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 66}" fill="#cbd5e1" font-size="11" font-family="${fontFamily}">${escXml(`三柱：嚴厲柱 ${analysis.pillarCounts.severity}張${fmtPos(analysis.pillarPositions.severity)} ｜ 平衡柱 ${analysis.pillarCounts.middle}張${fmtPos(analysis.pillarPositions.middle)} ｜ 慈悲柱 ${analysis.pillarCounts.mercy}張${fmtPos(analysis.pillarPositions.mercy)}`)}</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 84}" fill="#cbd5e1" font-size="11" font-family="${fontFamily}">${escXml(`層次：高層(1–3) ${analysis.directLevelCounts.supernal}張 ｜ 中層(4–6) ${analysis.directLevelCounts.ethical}張 ｜ 下層(7–10) ${analysis.directLevelCounts.astral_material}張`)}</text>
 
-    <!-- Right Column Box 3: Insights -->
-    ${insightsBoxY + 110 <= height - 18 ? `
-      <rect x="${rightX}" y="${insightsBoxY}" width="${rightW}" height="${height - 32 - insightsBoxY}" rx="14" fill="rgba(11,18,34,0.78)" stroke="rgba(148,163,184,0.18)" />
-      <text x="${rightX + 18}" y="${insightsBoxY + 24}" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">白話結構重點</text>
-      ${insightLinesSvg}
-    ` : ""}
+    <text x="${rightX + 18}" y="${statsBoxY + 108}" fill="#e6c684" font-size="11.2" font-weight="700" font-family="${fontFamily}">B. 大牌路徑層次（合計 ${analysis.majorPathCount} 條，每張大牌計 1 次）</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 126}" fill="#cbd5e1" font-size="11" font-family="${fontFamily}">${escXml(truncateText(`高層內 ${analysis.pathLayerCounts.supernal}條 ｜ 中層內 ${analysis.pathLayerCounts.ethical}條 ｜ 下層內 ${analysis.pathLayerCounts.astral_material}條 ｜ 跨層 ${analysis.pathLayerCounts.cross}條${crossText}`, 48))}</text>
+
+    <text x="${rightX + 18}" y="${statsBoxY + 148}" fill="#cbd5e1" font-size="11" font-family="${fontFamily}">${escXml(truncateText(`C. 路徑端點涉及：${endpointText}`, 48))}</text>
+
+    <!-- Right Box 3: M05 Neutral Summary -->
+    <rect x="${rightX}" y="${summaryBoxY}" width="${rightW}" height="${summaryBoxH}" rx="14" fill="rgba(11,18,34,0.82)" stroke="rgba(148,163,184,0.18)" />
+    <text x="${rightX + 18}" y="${summaryBoxY + 25}" fill="#fde68a" font-size="13.2" font-weight="700" font-family="${fontFamily}">象徵結構摘要（去因果化表述）</text>
+
+    <rect x="${rightX + 18}" y="${summaryBoxY + 36}" width="${(rightW - 44) / 2}" height="38" rx="8" fill="${analysis.malkuthDirectCards.length > 0 ? "rgba(16,185,129,0.1)" : "rgba(16,26,50,0.75)"}" stroke="${analysis.malkuthDirectCards.length > 0 ? "rgba(110,231,183,0.42)" : "rgba(148,163,184,0.22)"}" />
+    <text x="${rightX + 28}" y="${summaryBoxY + 51}" fill="#94a3b8" font-size="10" font-family="${fontFamily}">情況 A｜10 王國直接質點落牌</text>
+    <text x="${rightX + 28}" y="${summaryBoxY + 67}" fill="#f8fafc" font-size="11" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(`直接質點落牌 ${malkuthAText}`, 24))}</text>
+
+    <rect x="${rightX + 26 + (rightW - 44) / 2}" y="${summaryBoxY + 36}" width="${(rightW - 44) / 2}" height="38" rx="8" fill="${analysis.malkuthPathCards.length > 0 ? "rgba(16,185,129,0.1)" : "rgba(16,26,50,0.75)"}" stroke="${analysis.malkuthPathCards.length > 0 ? "rgba(110,231,183,0.42)" : "rgba(148,163,184,0.22)"}" />
+    <text x="${rightX + 36 + (rightW - 44) / 2}" y="${summaryBoxY + 51}" fill="#94a3b8" font-size="10" font-family="${fontFamily}">情況 B｜10 王國大牌路徑端點</text>
+    <text x="${rightX + 36 + (rightW - 44) / 2}" y="${summaryBoxY + 67}" fill="#f8fafc" font-size="11" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(`路徑端點涉及 ${malkuthBText}`, 24))}</text>
+
+    ${insightLinesSvg}
+
+    <text x="${rightX + 18}" y="${summaryBoxY + summaryBoxH - 10}" fill="#64748b" font-size="9.8" font-family="${fontFamily}">治理聲明：僅為結構象徵觀察，不代表心理強度、轉化程度或事件發生機率（原始正逆位保留於 RNTC）。</text>
   </svg>`;
+
+  return { svg, width, height };
 }
 
 export async function downloadTreeOfLifePng(
@@ -339,7 +377,11 @@ export async function downloadTreeOfLifePng(
   courtMode: CourtDisplayMode,
 ): Promise<void> {
   const backdropDataUrl = await loadBackdropDataUrl();
-  const svgString = buildTreeOfLifeExportSvg(analysis, courtMode, backdropDataUrl);
+  const { svg: svgString, width, height } = buildTreeOfLifeExportSvg(
+    analysis,
+    courtMode,
+    backdropDataUrl,
+  );
   const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(svgBlob);
 
@@ -353,12 +395,12 @@ export async function downloadTreeOfLifePng(
 
     const scale = 2;
     const canvas = document.createElement("canvas");
-    canvas.width = 1280 * scale;
-    canvas.height = 860 * scale;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("無法初始化圖片畫布。");
     ctx.scale(scale, scale);
-    ctx.drawImage(img, 0, 0, 1280, 860);
+    ctx.drawImage(img, 0, 0, width, height);
 
     const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!pngBlob) throw new Error("無法產生 PNG 圖檔。");
