@@ -112,36 +112,36 @@ export function buildTreeOfLifeExportSvg(
   courtMode: CourtDisplayMode,
   backdropDataUrl = "",
 ): { svg: string; width: number; height: number } {
-  const width = 1360;
+  const width = 1440;
   const fontFamily = "'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif";
   const layout = computeTreeOfLifeLayout(analysis.cards, courtMode);
 
-  // Left stage spans x: 32..724 (width 692); tree viewBox is x: -62..622 (width 684) -> translate(98, 130)
+  // Left stage spans x: 32..776 (width 744); tree viewBox is x: -76..636 (width 712) -> translate(124, 130)
   const leftStageX = 32;
-  const leftStageW = 692;
-  const treeOffsetX = leftStageX + 66;
+  const leftStageW = 744;
+  const treeOffsetX = leftStageX + 92;
   const treeOffsetY = 132;
 
   // Build 22 base paths
   const inactivePathLines = THOTH_PATHS.map((p) => {
-    const a = SEPHIRAH_BY_ID[p.from];
-    const b = SEPHIRAH_BY_ID[p.to];
-    return `<line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="rgba(253,230,138,0.26)" stroke-width="1.35" />`;
+    const a = layout.nodeCoordsById[p.from];
+    const b = layout.nodeCoordsById[p.to];
+    return `<line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="rgba(253,230,138,0.26)" stroke-width="1.5" />`;
   }).join("\n");
 
   // Active major beams
   const activeBeamsSvg = layout.activePaths
     .map(({ path }) => {
-      const a = SEPHIRAH_BY_ID[path.from];
-      const b = SEPHIRAH_BY_ID[path.to];
+      const a = layout.nodeCoordsById[path.from];
+      const b = layout.nodeCoordsById[path.to];
       return `
-        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#f59e0b" stroke-width="10" stroke-opacity="0.34" stroke-linecap="round" filter="url(#tolBeamGlow)" />
-        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fde68a" stroke-width="4" stroke-linecap="round" />
-        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fffbeb" stroke-width="1.4" stroke-linecap="round" />`;
+        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#f59e0b" stroke-width="11" stroke-opacity="0.34" stroke-linecap="round" filter="url(#tolBeamGlow)" />
+        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fde68a" stroke-width="4.4" stroke-linecap="round" />
+        <line x1="${a.cx}" y1="${a.cy}" x2="${b.cx}" y2="${b.cy}" stroke="#fffbeb" stroke-width="1.5" stroke-linecap="round" />`;
     })
     .join("\n");
 
-  // Zone A: 10 Sephiroth orbs + M01 fixed short keywords
+  // Zone A: 10 Enlarged Sephiroth orbs + M01 fixed short keywords (11px)
   const zoneANodesSvg = layout.nodes
     .map((node) => {
       const seph = SEPHIRAH_BY_ID[node.sephirahId];
@@ -153,52 +153,52 @@ export function buildTreeOfLifeExportSvg(
       const fill = node.hasCards || node.isEndpoint ? "url(#tolOrbGold)" : "url(#tolOrbIdle)";
       const halo =
         node.hasCards || node.isEndpoint
-          ? `<circle r="${node.r + 9}" fill="${node.hasCards ? stroke : "#fde68a"}" opacity="${node.hasCards ? 0.24 : 0.14}" filter="url(#tolSoftGlow)" />`
+          ? `<circle r="${node.r + 10}" fill="${node.hasCards ? stroke : "#fde68a"}" opacity="${node.hasCards ? 0.24 : 0.14}" filter="url(#tolSoftGlow)" />`
           : "";
       return `
         <g transform="translate(${node.cx}, ${node.cy})">
           ${halo}
-          <circle r="${node.r}" fill="${fill}" stroke="${stroke}" stroke-width="${node.hasCards ? 2.5 : 1.7}" />
-          <circle r="${node.r - 3}" fill="rgba(8,13,25,0.48)" />
-          <text y="-2" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" font-family="${fontFamily}">${seph.id} ${seph.zhName}</text>
-          <text y="10.5" text-anchor="middle" fill="${node.hasCards || node.isEndpoint ? "#fef3c7" : "#94a3b8"}" font-size="8.4" font-family="${fontFamily}">${seph.hebrewEn}</text>
+          <circle r="${node.r}" fill="${fill}" stroke="${stroke}" stroke-width="${node.hasCards ? 2.8 : 1.8}" />
+          <circle r="${node.r - 3.5}" fill="rgba(8,13,25,0.48)" />
+          <text y="-2.5" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="700" font-family="${fontFamily}">${seph.id} ${seph.zhName}</text>
+          <text y="13" text-anchor="middle" fill="${node.hasCards || node.isEndpoint ? "#fef3c7" : "#94a3b8"}" font-size="10" font-family="${fontFamily}">${seph.hebrewEn}</text>
         </g>
-        <rect x="${node.kwRect.x}" y="${node.kwRect.y}" width="${node.kwRect.w}" height="${node.kwRect.h}" rx="8" fill="rgba(6,11,22,0.88)" stroke="rgba(214,180,108,0.28)" stroke-width="0.8" />
-        <text x="${node.kwRect.x + node.kwRect.w / 2}" y="${node.kwRect.y + 11.4}" text-anchor="middle" fill="#cbd5e1" font-size="8.8" font-weight="600" font-family="${fontFamily}">${escXml(node.shortKeyword)}</text>`;
+        <rect x="${node.kwRect.x}" y="${node.kwRect.y}" width="${node.kwRect.w}" height="${node.kwRect.h}" rx="10" fill="rgba(6,11,22,0.9)" stroke="rgba(214,180,108,0.3)" stroke-width="0.9" />
+        <text x="${node.kwRect.x + node.kwRect.w / 2}" y="${node.kwRect.y + 14}" text-anchor="middle" fill="#e2e8f0" font-size="10.8" font-weight="600" font-family="${fontFamily}">${escXml(node.shortKeyword)}</text>`;
     })
     .join("\n");
 
-  // Zone B: Court & Minor card side callouts + dashed leader lines
+  // Zone B: Court & Minor card side callouts (12.5px)
   const zoneBCardsSvg = layout.cardCallouts
     .map((item) => {
       const color = SUIT_COLOR[item.card.suit];
       const { x, y, w, h } = item.rect;
       return `
-        <line x1="${item.startX}" y1="${item.startY}" x2="${item.endX}" y2="${item.endY}" stroke="${color}" stroke-width="1.3" stroke-dasharray="3.5 3" stroke-opacity="0.85" />
-        <circle cx="${item.startX}" cy="${item.startY}" r="2.6" fill="${color}" />
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="11.5" fill="rgba(12,19,36,0.96)" stroke="${color}" stroke-width="1.45" />
-        <text x="${x + w / 2}" y="${y + 15.2}" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="${fontFamily}">${escXml(item.text)}</text>`;
+        <line x1="${item.startX}" y1="${item.startY}" x2="${item.endX}" y2="${item.endY}" stroke="${color}" stroke-width="1.5" stroke-dasharray="4 3" stroke-opacity="0.88" />
+        <circle cx="${item.startX}" cy="${item.startY}" r="3" fill="${color}" />
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="rgba(12,19,36,0.96)" stroke="${color}" stroke-width="1.6" />
+        <text x="${x + w / 2}" y="${y + 18.5}" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700" font-family="${fontFamily}">${escXml(item.text)}</text>`;
     })
     .join("\n");
 
-  // Zone C: Major Arcana path callouts + short leader lines
+  // Zone C: Major Arcana path callouts (12.5px)
   const zoneCPathsSvg = layout.pathCallouts
     .map((item) => {
       const { x, y, w, h } = item.rect;
       const leader = item.needsLeader
-        ? `<line x1="${item.anchorX}" y1="${item.anchorY}" x2="${item.targetX}" y2="${item.targetY}" stroke="#fde68a" stroke-width="1.25" stroke-opacity="0.82" />
-           <circle cx="${item.anchorX}" cy="${item.anchorY}" r="2.8" fill="#fde68a" stroke="#0b1326" stroke-width="1" />`
+        ? `<line x1="${item.anchorX}" y1="${item.anchorY}" x2="${item.targetX}" y2="${item.targetY}" stroke="#fde68a" stroke-width="1.4" stroke-opacity="0.85" />
+           <circle cx="${item.anchorX}" cy="${item.anchorY}" r="3.2" fill="#fde68a" stroke="#0b1326" stroke-width="1" />`
         : "";
       return `
         ${leader}
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="rgba(16,22,40,0.96)" stroke="#fde68a" stroke-width="1.45" />
-        <text x="${x + w / 2}" y="${y + 15.6}" text-anchor="middle" fill="#fef3c7" font-size="10.5" font-weight="700" font-family="${fontFamily}">${escXml(item.text)}</text>`;
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="rgba(16,22,40,0.96)" stroke="#fde68a" stroke-width="1.6" />
+        <text x="${x + w / 2}" y="${y + 18.5}" text-anchor="middle" fill="#fef3c7" font-size="12.5" font-weight="700" font-family="${fontFamily}">${escXml(item.text)}</text>`;
     })
     .join("\n");
 
-  // Right Column (x: 742..1328, width: 586)
-  const rightX = 742;
-  const rightW = 586;
+  // Right Column (x: 794..1408, width: 614)
+  const rightX = 794;
+  const rightW = 614;
   const cardRowH = 74;
   const coordPillW = 160;
   const coordPillX = rightW - 32 - coordPillW - 10;
@@ -270,8 +270,8 @@ export function buildTreeOfLifeExportSvg(
 
   const summaryBoxH = Math.max(150, insightCursorY - summaryBoxY + 26);
   const rightBottom = summaryBoxY + summaryBoxH;
-  const leftBottom = 126 + 754;
-  const height = Math.max(910, rightBottom + 24, leftBottom + 24);
+  const leftBottom = 126 + 836;
+  const height = Math.max(986, rightBottom + 24, leftBottom + 24);
   const leftStageH = height - 150;
 
   const subtitleParts = [
@@ -314,9 +314,9 @@ export function buildTreeOfLifeExportSvg(
     <rect x="${leftStageX}" y="126" width="${leftStageW}" height="${leftStageH}" rx="16" fill="rgba(7,11,22,0.88)" stroke="rgba(214,180,108,0.24)" />
     <g transform="translate(${treeOffsetX}, ${treeOffsetY})">
       ${buildTreeBackdropImageSvg(backdropDataUrl)}
-      <text x="126" y="23" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="700" font-family="${fontFamily}">嚴厲柱 · 界線結構</text>
-      <text x="280" y="21" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="${fontFamily}">平衡柱 · 核心整合</text>
-      <text x="434" y="23" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="${fontFamily}">慈悲柱 · 擴展流動</text>
+      <text x="118" y="24" text-anchor="middle" fill="#fda4af" font-size="12.5" font-weight="700" font-family="${fontFamily}">嚴厲柱 · 界線結構</text>
+      <text x="280" y="22" text-anchor="middle" fill="#fde68a" font-size="12.5" font-weight="700" font-family="${fontFamily}">平衡柱 · 核心整合</text>
+      <text x="442" y="24" text-anchor="middle" fill="#7dd3fc" font-size="12.5" font-weight="700" font-family="${fontFamily}">慈悲柱 · 擴展流動</text>
       ${inactivePathLines}
       ${activeBeamsSvg}
       ${zoneANodesSvg}

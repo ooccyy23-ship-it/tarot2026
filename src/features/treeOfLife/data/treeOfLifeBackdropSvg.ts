@@ -3,10 +3,10 @@
  * Kabbalah Sephiroth topology (x=280 middle pillar, y=68 Kether .. y=602 Malkuth).
  */
 export const TREE_BACKDROP_BOUNDS = {
-  x: 10,
-  y: 34,
-  width: 540,
-  height: 618,
+  x: 2,
+  y: 36,
+  width: 556,
+  height: 706,
   rx: 14,
 } as const;
 

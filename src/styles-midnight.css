@@ -12155,11 +12155,23 @@ a.draw-mode-seg-btn {
   color: #94a3b8;
 }
 
+.tree-page {
+  max-width: 1420px;
+}
+
 .tree-research-grid {
   display: grid;
-  grid-template-columns: 1.12fr 0.96fr;
+  grid-template-columns: 1.32fr 0.88fr;
   gap: 20px;
   align-items: start;
+}
+
+.tree-research-grid.is-tree-expanded {
+  grid-template-columns: 1fr;
+}
+
+.tree-research-grid.is-tree-expanded .tree-svg {
+  max-width: 880px;
 }
 
 .tree-svg-stage {
@@ -12174,7 +12186,7 @@ a.draw-mode-seg-btn {
 
 .tree-svg {
   width: 100%;
-  max-width: 660px;
+  max-width: 100%;
   height: auto;
   display: block;
   user-select: none;

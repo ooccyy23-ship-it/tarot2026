@@ -67,6 +67,7 @@ export function TreeOfLifePage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [savingPng, setSavingPng] = useState(false);
+  const [treeExpanded, setTreeExpanded] = useState(false);
   const [inspectTarget, setInspectTarget] = useState<InspectTarget>({ type: "sephirah", id: 6 });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -174,6 +175,14 @@ export function TreeOfLifePage() {
                 title="從剪貼簿直接貼上新題組"
               >
                 📋 換組貼上
+              </button>
+              <button
+                type="button"
+                className={`tree-topbar-ghost-btn${treeExpanded ? " is-active" : ""}`}
+                onClick={() => setTreeExpanded((prev) => !prev)}
+                title="放大生命之樹為大畫幅模式，或還原左右並排"
+              >
+                {treeExpanded ? "⊟ 還原並排" : "🔍 放大樹圖"}
               </button>
               <button
                 type="button"
@@ -307,7 +316,7 @@ export function TreeOfLifePage() {
             </div>
           </div>
 
-          <div className="tree-research-grid">
+          <div className={`tree-research-grid${treeExpanded ? " is-tree-expanded" : ""}`}>
             {/* LEFT: COLLISION-FREE SVG TREE + INTERACTIVE M02/M04 KNOWLEDGE INSPECTOR */}
             <div className="tree-left-col">
               <div className="tree-svg-stage">
@@ -357,14 +366,16 @@ export function TreeOfLifePage() {
                     strokeWidth="1"
                   />
 
-                  <text x="126" y="23" textAnchor="middle" fill="#fda4af" fontSize="11" fontWeight="700">嚴厲柱 · 界線結構</text>
-                  <text x="280" y="21" textAnchor="middle" fill="#fde68a" fontSize="11" fontWeight="700">平衡柱 · 核心整合</text>
-                  <text x="434" y="23" textAnchor="middle" fill="#7dd3fc" fontSize="11" fontWeight="700">慈悲柱 · 擴展流動</text>
+                  <text x="118" y="24" textAnchor="middle" fill="#fda4af" fontSize="12.5" fontWeight="700">嚴厲柱 · 界線結構</text>
+                  <text x="280" y="22" textAnchor="middle" fill="#fde68a" fontSize="12.5" fontWeight="700">平衡柱 · 核心整合</text>
+                  <text x="442" y="24" textAnchor="middle" fill="#7dd3fc" fontSize="12.5" fontWeight="700">慈悲柱 · 擴展流動</text>
 
                   {/* 22 Base Paths (Interactive hit target) */}
                   {THOTH_PATHS.map((p) => {
-                    const a = SEPHIRAH_BY_ID[p.from];
-                    const b = SEPHIRAH_BY_ID[p.to];
+                    const a = layout.nodeCoordsById[p.from];
+                    const b = layout.nodeCoordsById[p.to];
+                    const aSeph = SEPHIRAH_BY_ID[p.from];
+                    const bSeph = SEPHIRAH_BY_ID[p.to];
                     return (
                       <g
                         key={p.pathNumber}
@@ -372,9 +383,9 @@ export function TreeOfLifePage() {
                         onClick={() => setInspectTarget({ type: "path", num: p.pathNumber })}
                         onMouseEnter={() => setInspectTarget({ type: "path", num: p.pathNumber })}
                       >
-                        <line x1={a.cx} y1={a.cy} x2={b.cx} y2={b.cy} stroke="transparent" strokeWidth="12" />
-                        <line x1={a.cx} y1={a.cy} x2={b.cx} y2={b.cy} stroke="rgba(253,230,138,0.26)" strokeWidth="1.35">
-                          <title>{`路徑 ${p.pathNumber}（${p.hebrewLetter}）· ${p.roman} ${p.thothZh}（${p.thothEn}）：${a.id} ${a.zhName} ↔ ${b.id} ${b.zhName}`}</title>
+                        <line x1={a.cx} y1={a.cy} x2={b.cx} y2={b.cy} stroke="transparent" strokeWidth="14" />
+                        <line x1={a.cx} y1={a.cy} x2={b.cx} y2={b.cy} stroke="rgba(253,230,138,0.26)" strokeWidth="1.5">
+                          <title>{`路徑 ${p.pathNumber}（${p.hebrewLetter}）· ${p.roman} ${p.thothZh}（${p.thothEn}）：${aSeph.id} ${aSeph.zhName} ↔ ${bSeph.id} ${bSeph.zhName}`}</title>
                         </line>
                       </g>
                     );
@@ -382,8 +393,8 @@ export function TreeOfLifePage() {
 
                   {/* Active Major Arcana Beams */}
                   {layout.activePaths.map(({ path }) => {
-                    const a = SEPHIRAH_BY_ID[path.from];
-                    const b = SEPHIRAH_BY_ID[path.to];
+                    const a = layout.nodeCoordsById[path.from];
+                    const b = layout.nodeCoordsById[path.to];
                     return (
                       <g
                         key={`beam-${path.pathNumber}`}
@@ -397,7 +408,7 @@ export function TreeOfLifePage() {
                           x2={b.cx}
                           y2={b.cy}
                           stroke="#f59e0b"
-                          strokeWidth="10"
+                          strokeWidth="11"
                           strokeOpacity="0.34"
                           strokeLinecap="round"
                           filter="url(#tolBeamGlow)"
@@ -408,7 +419,7 @@ export function TreeOfLifePage() {
                           x2={b.cx}
                           y2={b.cy}
                           stroke="#fde68a"
-                          strokeWidth="4"
+                          strokeWidth="4.4"
                           strokeLinecap="round"
                         />
                         <line
@@ -417,14 +428,14 @@ export function TreeOfLifePage() {
                           x2={b.cx}
                           y2={b.cy}
                           stroke="#fffbeb"
-                          strokeWidth="1.4"
+                          strokeWidth="1.5"
                           strokeLinecap="round"
                         />
                       </g>
                     );
                   })}
 
-                  {/* Zone A: 10 Sephiroth Orbs + Fixed Short Keywords (M01) */}
+                  {/* Zone A: 10 Enlarged Sephiroth Orbs + Fixed Short Keywords (M01) */}
                   {layout.nodes.map((node) => {
                     const seph = SEPHIRAH_BY_ID[node.sephirahId];
                     const stroke = node.hasCards
@@ -444,7 +455,7 @@ export function TreeOfLifePage() {
                         <g transform={`translate(${node.cx}, ${node.cy})`}>
                           {node.hasCards || node.isEndpoint || isSelected ? (
                             <circle
-                              r={node.r + 9}
+                              r={node.r + 10}
                               fill={node.hasCards ? stroke : "#fde68a"}
                               opacity={node.hasCards ? 0.24 : isSelected ? 0.22 : 0.14}
                               filter="url(#tolSoftGlow)"
@@ -454,38 +465,38 @@ export function TreeOfLifePage() {
                             r={node.r}
                             fill={node.hasCards || node.isEndpoint ? "url(#tolOrbGold)" : "url(#tolOrbIdle)"}
                             stroke={isSelected ? "#ffffff" : stroke}
-                            strokeWidth={node.hasCards || isSelected ? 2.6 : 1.7}
+                            strokeWidth={node.hasCards || isSelected ? 2.8 : 1.8}
                           />
-                          <circle r={node.r - 3} fill="rgba(8,13,25,0.48)" />
-                          <text y="-2" textAnchor="middle" fill="#ffffff" fontSize="11" fontWeight="700">
+                          <circle r={node.r - 3.5} fill="rgba(8,13,25,0.48)" />
+                          <text y="-2.5" textAnchor="middle" fill="#ffffff" fontSize="13.5" fontWeight="700">
                             {`${seph.id} ${seph.zhName}`}
                           </text>
                           <text
-                            y="10.5"
+                            y="13"
                             textAnchor="middle"
                             fill={node.hasCards || node.isEndpoint ? "#fef3c7" : "#94a3b8"}
-                            fontSize="8.4"
+                            fontSize="10"
                           >
                             {seph.hebrewEn}
                           </text>
                         </g>
-                        {/* M01 Short Symbolic Keyword Pill */}
+                        {/* M01 Short Symbolic Keyword Pill (11px) */}
                         <rect
                           x={node.kwRect.x}
                           y={node.kwRect.y}
                           width={node.kwRect.w}
                           height={node.kwRect.h}
-                          rx="8"
-                          fill="rgba(6,11,22,0.88)"
-                          stroke="rgba(214,180,108,0.28)"
-                          strokeWidth="0.8"
+                          rx="10"
+                          fill="rgba(6,11,22,0.9)"
+                          stroke="rgba(214,180,108,0.3)"
+                          strokeWidth="0.9"
                         />
                         <text
                           x={node.kwRect.x + node.kwRect.w / 2}
-                          y={node.kwRect.y + 11.4}
+                          y={node.kwRect.y + 14}
                           textAnchor="middle"
-                          fill="#cbd5e1"
-                          fontSize="8.8"
+                          fill="#e2e8f0"
+                          fontSize="10.8"
                           fontWeight="600"
                         >
                           {node.shortKeyword}
@@ -494,7 +505,7 @@ export function TreeOfLifePage() {
                     );
                   })}
 
-                  {/* Zone B: Court & Minor Card Side Callouts + Dashed Leader Lines */}
+                  {/* Zone B: Court & Minor Card Side Callouts (12.5px) */}
                   {layout.cardCallouts.map((item) => {
                     const color = SUIT_COLOR[item.card.suit];
                     return (
@@ -510,27 +521,27 @@ export function TreeOfLifePage() {
                           x2={item.endX}
                           y2={item.endY}
                           stroke={color}
-                          strokeWidth="1.3"
-                          strokeDasharray="3.5 3"
-                          strokeOpacity="0.85"
+                          strokeWidth="1.5"
+                          strokeDasharray="4 3"
+                          strokeOpacity="0.88"
                         />
-                        <circle cx={item.startX} cy={item.startY} r="2.6" fill={color} />
+                        <circle cx={item.startX} cy={item.startY} r="3" fill={color} />
                         <rect
                           x={item.rect.x}
                           y={item.rect.y}
                           width={item.rect.w}
                           height={item.rect.h}
-                          rx="11.5"
+                          rx="14"
                           fill="rgba(12,19,36,0.96)"
                           stroke={color}
-                          strokeWidth="1.45"
+                          strokeWidth="1.6"
                         />
                         <text
                           x={item.rect.x + item.rect.w / 2}
-                          y={item.rect.y + 15.2}
+                          y={item.rect.y + 18.5}
                           textAnchor="middle"
                           fill="#f8fafc"
-                          fontSize="10.5"
+                          fontSize="12.5"
                           fontWeight="700"
                         >
                           {item.text}
@@ -539,7 +550,7 @@ export function TreeOfLifePage() {
                     );
                   })}
 
-                  {/* Zone C: Major Arcana Path Callouts + Short Leader Lines */}
+                  {/* Zone C: Major Arcana Path Callouts (12.5px) */}
                   {layout.pathCallouts.map((item) => (
                     <g
                       key={`callout-path-${item.path.pathNumber}`}
@@ -555,13 +566,13 @@ export function TreeOfLifePage() {
                             x2={item.targetX}
                             y2={item.targetY}
                             stroke="#fde68a"
-                            strokeWidth="1.25"
-                            strokeOpacity="0.82"
+                            strokeWidth="1.4"
+                            strokeOpacity="0.85"
                           />
                           <circle
                             cx={item.anchorX}
                             cy={item.anchorY}
-                            r="2.8"
+                            r="3.2"
                             fill="#fde68a"
                             stroke="#0b1326"
                             strokeWidth="1"
@@ -573,17 +584,17 @@ export function TreeOfLifePage() {
                         y={item.rect.y}
                         width={item.rect.w}
                         height={item.rect.h}
-                        rx="12"
+                        rx="14"
                         fill="rgba(16,22,40,0.96)"
                         stroke="#fde68a"
-                        strokeWidth="1.45"
+                        strokeWidth="1.6"
                       />
                       <text
                         x={item.rect.x + item.rect.w / 2}
-                        y={item.rect.y + 15.6}
+                        y={item.rect.y + 18.5}
                         textAnchor="middle"
                         fill="#fef3c7"
-                        fontSize="10.5"
+                        fontSize="12.5"
                         fontWeight="700"
                       >
                         {item.text}
