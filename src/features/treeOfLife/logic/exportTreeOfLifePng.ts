@@ -35,16 +35,35 @@ function truncateText(text: string, maxChars: number): string {
   return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
 }
 
-function wrapLines(text: string, maxCharsPerLine: number, maxLines = 2): string[] {
+function wrapLines(text: string, maxCharsPerLine: number, maxLines = 3): string[] {
   const lines: string[] = [];
   let remaining = text.trim();
   while (remaining.length > 0 && lines.length < maxLines) {
     if (remaining.length <= maxCharsPerLine || lines.length === maxLines - 1) {
-      lines.push(truncateText(remaining, maxCharsPerLine));
+      lines.push(truncateText(remaining, maxCharsPerLine + 2));
       break;
     }
-    lines.push(remaining.slice(0, maxCharsPerLine));
-    remaining = remaining.slice(maxCharsPerLine);
+    let splitAt = maxCharsPerLine;
+    // Prefer breaking cleanly after Chinese punctuation or space
+    const windowStr = remaining.slice(0, maxCharsPerLine);
+    const punctIdx = Math.max(
+      windowStr.lastIndexOf("、"),
+      windowStr.lastIndexOf("，"),
+      windowStr.lastIndexOf("："),
+      windowStr.lastIndexOf("。"),
+      windowStr.lastIndexOf("）"),
+      windowStr.lastIndexOf(" "),
+    );
+    if (punctIdx >= Math.floor(maxCharsPerLine * 0.55)) {
+      splitAt = punctIdx + 1;
+    } else {
+      // Never split inside ASCII numbers/letters/symbols (e.g. `05`, `P28`, `8↔10`)
+      while (splitAt > 1 && /[0-9A-Za-z↔\-]/.test(remaining[splitAt - 1]) && /[0-9A-Za-z↔\-]/.test(remaining[splitAt])) {
+        splitAt -= 1;
+      }
+    }
+    lines.push(remaining.slice(0, splitAt).trimEnd());
+    remaining = remaining.slice(splitAt).trimStart();
   }
   return lines;
 }
@@ -169,10 +188,12 @@ export function buildTreeOfLifeExportSvg(
       </g>`;
   }).join("\n");
 
-  // Right column cards list (x: 690..1242)
+  // Right column cards list (x: 690..1244)
   const rightX = 690;
   const rightW = 554;
   const cardRowH = 54;
+  const coordPillW = 158;
+  const coordPillX = rightW - 32 - coordPillW - 10;
   const cardRowsSvg = analysis.cards.slice(0, 6).map((card, i) => {
     const y = 176 + i * (cardRowH + 8);
     const color = SUIT_COLOR[card.suit];
@@ -181,35 +202,45 @@ export function buildTreeOfLifeExportSvg(
       <g transform="translate(${rightX + 16}, ${y})">
         <rect width="${rightW - 32}" height="${cardRowH}" rx="10" fill="#121d35" stroke="rgba(148,163,184,0.18)" />
         <rect width="4" height="${cardRowH}" rx="2" fill="${color}" />
-        <text x="20" y="32" fill="#e6c684" font-size="13" font-weight="700" font-family="${fontFamily}">${String(card.position).padStart(2, "0")}</text>
-        <text x="48" y="23" fill="#f8fafc" font-size="13.5" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(`${card.thothNameZh}（${card.thothNameEn}）`, 32))}</text>
-        <text x="48" y="42" fill="#94a3b8" font-size="11" font-family="${fontFamily}">${escXml(truncateText(`${card.metaSubtitle}${originNote}`, 42))}</text>
-        <rect x="${rightW - 168}" y="14" width="124" height="25" rx="6" fill="rgba(214,180,108,0.12)" stroke="rgba(214,180,108,0.34)" />
-        <text x="${rightW - 106}" y="31" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(card.coordinateLabel, 14))}</text>
+        <text x="18" y="32" fill="#e6c684" font-size="13" font-weight="700" font-family="${fontFamily}">${String(card.position).padStart(2, "0")}</text>
+        <text x="44" y="23" fill="#f8fafc" font-size="13" font-weight="700" font-family="${fontFamily}">${escXml(truncateText(`${card.thothNameZh}（${card.thothNameEn}）`, 27))}</text>
+        <text x="44" y="42" fill="#94a3b8" font-size="10.8" font-family="${fontFamily}">${escXml(truncateText(`${card.metaSubtitle}${originNote}`, 34))}</text>
+        <rect x="${coordPillX}" y="14" width="${coordPillW}" height="26" rx="6" fill="rgba(214,180,108,0.12)" stroke="rgba(214,180,108,0.34)" />
+        <text x="${coordPillX + coordPillW / 2}" y="31" text-anchor="middle" fill="#fde68a" font-size="10.8" font-weight="700" font-family="${fontFamily}">${escXml(card.coordinateLabel)}</text>
       </g>`;
   }).join("\n");
 
   const listBoxH = Math.max(120, 56 + analysis.cards.slice(0, 6).length * (cardRowH + 8));
   const statsBoxY = 126 + listBoxH + 14;
-  const totalCount = Math.max(1, analysis.cards.length);
+  const nodeTotal = Math.max(1, analysis.pillarCounts.severity + analysis.pillarCounts.middle + analysis.pillarCounts.mercy);
   const barW = rightW - 36;
 
-  const sevW = Math.round((analysis.pillarCounts.severity / totalCount) * barW);
-  const midW = Math.round((analysis.pillarCounts.middle / totalCount) * barW);
-  const merW = Math.round((analysis.pillarCounts.mercy / totalCount) * barW);
+  const sevW = Math.round((analysis.pillarCounts.severity / nodeTotal) * barW);
+  const midW = Math.round((analysis.pillarCounts.middle / nodeTotal) * barW);
+  const merW = Math.round((analysis.pillarCounts.mercy / nodeTotal) * barW);
+  const fmtPos = (arr: number[]) => (arr.length > 0 ? `（${arr.map((n) => String(n).padStart(2, "0")).join("、")}）` : "");
+  const touchedText = analysis.majorTouchedSephiroth.length > 0
+    ? analysis.majorTouchedSephiroth.map((id) => `${id} ${SEPHIRAH_BY_ID[id].zhName}`).join("、")
+    : "無";
 
-  const insightsBoxY = statsBoxY + 154;
-  const insightLinesSvg = analysis.insights.slice(0, 3).map((ins, idx) => {
-    const wrapped = wrapLines(ins, 36, 2);
-    const baseY = insightsBoxY + 46 + idx * 42;
-    return wrapped.map((line, li) => (
-      `<text x="${rightX + 20}" y="${baseY + li * 17}" fill="${li === 0 ? "#e2e8f0" : "#cbd5e1"}" font-size="12" font-family="${fontFamily}">${li === 0 ? "• " : "  "}${escXml(line)}</text>`
-    )).join("\n");
+  const statsBoxH = 158;
+  const insightsBoxY = statsBoxY + statsBoxH + 14;
+  let insightCursorY = insightsBoxY + 44;
+  const insightLinesSvg = analysis.insights.slice(0, 3).map((ins) => {
+    const wrapped = wrapLines(ins, 36, 3);
+    const block = wrapped.map((line, li) => {
+      const y = insightCursorY;
+      insightCursorY += 17;
+      return `<text x="${rightX + 20}" y="${y}" fill="${li === 0 ? "#e2e8f0" : "#cbd5e1"}" font-size="11.8" font-family="${fontFamily}">${li === 0 ? "• " : "  "}${escXml(line)}</text>`;
+    }).join("\n");
+    insightCursorY += 6;
+    return block;
   }).join("\n");
 
   const subtitleParts = [
     analysis.dateTimeLabel,
-    "托特塔羅標準（Crowley：VIII 調節 / XI 慾望 / IV 皇帝 P28 / XVII 星星 P15）",
+    analysis.groupId,
+    "托特標準（VIII 調節 / XI 慾望 / IV 皇帝 P28 / XVII 星星 P15）",
     courtMode === "node" ? "宮廷牌：質點落點" : "宮廷牌：側欄虛線連線",
   ].filter(Boolean);
 
@@ -259,22 +290,23 @@ export function buildTreeOfLifeExportSvg(
     <text x="${rightX + 18}" y="156" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">托特牌名與生命之樹座標（共 ${analysis.cards.length} 張）</text>
     ${cardRowsSvg}
 
-    <!-- Right Column Box 2: Three Pillars & Grounding -->
-    <rect x="${rightX}" y="${statsBoxY}" width="${rightW}" height="140" rx="14" fill="rgba(11,18,34,0.78)" stroke="rgba(148,163,184,0.18)" />
-    <text x="${rightX + 18}" y="${statsBoxY + 28}" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">三柱能量與落地層次速覽</text>
-    <text x="${rightX + 18}" y="${statsBoxY + 52}" fill="#cbd5e1" font-size="11.5" font-family="${fontFamily}">嚴厲柱（左・界線結構）：${analysis.pillarCounts.severity} 張　｜　平衡柱（中・核心協調）：${analysis.pillarCounts.middle} 張　｜　慈悲柱（右・擴展流動）：${analysis.pillarCounts.mercy} 張</text>
-    <rect x="${rightX + 18}" y="${statsBoxY + 62}" width="${barW}" height="8" rx="4" fill="rgba(148,163,184,0.14)" />
-    <rect x="${rightX + 18}" y="${statsBoxY + 62}" width="${sevW}" height="8" rx="4" fill="#fda4af" />
-    <rect x="${rightX + 18 + sevW}" y="${statsBoxY + 62}" width="${midW}" height="8" rx="4" fill="#fde68a" />
-    <rect x="${rightX + 18 + sevW + midW}" y="${statsBoxY + 62}" width="${merW}" height="8" rx="4" fill="#7dd3fc" />
+    <!-- Right Column Box 2: Three Pillars (Nodes Only) + Major Paths + Grounding -->
+    <rect x="${rightX}" y="${statsBoxY}" width="${rightW}" height="${statsBoxH}" rx="14" fill="rgba(11,18,34,0.78)" stroke="rgba(148,163,184,0.18)" />
+    <text x="${rightX + 18}" y="${statsBoxY + 26}" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">三柱落點、大牌路徑與落地層次</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 50}" fill="#cbd5e1" font-size="11.2" font-family="${fontFamily}">${escXml(`質點落點：嚴厲柱 ${analysis.pillarCounts.severity} 張${fmtPos(analysis.pillarPositions.severity)} ｜ 平衡柱 ${analysis.pillarCounts.middle} 張${fmtPos(analysis.pillarPositions.middle)} ｜ 慈悲柱 ${analysis.pillarCounts.mercy} 張${fmtPos(analysis.pillarPositions.mercy)}`)}</text>
+    <rect x="${rightX + 18}" y="${statsBoxY + 60}" width="${barW}" height="7" rx="3.5" fill="rgba(148,163,184,0.14)" />
+    <rect x="${rightX + 18}" y="${statsBoxY + 60}" width="${sevW}" height="7" rx="3.5" fill="#fda4af" />
+    <rect x="${rightX + 18 + sevW}" y="${statsBoxY + 60}" width="${midW}" height="7" rx="3.5" fill="#fde68a" />
+    <rect x="${rightX + 18 + sevW + midW}" y="${statsBoxY + 60}" width="${merW}" height="7" rx="3.5" fill="#7dd3fc" />
 
-    <text x="${rightX + 18}" y="${statsBoxY + 98}" fill="#cbd5e1" font-size="11.5" font-family="${fontFamily}">高層理念（1–3）：${analysis.levelCounts.supernal} 張　｜　中層心理（4–6）：${analysis.levelCounts.ethical} 張　｜　行動與現實（7–10）：${analysis.levelCounts.astral_material} 張</text>
-    <text x="${rightX + 18}" y="${statsBoxY + 122}" fill="${analysis.reachesMalkuth ? "#6ee7b7" : "#fde68a"}" font-size="11.5" font-weight="700" font-family="${fontFamily}">${analysis.reachesMalkuth ? "✓ 已觸及 10 王國（Malkuth）現實落地節點" : "○ 尚未直接連至 10 王國（Malkuth）現實落地節點"}</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 90}" fill="#fde68a" font-size="11.2" font-family="${fontFamily}">${escXml(truncateText(`大牌路徑（跨柱連動）：${analysis.majorPathCount} 條（觸及 ${touchedText}）`, 44))}</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 114}" fill="#cbd5e1" font-size="11.2" font-family="${fontFamily}">高層理念（1–3）：${analysis.levelCounts.supernal} 張　｜　中層心理（4–6）：${analysis.levelCounts.ethical} 張　｜　行動與現實（7–10）：${analysis.levelCounts.astral_material} 張</text>
+    <text x="${rightX + 18}" y="${statsBoxY + 138}" fill="${analysis.reachesMalkuth ? "#6ee7b7" : "#fde68a"}" font-size="11.2" font-weight="700" font-family="${fontFamily}">${analysis.reachesMalkuth ? "✓ 已觸及 10 王國（Malkuth）現實落地節點" : "○ 尚未直接連至 10 王國（Malkuth）現實落地節點"}</text>
 
     <!-- Right Column Box 3: Insights -->
-    ${insightsBoxY + 140 <= height - 18 ? `
-      <rect x="${rightX}" y="${insightsBoxY}" width="${rightW}" height="${height - 36 - insightsBoxY}" rx="14" fill="rgba(11,18,34,0.78)" stroke="rgba(148,163,184,0.18)" />
-      <text x="${rightX + 18}" y="${insightsBoxY + 26}" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">白話結構重點</text>
+    ${insightsBoxY + 110 <= height - 18 ? `
+      <rect x="${rightX}" y="${insightsBoxY}" width="${rightW}" height="${height - 32 - insightsBoxY}" rx="14" fill="rgba(11,18,34,0.78)" stroke="rgba(148,163,184,0.18)" />
+      <text x="${rightX + 18}" y="${insightsBoxY + 24}" fill="#fde68a" font-size="13.5" font-weight="700" font-family="${fontFamily}">白話結構重點</text>
       ${insightLinesSvg}
     ` : ""}
   </svg>`;

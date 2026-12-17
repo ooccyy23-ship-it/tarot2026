@@ -20,8 +20,13 @@ describe("parseTreeOfLifeInput (Thoth Kabbalah mapping)", () => {
     const result = parseTreeOfLifeInput(sample);
     expect(result.title).toBe("愛情與人生幸福的價值整合研究");
     expect(result.dateTimeLabel).toBe("2026/12/14 18:41");
+    expect(result.groupId).toBe("GRP-20261214-1841");
     expect(result.detectedSourceSystem).toBe("waite");
     expect(result.cards).toHaveLength(5);
+    // Node-only pillar counts: 01 Queen of Cups -> severity (3), 03 Princess of Disks -> middle (10)
+    expect(result.pillarCounts).toEqual({ severity: 1, middle: 1, mercy: 0 });
+    expect(result.majorPathCount).toBe(3);
+    expect(result.majorTouchedSephiroth).toEqual([4, 5, 6, 7, 9]);
 
     // 01 Queen of Cups -> Binah (3)
     expect(result.cards[0]).toMatchObject({

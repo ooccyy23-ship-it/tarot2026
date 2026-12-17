@@ -138,7 +138,14 @@ export function TreeOfLifePage() {
     return { activePathsByNum, nodeCardsBySeph, sideCourtCards, activeEndpoints };
   }, [analysis, courtMode]);
 
-  const totalCount = Math.max(1, analysis?.cards.length ?? 0);
+  const nodeTotal = Math.max(
+    1,
+    (analysis?.pillarCounts.severity ?? 0)
+      + (analysis?.pillarCounts.middle ?? 0)
+      + (analysis?.pillarCounts.mercy ?? 0),
+  );
+  const fmtPosList = (positions: number[]) =>
+    positions.length > 0 ? `（${positions.map((n) => String(n).padStart(2, "0")).join("、")}）` : "";
 
   return (
     <main className="content-page records-page tree-page">
@@ -252,6 +259,7 @@ export function TreeOfLifePage() {
               <h2>{analysis.title}</h2>
               <p className="tree-research-meta">
                 {analysis.dateTimeLabel ? `${analysis.dateTimeLabel} · ` : ""}
+                {analysis.groupId ? `${analysis.groupId} · ` : ""}
                 托特標準（VIII 調節 / XI 慾望 / IV 皇帝 P28 / XVII 星星 P15）·{" "}
                 {courtMode === "node" ? "宮廷牌：質點落點" : "宮廷牌：側欄虛線連線"}
               </p>
@@ -465,35 +473,46 @@ export function TreeOfLifePage() {
               </div>
 
               <div className="tree-info-box">
-                <h3>三柱能量與落地層次速覽</h3>
+                <h3>
+                  <span>三柱落點、大牌路徑與落地層次</span>
+                  <small>質點與路徑分開統計</small>
+                </h3>
                 <div className="tree-stat-bars">
                   <div className="tree-bar-row">
                     <div className="tree-bar-head">
-                      <span>嚴厲柱（左・界線結構）</span>
-                      <strong>{analysis.pillarCounts.severity} 張</strong>
+                      <span>質點落點 · 嚴厲柱（左・界線結構）</span>
+                      <strong>{analysis.pillarCounts.severity} 張{fmtPosList(analysis.pillarPositions.severity)}</strong>
                     </div>
                     <div className="tree-bar-track">
-                      <div style={{ width: `${(analysis.pillarCounts.severity / totalCount) * 100}%`, background: "#fda4af" }} />
+                      <div style={{ width: `${(analysis.pillarCounts.severity / nodeTotal) * 100}%`, background: "#fda4af" }} />
                     </div>
                   </div>
                   <div className="tree-bar-row">
                     <div className="tree-bar-head">
-                      <span>平衡柱（中・核心協調與跨柱路徑）</span>
-                      <strong>{analysis.pillarCounts.middle} 張</strong>
+                      <span>質點落點 · 平衡柱（中・核心落地）</span>
+                      <strong>{analysis.pillarCounts.middle} 張{fmtPosList(analysis.pillarPositions.middle)}</strong>
                     </div>
                     <div className="tree-bar-track">
-                      <div style={{ width: `${(analysis.pillarCounts.middle / totalCount) * 100}%`, background: "#fde68a" }} />
+                      <div style={{ width: `${(analysis.pillarCounts.middle / nodeTotal) * 100}%`, background: "#fde68a" }} />
                     </div>
                   </div>
                   <div className="tree-bar-row">
                     <div className="tree-bar-head">
-                      <span>慈悲柱（右・擴展流動）</span>
-                      <strong>{analysis.pillarCounts.mercy} 張</strong>
+                      <span>質點落點 · 慈悲柱（右・擴展流動）</span>
+                      <strong>{analysis.pillarCounts.mercy} 張{fmtPosList(analysis.pillarPositions.mercy)}</strong>
                     </div>
                     <div className="tree-bar-track">
-                      <div style={{ width: `${(analysis.pillarCounts.mercy / totalCount) * 100}%`, background: "#7dd3fc" }} />
+                      <div style={{ width: `${(analysis.pillarCounts.mercy / nodeTotal) * 100}%`, background: "#7dd3fc" }} />
                     </div>
                   </div>
+                </div>
+                <div className="tree-level-summary">
+                  <span>
+                    大牌路徑（跨柱連動）：<strong>{analysis.majorPathCount} 條</strong>
+                    {analysis.majorTouchedSephiroth.length > 0
+                      ? `（觸及 ${analysis.majorTouchedSephiroth.map((id) => `${id} ${SEPHIRAH_BY_ID[id].zhName}`).join("、")}）`
+                      : ""}
+                  </span>
                 </div>
                 <div className="tree-level-summary">
                   <span>高層理念（1–3）：<strong>{analysis.levelCounts.supernal}</strong></span>

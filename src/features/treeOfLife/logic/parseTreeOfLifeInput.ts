@@ -39,9 +39,14 @@ export type TreeOfLifeMappedCard = {
 export type TreeOfLifeAnalysis = {
   title: string;
   dateTimeLabel: string;
+  groupId: string;
   detectedSourceSystem: "thoth" | "waite";
   cards: TreeOfLifeMappedCard[];
+  /** 僅計算「質點落點牌（數字牌＋宮廷牌）」之三柱分布，不把跨柱大牌路徑混算進平衡柱 */
   pillarCounts: Record<KabbalahPillar, number>;
+  pillarPositions: Record<KabbalahPillar, number[]>;
+  majorPathCount: number;
+  majorTouchedSephiroth: SephirahId[];
   levelCounts: Record<KabbalahLevel, number>;
   activeEndpointSephiroth: SephirahId[];
   reachesMalkuth: boolean;
@@ -255,10 +260,15 @@ export function parseTreeOfLifeInput(rawText: string): TreeOfLifeAnalysis {
 
   let title = "未命名題組觀測";
   let dateTimeLabel = "";
+  let groupId = "";
   const cards: TreeOfLifeMappedCard[] = [];
   const unmatchedLines: string[] = [];
 
   for (const line of lines) {
+    const idMatch = line.match(/\b((?:GRP|OBS|ARC)-\d{8}-\d{4}[A-Za-z0-9_-]*)\b/);
+    if (idMatch && !groupId) {
+      groupId = idMatch[1];
+    }
     if (line.startsWith("【題組】")) {
       title = line.replace(/^【題組】\s*/, "").trim() || title;
       continue;
@@ -300,33 +310,32 @@ export function parseTreeOfLifeInput(rawText: string): TreeOfLifeAnalysis {
   }
 
   const pillarCounts: Record<KabbalahPillar, number> = { severity: 0, middle: 0, mercy: 0 };
+  const pillarPositions: Record<KabbalahPillar, number[]> = { severity: [], middle: [], mercy: [] };
   const levelCounts: Record<KabbalahLevel, number> = { supernal: 0, ethical: 0, astral_material: 0 };
   const endpointSet = new Set<SephirahId>();
   const sephirahCardMap = new Map<SephirahId, TreeOfLifeMappedCard[]>();
+  let majorPathCount = 0;
 
   for (const card of cards) {
     if (card.sephirahId) {
       const seph = SEPHIRAH_BY_ID[card.sephirahId];
       pillarCounts[seph.pillar] += 1;
+      pillarPositions[seph.pillar].push(card.position);
       levelCounts[seph.level] += 1;
       const list = sephirahCardMap.get(card.sephirahId) ?? [];
       list.push(card);
       sephirahCardMap.set(card.sephirahId, list);
     } else if (card.path) {
+      majorPathCount += 1;
       endpointSet.add(card.path.from);
       endpointSet.add(card.path.to);
-      const fromSeph = SEPHIRAH_BY_ID[card.path.from];
-      const toSeph = SEPHIRAH_BY_ID[card.path.to];
-      if (fromSeph.pillar === toSeph.pillar) {
-        pillarCounts[fromSeph.pillar] += 1;
-      } else {
-        pillarCounts.middle += 1;
-      }
       // Count level by the lower (more grounded) endpoint of the path
       const lowerId = Math.max(card.path.from, card.path.to) as SephirahId;
       levelCounts[SEPHIRAH_BY_ID[lowerId].level] += 1;
     }
   }
+
+  const majorTouchedSephiroth = [...endpointSet].sort((a, b) => a - b);
 
   const reachesMalkuth = cards.some(
     (card) => card.sephirahId === 10 || card.path?.to === 10 || card.path?.from === 10,
@@ -362,11 +371,15 @@ export function parseTreeOfLifeInput(rawText: string): TreeOfLifeAnalysis {
   return {
     title,
     dateTimeLabel,
+    groupId,
     detectedSourceSystem,
     cards,
     pillarCounts,
+    pillarPositions,
+    majorPathCount,
+    majorTouchedSephiroth,
     levelCounts,
-    activeEndpointSephiroth: [...endpointSet],
+    activeEndpointSephiroth: majorTouchedSephiroth,
     reachesMalkuth,
     insights,
     unmatchedLines,
