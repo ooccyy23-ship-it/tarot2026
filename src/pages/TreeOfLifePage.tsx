@@ -7,8 +7,9 @@ import {
   type SephirahId,
   type ThothSuitKey,
 } from "../features/treeOfLife/data/thothKabbalahMap";
+import treeOfLifeBgUrl from "../assets/tree-of-life-bg.jpg";
 import {
-  TREE_BACKDROP_ART_SVG,
+  TREE_BACKDROP_BOUNDS,
   TREE_BACKDROP_DEFS_SVG,
 } from "../features/treeOfLife/data/treeOfLifeBackdropSvg";
 import {
@@ -278,8 +279,42 @@ export function TreeOfLifePage() {
               >
                 <defs dangerouslySetInnerHTML={{ __html: TREE_BACKDROP_DEFS_SVG }} />
 
-                {/* Painterly Starry Ancient Tree of Life Backdrop */}
-                <g dangerouslySetInnerHTML={{ __html: TREE_BACKDROP_ART_SVG }} />
+                {/* Custom Midnight Botanical Tree of Life Backdrop */}
+                <g clipPath="url(#tolBgClip)">
+                  <rect
+                    x={TREE_BACKDROP_BOUNDS.x}
+                    y={TREE_BACKDROP_BOUNDS.y}
+                    width={TREE_BACKDROP_BOUNDS.width}
+                    height={TREE_BACKDROP_BOUNDS.height}
+                    fill="#060c18"
+                  />
+                  <image
+                    href={treeOfLifeBgUrl}
+                    x={TREE_BACKDROP_BOUNDS.x}
+                    y={TREE_BACKDROP_BOUNDS.y}
+                    width={TREE_BACKDROP_BOUNDS.width}
+                    height={TREE_BACKDROP_BOUNDS.height}
+                    preserveAspectRatio="xMidYMid slice"
+                    opacity="0.84"
+                  />
+                  <rect
+                    x={TREE_BACKDROP_BOUNDS.x}
+                    y={TREE_BACKDROP_BOUNDS.y}
+                    width={TREE_BACKDROP_BOUNDS.width}
+                    height={TREE_BACKDROP_BOUNDS.height}
+                    fill="url(#tolBgVignette)"
+                  />
+                </g>
+                <rect
+                  x={TREE_BACKDROP_BOUNDS.x}
+                  y={TREE_BACKDROP_BOUNDS.y}
+                  width={TREE_BACKDROP_BOUNDS.width}
+                  height={TREE_BACKDROP_BOUNDS.height}
+                  rx={TREE_BACKDROP_BOUNDS.rx}
+                  fill="none"
+                  stroke="rgba(214,180,108,0.28)"
+                  strokeWidth="1"
+                />
 
                 <text x="116" y="28" textAnchor="middle" fill="#fda4af" fontSize="11" fontWeight="700">嚴厲柱 · 界線結構</text>
                 <text x="280" y="26" textAnchor="middle" fill="#fde68a" fontSize="11" fontWeight="700">平衡柱 · 核心落地</text>

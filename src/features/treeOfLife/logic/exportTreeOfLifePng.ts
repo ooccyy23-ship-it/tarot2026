@@ -6,8 +6,9 @@ import {
   type SephirahId,
   type ThothSuitKey,
 } from "../data/thothKabbalahMap";
+import treeOfLifeBgUrl from "../../../assets/tree-of-life-bg.jpg";
 import {
-  TREE_BACKDROP_ART_SVG,
+  buildTreeBackdropImageSvg,
   TREE_BACKDROP_DEFS_SVG,
 } from "../data/treeOfLifeBackdropSvg";
 import type { TreeOfLifeAnalysis, TreeOfLifeMappedCard } from "./parseTreeOfLifeInput";
@@ -68,6 +69,26 @@ function wrapLines(text: string, maxCharsPerLine: number, maxLines = 3): string[
   return lines;
 }
 
+let cachedBackdropDataUrlPromise: Promise<string> | null = null;
+
+function loadBackdropDataUrl(): Promise<string> {
+  if (!cachedBackdropDataUrlPromise) {
+    cachedBackdropDataUrlPromise = fetch(treeOfLifeBgUrl)
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error("backdrop fetch failed"))))
+      .then(
+        (blob) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+            reader.onerror = () => reject(new Error("backdrop read failed"));
+            reader.readAsDataURL(blob);
+          }),
+      )
+      .catch(() => "");
+  }
+  return cachedBackdropDataUrlPromise;
+}
+
 /**
  * Generates a self-contained 1280×860 SVG of the complete Tree of Life Research Card
  * (Left: Thoth Kabbalah Tree of Life; Right: Thoth card table, pillar/level bars, and structural notes)
@@ -76,6 +97,7 @@ function wrapLines(text: string, maxCharsPerLine: number, maxLines = 3): string[
 export function buildTreeOfLifeExportSvg(
   analysis: TreeOfLifeAnalysis,
   courtMode: CourtDisplayMode,
+  backdropDataUrl = "",
 ): string {
   const width = 1280;
   const height = 860;
@@ -103,8 +125,8 @@ export function buildTreeOfLifeExportSvg(
     }
   }
 
-  // Offset tree into left stage (x: 34..674, y: 120..804)
-  const treeOffsetX = 36;
+  // Offset tree into left stage (x: 36..672, y: 126..824); center when no side court cards
+  const treeOffsetX = courtMode === "side" && sideCourtCards.length > 0 ? 36 : 74;
   const treeOffsetY = 126;
 
   // Build 22 inactive paths (golden hairlines)
@@ -263,10 +285,10 @@ export function buildTreeOfLifeExportSvg(
     <text x="40" y="103" fill="#94a3b8" font-size="12" font-family="${fontFamily}">${escXml(subtitleParts.join("  ·  "))}</text>
     <line x1="36" y1="114" x2="${width - 36}" y2="114" stroke="rgba(214,180,108,0.2)" />
 
-    <!-- Left Tree Stage with Starry Ancient Tree Backdrop -->
+    <!-- Left Tree Stage with Custom Midnight Botanical Tree of Life Backdrop -->
     <rect x="36" y="126" width="636" height="698" rx="16" fill="rgba(7,11,22,0.84)" stroke="rgba(214,180,108,0.24)" />
     <g transform="translate(${treeOffsetX}, ${treeOffsetY})">
-      ${TREE_BACKDROP_ART_SVG}
+      ${buildTreeBackdropImageSvg(backdropDataUrl)}
       <text x="116" y="28" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="700" font-family="${fontFamily}">嚴厲柱 · 界線結構</text>
       <text x="280" y="26" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="${fontFamily}">平衡柱 · 核心落地</text>
       <text x="444" y="28" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="${fontFamily}">慈悲柱 · 擴展流動</text>
@@ -316,7 +338,8 @@ export async function downloadTreeOfLifePng(
   analysis: TreeOfLifeAnalysis,
   courtMode: CourtDisplayMode,
 ): Promise<void> {
-  const svgString = buildTreeOfLifeExportSvg(analysis, courtMode);
+  const backdropDataUrl = await loadBackdropDataUrl();
+  const svgString = buildTreeOfLifeExportSvg(analysis, courtMode, backdropDataUrl);
   const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(svgBlob);
 
