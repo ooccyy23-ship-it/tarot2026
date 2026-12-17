@@ -183,7 +183,7 @@ function mapCardTokenToThoth(
         suit,
         thothNameZh: `${suitMeta.thothZh} ${num} · ${minorTitle.thothKeywordZh}`,
         thothShortZh,
-        thothNameEn: `${num === 1 ? "Ace" : num} of ${suitMeta.thothEn} (${minorTitle.thothKeywordEn})`,
+        thothNameEn: `${num === 1 ? "Ace" : num} of ${suitMeta.thothEn}`,
         metaSubtitle: `數字牌 ${num}・${suitMeta.elementZh}`,
         coordinateLabel: `${seph.id} ${seph.zhName}（${seph.hebrewEn}）`,
         sephirahId: seph.id,

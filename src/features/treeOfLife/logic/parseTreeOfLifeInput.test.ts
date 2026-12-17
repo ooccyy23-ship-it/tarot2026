@@ -81,9 +81,10 @@ describe("parseTreeOfLifeInput (Thoth Kabbalah mapping)", () => {
       thothNameEn: "Knight of Wands",
       sephirahId: 2,
     });
-    // 圓盤8 -> Prudence, Hod (8)
+    // 圓盤8 -> Prudence, Hod (8) — clean English title without nested parentheses
     expect(result.cards[1]).toMatchObject({
       thothNameZh: "圓盤 8 · 謹慎",
+      thothNameEn: "8 of Disks",
       sephirahId: 8,
     });
     // XVII 星星 -> Crowley Thoth Path 15 (Heh: 2 <-> 6)
