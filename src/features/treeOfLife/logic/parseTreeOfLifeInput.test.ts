@@ -134,5 +134,13 @@ describe("parseTreeOfLifeInput (Thoth Kabbalah mapping)", () => {
     expect(r1718.pathLayerCounts.cross).toBe(1);
     expect(countLayoutCollisions(computeTreeOfLifeLayout(r1718.cards, "node"), TREE_LABEL_MIN_GAP).overlapCount).toBe(0);
     expect(countLayoutCollisions(computeTreeOfLifeLayout(r1718.cards, "side"), TREE_LABEL_MIN_GAP).overlapCount).toBe(0);
+
+    // Inline dateTime & ARC id on title line are cleanly split out of title
+    const inlineMeta = parseTreeOfLifeInput(
+      `三：命運層(未來趨勢變數) 日期時間：2026/03/23 23:58｜編號：ARC-20260323-2358-132\n01. → 高塔`,
+    );
+    expect(inlineMeta.title).toBe("三：命運層(未來趨勢變數)");
+    expect(inlineMeta.dateTimeLabel).toBe("2026/03/23 23:58");
+    expect(inlineMeta.groupId).toBe("ARC-20260323-2358-132");
   });
 });

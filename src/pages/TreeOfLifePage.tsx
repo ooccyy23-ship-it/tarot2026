@@ -134,7 +134,7 @@ export function TreeOfLifePage() {
     setError("");
     try {
       await downloadTreeOfLifePng(analysis, courtMode);
-      setNotice("已下載高解析生命之樹完整研究圖卡（PNG）。");
+      setNotice("已下載生命之樹典藏海報圖卡（PNG）。");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "匯出圖片失敗，請稍後再試。");
     } finally {
@@ -217,7 +217,7 @@ export function TreeOfLifePage() {
               disabled={savingPng}
               onClick={handleExportPng}
             >
-              {savingPng ? "產生圖片中…" : "⬇ 另存完整圖卡 (PNG)"}
+              {savingPng ? "產生圖片中…" : "⬇ 另存生命之樹 (PNG)"}
             </button>
           ) : null}
         </div>

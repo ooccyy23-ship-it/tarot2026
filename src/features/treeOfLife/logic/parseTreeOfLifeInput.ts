@@ -292,17 +292,24 @@ export function parseTreeOfLifeInput(rawText: string): TreeOfLifeAnalysis {
   const cards: TreeOfLifeMappedCard[] = [];
   const unmatchedLines: string[] = [];
 
+  const stripInlineMetaFromTitle = (raw: string): string =>
+    raw.replace(/\s*[｜|]?\s*(?:日期時間|編號)\s*[:：].*$/, "").trim();
+
   for (const line of lines) {
     const idMatch = line.match(/\b((?:GRP|OBS|ARC)-\d{8}-\d{4}[A-Za-z0-9_-]*)\b/);
     if (idMatch && !groupId) {
       groupId = idMatch[1];
     }
+    const inlineDateMatch = line.match(/日期時間\s*[:：]\s*(\d{4}[/-]\d{1,2}[/-]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?)/);
+    if (inlineDateMatch && !dateTimeLabel) {
+      dateTimeLabel = inlineDateMatch[1].trim();
+    }
     if (line.startsWith("【題組】")) {
-      title = line.replace(/^【題組】\s*/, "").trim() || title;
+      title = stripInlineMetaFromTitle(line.replace(/^【題組】\s*/, "")) || title;
       continue;
     }
     if (line.startsWith("【無題觀測】")) {
-      title = line.replace(/^【無題觀測】\s*/, "").trim() || title;
+      title = stripInlineMetaFromTitle(line.replace(/^【無題觀測】\s*/, "")) || title;
       continue;
     }
     if (/^日期時間\s*[:：]/.test(line)) {
@@ -331,7 +338,9 @@ export function parseTreeOfLifeInput(rawText: string): TreeOfLifeAnalysis {
       && !/^(?:0?[1-9]\s*[.、．]|[①②③④⑤]|→|第\s*[1-5一二三四五]\s*[題牌])/.test(line)
       && line.length >= 4
     ) {
-      title = line.replace(/^[【[]?(?:題組|觀測主題)[】\]]?\s*[:：｜|]?\s*/, "").trim() || title;
+      title = stripInlineMetaFromTitle(
+        line.replace(/^[【[]?(?:題組|觀測主題)[】\]]?\s*[:：｜|]?\s*/, ""),
+      ) || title;
     } else if (/^→/.test(line)) {
       unmatchedLines.push(line);
     }
