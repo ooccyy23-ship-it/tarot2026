@@ -65,6 +65,9 @@ function toGroupSummary(data: DocumentData, id: string): TarotRecordGroupSummary
     recordType: data.recordType === "open_observation" ? "open_observation" : "questioned",
     observationCode: typeof data.observationCode === "string" ? data.observationCode : undefined,
     drawMethod: typeof data.drawMethod === "string" ? data.drawMethod : undefined,
+    drawProvenance: data.drawProvenance && typeof data.drawProvenance === "object"
+      ? (data.drawProvenance as TarotRecordGroupSummary["drawProvenance"])
+      : undefined,
     note: typeof data.note === "string" ? data.note : undefined,
     primaryResearchDirection:
       typeof data.primaryResearchDirection === "string" && /^D(0[1-9]|1[0-2])$/.test(data.primaryResearchDirection)
@@ -134,10 +137,11 @@ export class TarotRecordRepository {
     const batch = writeBatch(this.database);
     const timestamp = serverTimestamp();
     const recordType = group.recordType ?? "questioned";
-    const primaryResearchDirection = group.primaryResearchDirection ?? null;
-    const secondaryResearchDirections = [...new Set(
-      (group.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection),
-    )].sort();
+    // P1 / P4-R05：無題觀測強制維持未分類；次方向保留原序不排序
+    const primaryResearchDirection = recordType === "open_observation" ? null : (group.primaryResearchDirection ?? null);
+    const secondaryResearchDirections = recordType === "open_observation"
+      ? []
+      : [...new Set((group.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection))];
     const hasResearchDirection = Boolean(primaryResearchDirection) || secondaryResearchDirections.length > 0;
     const researchDirectionCodingSource = hasResearchDirection
       ? (group.researchDirectionCodingSource ?? null)
@@ -150,14 +154,15 @@ export class TarotRecordRepository {
       observationCode: group.observationCode ?? null,
       position: record.questionOrder,
       weekdayLabel: group.weekdayLabel ?? null,
-      drawMethod: group.drawMethod ?? null,
+      drawMethod: record.drawMethod ?? group.drawMethod ?? null,
+      drawProvenance: record.drawProvenance ?? group.drawProvenance ?? null,
       note: group.note ?? "",
       primaryResearchDirection,
       secondaryResearchDirections,
       researchDirectionCodingSource,
       cardName: record.normalizedCardName,
       importSource: group.importSource ?? "manual_text",
-      drawResultId: group.drawResultId ?? null,
+      drawResultId: record.drawResultId ?? group.drawResultId ?? null,
       fingerprint: group.fingerprint ?? null,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -178,6 +183,7 @@ export class TarotRecordRepository {
       weekdayLabel: group.weekdayLabel ?? null,
       sequences: group.sequences ?? null,
       drawMethod: group.drawMethod ?? null,
+      drawProvenance: group.drawProvenance ?? null,
       note: group.note ?? "",
       primaryResearchDirection,
       secondaryResearchDirections,
@@ -232,7 +238,17 @@ export class TarotRecordRepository {
         where("groupId", "==", summary.groupId),
       ));
       const storedRecords = recordSnapshot.docs.map((item) => toRecord(item.data(), item.id));
-      if (storedRecords.length !== 5) continue;
+      // P4-R09：以實際組內牌數比對（支援三牌與五牌）；若兩者皆有明確操作模式且不同，不視為重複（不以 GRP/OBS 前綴推斷抽法）
+      if (storedRecords.length !== group.records.length) continue;
+      if (
+        group.drawProvenance?.operationMode
+        && group.drawProvenance.operationMode !== "unknown"
+        && summary.drawProvenance?.operationMode
+        && summary.drawProvenance.operationMode !== "unknown"
+        && group.drawProvenance.operationMode !== summary.drawProvenance.operationMode
+      ) {
+        continue;
+      }
       const compatibilityFingerprint = createTarotRecordCompatibilityFingerprint({
         observationDate: summary.observationDate,
         observationTime: summary.observationTime,

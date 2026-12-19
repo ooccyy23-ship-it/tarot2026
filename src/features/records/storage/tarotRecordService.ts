@@ -158,7 +158,11 @@ export class TarotRecordService {
     }
   }
 
-  async backfillGroupResearchDirections(input: {
+  /**
+   * @deprecated P1 / P4-R05：禁止直接原地覆寫原始 tarotRecords／tarotRecordGroups 之研究方向欄位。
+   * 所有正式補登須改走 append-only `researchDirectionSupplements`（APPLY／REVOKE）與 `governanceOperationLogs`。
+   */
+  async backfillGroupResearchDirections(_input: {
     groupId: string;
     recordIds: ReadonlyArray<string>;
     primaryResearchDirection: TarotResearchDirectionCode;
@@ -171,27 +175,10 @@ export class TarotRecordService {
     skippedExistingRecordIds: string[];
   }> {
     this.assertAuthorized();
-    const result = await this.repository.backfillGroupResearchDirections(input);
-    if (this.cachedRecords && result.updatedRecordIds.length > 0) {
-      const updatedSet = new Set(result.updatedRecordIds);
-      const secondary = [...new Set(
-        input.secondaryResearchDirections.filter((code) => code !== input.primaryResearchDirection),
-      )].sort();
-      const nowIso = new Date().toISOString();
-      this.cachedRecords = this.cachedRecords.map((item) => (
-        updatedSet.has(item.id)
-          ? {
-              ...item,
-              primaryResearchDirection: input.primaryResearchDirection,
-              secondaryResearchDirections: secondary,
-              researchDirectionCodingSource: "POST_HOC",
-              updatedAt: nowIso,
-            }
-          : item
-      ));
-      this.notifyListeners(this.cachedRecords);
-    }
-    return result;
+    void _input;
+    throw new Error(
+      "[P1治理阻擋] 舊版原地補登路徑已停用：原始觀測紀錄不可覆寫，請改透過受控追加集合 researchDirectionSupplements（APPLY/REVOKE）執行。",
+    );
   }
 
   async deleteRecord(recordId: string): Promise<void> {

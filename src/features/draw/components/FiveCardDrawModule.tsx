@@ -518,6 +518,9 @@ export function FiveCardDrawModule({
       primaryResearchDirection,
       secondaryResearchDirections,
       researchDirectionCodingSource,
+      formulaMode,
+      seedHex: sequenceResult?.seedHex ?? null,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
     });
     saveTarotImportDraft({ source: "draw_result", input: "", group });
     window.location.hash = "/import";

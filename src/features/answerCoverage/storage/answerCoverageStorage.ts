@@ -1,3 +1,4 @@
+import type { Firestore } from "firebase/firestore";
 import {
   AC_RULE_VERSION,
   makeAnswerCoverageEvaluatorSlotKey,
@@ -11,9 +12,46 @@ import {
   normalizeSecondaryDirections,
   validateAnswerCoverageDraft,
 } from "../logic/answerCoverageValidation";
+import { buildAcBranchGraph } from "../logic/answerCoverageMetrics";
 
 const AC_STORAGE_KEY = "tarot2026:answer-coverage-assessments:v1";
+const AC_PENDING_QUEUE_STORAGE_KEY = "tarot2026:answer-coverage-pending-queue:v1";
 export const AC_ASSESSMENTS_CHANGED_EVENT = "tarot:ac-assessments-changed";
+
+export type PendingAnswerCoverageEntry = {
+  queuedAt: string;
+  reason: string;
+  assessment: AnswerCoverageAssessment;
+};
+
+export type GovernedAppendOutcome =
+  | { status: "committed"; assessment: AnswerCoverageAssessment }
+  | { status: "exact_resend_skipped"; assessment: AnswerCoverageAssessment }
+  | { status: "queued_offline_pending"; assessment: AnswerCoverageAssessment; message: string }
+  | { status: "conflict_blocked"; message: string }
+  | { status: "head_uninitialized_blocked"; message: string };
+
+export function listPendingAnswerCoverageQueue(): PendingAnswerCoverageEntry[] {
+  if (!canUseLocalStorage()) return [];
+  try {
+    const raw = window.localStorage.getItem(AC_PENDING_QUEUE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PendingAnswerCoverageEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function enqueuePendingAnswerCoverage(assessment: AnswerCoverageAssessment, reason: string): void {
+  if (!canUseLocalStorage()) return;
+  const current = listPendingAnswerCoverageQueue();
+  if (current.some((entry) => entry.assessment.assessmentId === assessment.assessmentId)) return;
+  window.localStorage.setItem(
+    AC_PENDING_QUEUE_STORAGE_KEY,
+    JSON.stringify([...current, { queuedAt: new Date().toISOString(), reason, assessment }]),
+  );
+}
 
 export type AppendAssessmentOutcome =
   | { status: "created_initial"; assessment: AnswerCoverageAssessment }
@@ -111,15 +149,16 @@ export function appendAnswerCoverageAssessment(
   }
 
   const archiveSetId = draft.archiveSetId ?? null;
+  const isHistoricalRestore = draft.writeMode === "restore_historical";
   const limitationReasonCodes = normalizeReasonCodes(draft.limitationReasonCodes ?? []);
   const primaryResearchDirection = draft.primaryResearchDirection ?? null;
-  const secondaryResearchDirections = normalizeSecondaryDirections(
-    primaryResearchDirection,
-    draft.secondaryResearchDirections,
-  );
+  const secondaryResearchDirections = isHistoricalRestore
+    ? [...(draft.secondaryResearchDirections ?? [])]
+    : normalizeSecondaryDirections(primaryResearchDirection, draft.secondaryResearchDirections);
+  // P1 / P4-R05：禁止自動預設 PRE_REGISTERED 或 POST_HOC
   const researchDirectionCodingSource =
     primaryResearchDirection || secondaryResearchDirections.length > 0
-      ? (draft.researchDirectionCodingSource ?? (archiveSetId ? "POST_HOC" : "PRE_REGISTERED"))
+      ? (draft.researchDirectionCodingSource ?? null)
       : null;
 
   const originalRegistrationQualification =
@@ -146,12 +185,13 @@ export function appendAnswerCoverageAssessment(
   }
   const maxRevisionInChain = chain.reduce((max, item) => Math.max(max, item.revisionNumber), 0);
 
-  const resolvedReviewStatus =
-    draft.reviewStatus && !(isInitial && draft.reviewStatus === "REVISED")
-      ? draft.reviewStatus
-      : isInitial
-        ? "INITIAL"
-        : "REVISED";
+  // P0 / P4-R06：新建評估嚴格阻擋「已有父版本卻帶入 reviewStatus = INITIAL」
+  if (!isInitial && draft.reviewStatus === "INITIAL" && !isHistoricalRestore) {
+    throw new Error("[P0阻擋] 此牌位已有既有評估版本，不得以 reviewStatus = INITIAL 追加為新版本。");
+  }
+  const resolvedReviewStatus = isHistoricalRestore && draft.reviewStatus
+    ? draft.reviewStatus
+    : (isInitial ? "INITIAL" : "REVISED");
 
   const contentFingerprint = buildAnswerCoverageContentFingerprint({
     recordId: draft.recordId,
@@ -216,23 +256,190 @@ export function appendAnswerCoverageAssessment(
     evaluator: draft.evaluator,
     evaluatorModelLabel: draft.evaluatorModelLabel?.trim() || undefined,
     ruleVersion,
-    revisionNumber: latestPrev ? maxRevisionInChain + 1 : 1,
+    revisionNumber: latestPrev ? latestPrev.revisionNumber + 1 : 1,
     isInitialAssessment: isInitial,
     supersedesAssessmentId: latestPrev ? latestPrev.assessmentId : null,
     revisionNote: !isInitial ? (draft.revisionNote?.trim() || undefined) : undefined,
+    ...(draft.crossAiReviewConfirmation ? { crossAiReviewConfirmation: draft.crossAiReviewConfirmation } : {}),
     contentFingerprint,
     assessedAt: draft.assessedAt?.trim() || nowIso,
     createdAt: nowIso,
   };
 
   writeRawList([...existingAll, nextAssessment]);
-  void import("./answerCoverageCloudSync")
-    .then((module) => module.pushAnswerCoverageAssessmentToCloud(nextAssessment))
-    .catch(() => undefined);
+  // FIX-01：正式雲端寫入須經 appendAnswerCoverageAssessmentWithGovernance() 交易路徑；
+  // 本同步函式僅供離線單元測試與本機預演，不再背景推送或靜默忽略錯誤。
   return {
     status: isInitial ? "created_initial" : "appended_revision",
     assessment: nextAssessment,
   };
+}
+
+/**
+ * FIX-01：正式 AC 交易寫入入口
+ * - 先執行雲端交易，僅於 committed 時才更新正式本地 AC 鏈。
+ * - unavailable（離線／未登入）僅寫入獨立待提交佇列（AC_PENDING_QUEUE_STORAGE_KEY），絕不污染正式鏈。
+ * - conflict_blocked / head_uninitialized_blocked 明確回傳錯誤，絕不靜默吞錯或顯示成功。
+ */
+export async function appendAnswerCoverageAssessmentWithGovernance(
+  draft: AnswerCoverageDraftInput,
+  dbOverride?: Firestore,
+): Promise<GovernedAppendOutcome> {
+  const validation = validateAnswerCoverageDraft(draft);
+  if (!validation.valid) {
+    return { status: "conflict_blocked", message: validation.errors[0] ?? "AC 評估欄位驗證失敗。" };
+  }
+
+  const archiveSetId = draft.archiveSetId ?? null;
+  const isHistoricalRestore = draft.writeMode === "restore_historical";
+  const limitationReasonCodes = normalizeReasonCodes(draft.limitationReasonCodes ?? []);
+  const primaryResearchDirection = draft.primaryResearchDirection ?? null;
+  const secondaryResearchDirections = isHistoricalRestore
+    ? [...(draft.secondaryResearchDirections ?? [])]
+    : normalizeSecondaryDirections(primaryResearchDirection, draft.secondaryResearchDirections);
+  const researchDirectionCodingSource =
+    primaryResearchDirection || secondaryResearchDirections.length > 0
+      ? (draft.researchDirectionCodingSource ?? null)
+      : null;
+  const originalRegistrationQualification =
+    draft.originalRegistrationQualification ?? (draft.functionalRole !== "UNSPECIFIED" ? "PRE_REGISTERED" : "UNKNOWN");
+  const assessmentStage =
+    draft.assessmentStage ?? (archiveSetId ? "POST_HOC" : "STANDARD_NEW_OBSERVATION");
+  const ruleVersion = draft.ruleVersion?.trim() || AC_RULE_VERSION;
+
+  const existingAll = readRawList();
+  const chain = getEvaluatorChainForSlot(existingAll, draft.recordId, archiveSetId, draft.evaluator);
+  const isInitial = chain.length === 0;
+  // V1.2 修正 01：依合法版本圖與活躍末端（tips）判斷父版本，嚴禁以 chain[chain.length - 1] 或最高版號自動選取平行父版本
+  const graph = buildAcBranchGraph(chain);
+  if (!isInitial && (graph.hasCycle || graph.hasBrokenAncestor || graph.hasDuplicateIds || graph.hasCrossSlotItems || graph.tips.length === 0)) {
+    return {
+      status: "conflict_blocked",
+      message: "目標槽位版本圖存在循環、孤兒、重複 ID 或無有效末端異常，已阻擋修訂。",
+    };
+  }
+  const activeTipIds = new Set(graph.tips.map((t) => t.assessmentId));
+  let latestPrev: AnswerCoverageAssessment | null = null;
+  if (draft.supersedesAssessmentId?.trim()) {
+    const requestedPrevId = draft.supersedesAssessmentId.trim();
+    const explicitPrev = graph.nodesById.get(requestedPrevId);
+    if (!explicitPrev) {
+      return { status: "conflict_blocked", message: `指定的前一版本評估 ID（${requestedPrevId}）不存在於該題位評估鏈中。` };
+    }
+    if (!activeTipIds.has(requestedPrevId)) {
+      return { status: "conflict_blocked", message: `指定的前一版本（${requestedPrevId}）已非現行活躍末端，禁止分叉或重複取代。` };
+    }
+    latestPrev = explicitPrev;
+  } else if (!isInitial) {
+    if (graph.tips.length > 1) {
+      return {
+        status: "conflict_blocked",
+        message: `此題位存在 ${graph.tips.length} 個未決平行末端（${graph.tips.map((t) => t.assessmentId).join(", ")}），未明確指定合法父版本前禁止修訂；系統禁止依陣列順序、時間或最高版號自動選取。`,
+      };
+    }
+    latestPrev = graph.tips[0];
+  }
+  if (!isInitial && draft.reviewStatus === "INITIAL" && !isHistoricalRestore) {
+    return { status: "conflict_blocked", message: "[P0阻擋] 此牌位已有既有評估版本，不得以 reviewStatus = INITIAL 追加為新版本。" };
+  }
+  const resolvedReviewStatus = isHistoricalRestore && draft.reviewStatus
+    ? draft.reviewStatus
+    : (isInitial ? "INITIAL" : "REVISED");
+
+  const contentFingerprint = buildAnswerCoverageContentFingerprint({
+    recordId: draft.recordId,
+    archiveSetId,
+    evaluator: draft.evaluator,
+    functionalRole: draft.functionalRole,
+    postHocFunctionalRole: draft.postHocFunctionalRole ?? null,
+    primaryResearchDirection,
+    secondaryResearchDirections,
+    researchDirectionCodingSource,
+    coverageCode: draft.coverageCode,
+    answeredContent: draft.answeredContent ?? "",
+    unansweredContent: draft.unansweredContent ?? "",
+    limitationReasonCodes,
+    rationale: draft.rationale,
+    verificationContent: draft.verificationContent ?? "",
+    handlingRecommendation: draft.handlingRecommendation ?? "",
+    reviewStatus: resolvedReviewStatus,
+    originalRegistrationQualification,
+    assessmentStage,
+    ruleVersion,
+  });
+
+  const nowIso = new Date().toISOString();
+  const candidate: AnswerCoverageAssessment = {
+    assessmentId: draft.assessmentId?.trim() || generateAssessmentId(),
+    schemaVersion: 1,
+    observationId: draft.observationId.trim(),
+    recordId: draft.recordId.trim(),
+    groupId: draft.groupId.trim(),
+    questionOrder: draft.questionOrder,
+    archiveSetId,
+    drawFormulaSnapshot: draft.drawFormulaSnapshot,
+    functionalRole: draft.functionalRole,
+    postHocFunctionalRole: draft.postHocFunctionalRole ?? null,
+    primaryResearchDirection,
+    secondaryResearchDirections,
+    researchDirectionCodingSource,
+    coverageCode: draft.coverageCode,
+    answeredContent: (draft.answeredContent ?? "").trim(),
+    unansweredContent: (draft.unansweredContent ?? "").trim(),
+    limitationReasonCodes,
+    rationale: draft.rationale.trim(),
+    verificationContent: (draft.verificationContent ?? "").trim(),
+    handlingRecommendation: (draft.handlingRecommendation ?? "").trim(),
+    reviewStatus: resolvedReviewStatus,
+    originalRegistrationQualification,
+    assessmentStage,
+    evaluator: draft.evaluator,
+    evaluatorModelLabel: draft.evaluatorModelLabel?.trim() || undefined,
+    ruleVersion,
+    revisionNumber: latestPrev ? latestPrev.revisionNumber + 1 : 1,
+    isInitialAssessment: isInitial,
+    supersedesAssessmentId: latestPrev ? latestPrev.assessmentId : null,
+    revisionNote: !isInitial ? (draft.revisionNote?.trim() || undefined) : undefined,
+    ...(draft.crossAiReviewConfirmation ? { crossAiReviewConfirmation: draft.crossAiReviewConfirmation } : {}),
+    contentFingerprint,
+    assessedAt: draft.assessedAt?.trim() || nowIso,
+    createdAt: nowIso,
+  };
+
+  const cloudMod = await import("./answerCoverageCloudSync");
+  let head;
+  try {
+    head = await cloudMod.fetchAcSlotHead(archiveSetId, candidate.recordId, candidate.evaluator, dbOverride);
+  } catch (reason) {
+    const msg = reason instanceof Error ? reason.message : "無法連線雲端讀取槽位版本頭，已暫存至離線待提交佇列。";
+    enqueuePendingAnswerCoverage(candidate, msg);
+    return { status: "queued_offline_pending", assessment: candidate, message: msg };
+  }
+
+  let txResult;
+  try {
+    txResult = await cloudMod.commitAnswerCoverageTransactional({
+      assessment: candidate,
+      linkInput: {
+        mode: "create_or_revise",
+        expectedHeadSeq: head?.versionSeq ?? 0,
+        expectedTipIds: head?.activeTipIds ?? [],
+      },
+      dbOverride,
+    });
+  } catch (reason) {
+    const msg = reason instanceof Error ? reason.message : "雲端交易提交失敗，已中止寫入（未異動正式本地鏈）。";
+    return { status: "conflict_blocked", message: msg };
+  }
+
+  if (txResult.status === "committed") return { status: "committed", assessment: txResult.assessment };
+  if (txResult.status === "exact_resend_skipped") return { status: "exact_resend_skipped", assessment: txResult.assessment };
+  if (txResult.status === "unavailable") {
+    enqueuePendingAnswerCoverage(candidate, txResult.message);
+    return { status: "queued_offline_pending", assessment: candidate, message: txResult.message };
+  }
+  if (txResult.status === "head_uninitialized_blocked") return { status: "head_uninitialized_blocked", message: txResult.message };
+  return { status: "conflict_blocked", message: txResult.message };
 }
 
 /** 供 Firestore 雙向雲端同步合併結果回寫本機快取（嚴格維持 Append-Only 集合聯集） */
@@ -244,4 +451,5 @@ export function replaceLocalAnswerCoverageFromCloudMerge(merged: AnswerCoverageA
 export function resetLocalAnswerCoverageForTests(): void {
   if (!canUseLocalStorage()) return;
   window.localStorage.removeItem(AC_STORAGE_KEY);
+  window.localStorage.removeItem(AC_PENDING_QUEUE_STORAGE_KEY);
 }

@@ -34,6 +34,8 @@ import {
   type DrawDraftLoadResult,
 } from "../storage/drawDraftStorage";
 import { recordRngAuditEvent } from "../storage/rngAuditStorage";
+import { createSequentialSingleImportDraft } from "../../records/logic/drawResultImport";
+import { saveTarotImportDraft } from "../../records/storage/tarotImportDraftStorage";
 
 type Props = {
   isActive?: boolean;
@@ -122,6 +124,10 @@ export function SingleCardDrawModule({
   const [recoveryResult, setRecoveryResult] = useState<DrawDraftLoadResult>({ status: "none" });
   const [recoveryResolved, setRecoveryResolved] = useState(false);
   const [sessionHistory, setSessionHistory] = useState<SingleSessionHistoryItem[]>([]);
+  const [sessionId, setSessionId] = useState<string>(() => `sgl_sess_${Date.now().toString(36)}`);
+  const [sessionWasReset, setSessionWasReset] = useState(false);
+  const [lastExcludedSnapshot, setLastExcludedSnapshot] = useState<number[]>([]);
+  const [lastRngEventId, setLastRngEventId] = useState<string | null>(null);
 
   // Read-only Plan B verification inputs (does NOT trigger live draw or coin flip)
   const [verifyDateKey, setVerifyDateKey] = useState<string>(() => formatLocalDateKey());
@@ -278,6 +284,7 @@ export function SingleCardDrawModule({
     const historyKey = `${drawDateKey}|${timeInput}|${card.orientationResult?.stoppedAt ?? ""}`;
     if (lastSavedHistoryKey.current !== historyKey) {
       lastSavedHistoryKey.current = historyKey;
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || null;
       setSessionHistory((prev) => [
         ...prev,
         {
@@ -288,11 +295,15 @@ export function SingleCardDrawModule({
           weekday,
           formulaMode,
           seedHex: sequenceResult.seedHex,
+          excludedSequencesSnapshot: [...lastExcludedSnapshot],
+          perCardDrawResultId: `SGL-${drawDateKey.replace(/-/g, "")}-${timeInput.replace(/:/g, "")}-${prev.length + 1}`,
+          orientationRngEventId: lastRngEventId,
+          timezone: tz,
           card,
         },
       ]);
     }
-  }, [card, drawDateKey, formulaMode, isLocked, sequenceResult, timeInput, weekday]);
+  }, [card, drawDateKey, formulaMode, isLocked, lastExcludedSnapshot, lastRngEventId, sequenceResult, timeInput, weekday]);
 
   const handleStop = useCallback(() => {
     if (!card || !flipStartedAt) return;
@@ -300,6 +311,7 @@ export function SingleCardDrawModule({
     const nextOrientation = finalizeCoinFlip(flipStartedAt, card.orientationResult);
     if (!prevLocked) {
       const entry = recordRngAuditEvent({ mode: "single", position: 1, result: nextOrientation });
+      setLastRngEventId(entry?.id ?? null);
       void import("../storage/rngAuditCloudSync").then((module) => module.queueAndSyncRngAuditEntry(entry));
     }
     setCard({
@@ -350,6 +362,8 @@ export function SingleCardDrawModule({
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
 
     const excludedSequences = sessionHistory.map((item) => item.card.sequenceValue);
+    setLastExcludedSnapshot(excludedSequences);
+    setLastRngEventId(null);
     const result = calculateFairSingleSequence(
       snap.dateKey,
       snap.hour,
@@ -562,6 +576,26 @@ export function SingleCardDrawModule({
       setCopyMessage("複製失敗，瀏覽器可能未允許剪貼簿權限。");
     } finally {
       setCopying(false);
+    }
+  };
+
+  /** FIX-03：將連續單抽（3 或 5 張）連同逐牌秒級時間、工作階段、排除集合、重置狀態與 RNG 事件承接至有題觀測草稿 */
+  const handleImportSequentialBatch = () => {
+    if (sessionHistory.length !== 3 && sessionHistory.length !== 5) return;
+    try {
+      const drawBatchId = `sgl_batch_${Date.now().toString(36)}`;
+      const group = createSequentialSingleImportDraft({
+        items: sessionHistory,
+        sessionId,
+        drawBatchId,
+        sessionWasReset,
+        questionGroupName: draftQuestionGroupName,
+      });
+      saveTarotImportDraft({ source: "draw_result", input: "", group });
+      window.location.hash = "/import";
+    } catch (reason) {
+      setCopyMessageTone("error");
+      setCopyMessage(reason instanceof Error ? reason.message : "無法建立連續單抽匯入草稿。");
     }
   };
 
@@ -886,6 +920,15 @@ export function SingleCardDrawModule({
           <div className="single-history-head">
             <h2>本次單抽暫存（{sessionHistory.length} 張）</h2>
             <div className="single-history-head-actions">
+              {sessionHistory.length === 3 || sessionHistory.length === 5 ? (
+                <button
+                  className="single-mini-btn"
+                  type="button"
+                  onClick={handleImportSequentialBatch}
+                >
+                  存為觀測
+                </button>
+              ) : null}
               <button
                 className="single-mini-btn"
                 type="button"
@@ -901,6 +944,8 @@ export function SingleCardDrawModule({
                 onClick={() => {
                   if (window.confirm("確定清空本次頁面的連續單抽暫存紀錄嗎？")) {
                     setSessionHistory([]);
+                    setSessionId(`sgl_sess_${Date.now().toString(36)}`);
+                    setSessionWasReset(true);
                   }
                 }}
               >

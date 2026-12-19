@@ -164,6 +164,7 @@ export function parseTarotRecordDraft(input: string): TarotRecordParseResult {
   }
   records.forEach((record) => issues.push(...record.issues));
 
+  const orderedRecords = records.sort((a, b) => a.questionOrder - b.questionOrder);
   const group: ParsedTarotGroupDraft = {
     groupId,
     groupTitle,
@@ -172,8 +173,39 @@ export function parseTarotRecordDraft(input: string): TarotRecordParseResult {
     observationDateTime: dateTime.observationDateTime,
     originalDateText: dateTime.originalDateText,
     importSource: "manual_text",
-    drawMode: records.length === 3 ? "three" : records.length === 5 ? "five" : undefined,
-    records: records.sort((a, b) => a.questionOrder - b.questionOrder),
+    drawMode: orderedRecords.length === 3 ? "three" : orderedRecords.length === 5 ? "five" : undefined,
+    // P2 / P4-R08：文字貼上路徑顯式標記 manual_input，不偽造公式模式、drawResultId 或時區
+    drawProvenance: {
+      provenanceType: "manual_input",
+      operationMode: "manual_entry",
+      formulaMode: null,
+      algorithmVersion: null,
+      nativeDrawMethod: null,
+      drawBatchId: null,
+      sessionId: null,
+      sessionResetBoundary: "reset_or_unknown",
+      mappingTableSha256: null,
+      timezone: null,
+      perCardEvidence: orderedRecords.map((rec) => ({
+        position: rec.questionOrder,
+        rawDate: dateTime.observationDate,
+        rawTime: dateTime.observationTime,
+        timePrecision: "minute",
+        timezone: null,
+        seedText: null,
+        seedHex: null,
+        mappingTableSha256: null,
+        sequence: rec.sequence ?? null,
+        chosenRank: null,
+        excludedSequencesSnapshot: null,
+        perCardDrawResultId: null,
+        orientation: rec.orientation,
+        orientationRngMethod: "manual_input",
+        orientationRngEventId: null,
+      })),
+      derivedReplay: null,
+    },
+    records: orderedRecords,
   };
   group.fingerprint = createTarotRecordFingerprint(group);
   return { group, issues };
@@ -232,9 +264,10 @@ export function finalizeParsedTarotGroup(group: ParsedTarotGroupDraft): ParsedTa
     };
   });
   const primaryResearchDirection = group.primaryResearchDirection ?? null;
+  // P1 / P4-R05：保留次方向原序（不呼叫 .sort()）
   const secondaryResearchDirections = [...new Set(
     (group.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection),
-  )].sort();
+  )];
   const hasResearchDirection = Boolean(primaryResearchDirection) || secondaryResearchDirections.length > 0;
   const researchDirectionCodingSource = hasResearchDirection
     ? (group.researchDirectionCodingSource ?? null)

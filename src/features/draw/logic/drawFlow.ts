@@ -1,6 +1,7 @@
 import weekdayMappings from "../../../data/weekdayMappings.json";
 import { getWeekdayLabel } from "../../../logic/weekday";
 import type { DrawCard, DrawResult, ObservationQuestion, SequenceKey, SequenceResult, WeekdayKey, WeekdayMappings } from "../../../types/tarot";
+import type { DrawProvenanceEvidence } from "../../records/types/tarotRecord";
 import { createObservationId, formatObservationDate } from "./observationMetadata";
 
 export const sequenceOrder: SequenceKey[] = ["s1", "s2", "s3", "s4", "s5"];
@@ -83,6 +84,54 @@ export function buildDrawResult(
         durationMs: orientation.durationMs,
       };
     }),
+  };
+}
+
+/** P2 / P4-R08：建立五連抽系統生成證據（來源／操作模式／公式模式／演算法版本嚴格分離，不修改 Plan B 公式） */
+export function buildFiveCardDrawProvenance(input: {
+  drawResultId: string | null;
+  drawBatchId: string | null;
+  sessionId: string | null;
+  dateKey: string;
+  drawTime: string;
+  formulaMode: "fair_datetime" | "legacy_time";
+  seedHex: string | null;
+  cards: ReadonlyArray<DrawCard>;
+  mappingTableSha256: string | null;
+  timezone: string | null;
+  orientationRngEventIds?: ReadonlyArray<string | null>;
+}): DrawProvenanceEvidence {
+  const isFair = input.formulaMode === "fair_datetime";
+  const seedText = isFair ? `tarot2026:five:v1:${input.dateKey} ${input.drawTime}` : null;
+  return {
+    provenanceType: "system_generated",
+    operationMode: "five_card_batch",
+    formulaMode: input.formulaMode,
+    algorithmVersion: isFair ? "five:v1" : "legacy_five",
+    nativeDrawMethod: isFair ? "公平日期時間五序號抽牌" : "傳統時間五序號抽牌",
+    drawBatchId: input.drawBatchId,
+    sessionId: input.sessionId,
+    sessionResetBoundary: "clean_single_session",
+    mappingTableSha256: input.mappingTableSha256,
+    timezone: input.timezone,
+    perCardEvidence: input.cards.map((card, index) => ({
+      position: index + 1,
+      rawDate: input.dateKey,
+      rawTime: input.drawTime,
+      timePrecision: "minute",
+      timezone: input.timezone,
+      seedText,
+      seedHex: input.seedHex,
+      mappingTableSha256: input.mappingTableSha256,
+      sequence: card.sequenceValue,
+      chosenRank: index + 1,
+      excludedSequencesSnapshot: input.cards.slice(0, index).map((c) => c.sequenceValue),
+      perCardDrawResultId: input.drawResultId,
+      orientation: card.orientationResult?.orientation ?? null,
+      orientationRngMethod: card.orientationResult ? "crypto_uint32_parity_v1" : null,
+      orientationRngEventId: input.orientationRngEventIds?.[index] ?? null,
+    })),
+    derivedReplay: null,
   };
 }
 

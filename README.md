@@ -133,6 +133,15 @@ src/
 
 - [SYNC_GUIDE.md](./SYNC_GUIDE.md)
 
+## P4 資料治理整合（Phase 4A–4C 正式部署）
+
+- **P0 評估者與模型標籤治理**：雙向阻擋新建評估之 `evaluator`／`evaluatorModelLabel` 錯置與 `!isInitial && reviewStatus === "INITIAL"`；跨 AI 文字重疊僅作人工確認警示（排除 `human`），確認快照綁定目標評估層、批次內容雜湊與比對 ID，內容變動即失效。
+- **P1 研究方向分類治理**：停用原地覆寫 `backfillGroupResearchDirections`，改採 append-only `researchDirectionSupplements`（`APPLY`／`REVOKE`）與 `governanceOperationLogs`；實作 `validateAndResolveDirectionFieldsV12`（三態存在性先分流歷史還原）與 `resolveEffectiveGroupDirectionV12`（完整合法原值優先、無題不分類、多重生效衝突提示）。
+- **P2 雙抽牌證據治理**：分離 `provenanceType`、`operationMode`、`formulaMode`、`algorithmVersion` 與 `nativeDrawMethod`，接入五連抽（`FiveCardDrawModule` → `createDrawResultImportDraft`）與連續單抽（`SingleCardDrawModule` → `createSequentialSingleImportDraft`），不修改既有 Plan B 公式、星期亂序映射表與歷史指紋。
+- **P3 AC 平行版本治理**：新增 `acSlotHeads`、`acAdoptionDecisions`、`commitAnswerCoverageTransactional`、`commitAcAdoptionDecisionTransactional` 與 `resolveSlotAdoptionStateV12`（8 狀態結構化解析＋未決平行共同欄位統計），徹底移除 `tips[0]` 與最新時間自動裁決；`firestore.rules` 實施 AC 文件與版本頭雙向交易約束。
+- **CSV／JSON 匯出擴充**：維持原 18 欄 CSV 零變動，新增共用 18 欄生成器之 22 欄研究擴充 CSV、完整 34 欄 AC 歷史 CSV（含 5 大文本與確認紀錄），並依選定期別與評估者過濾研究匯出 JSON。
+- **保留限制**：`strictParallelPairing` 驗證函式尚未接入正式平行比較 AC 匯入入口，目前維持停用；`GRP-20261216-0221` 五個歷史異常槽位維持治理隔離，不自動修復、刪除或初始化。
+
 ## 授權
 
 [MIT License](./LICENSE)

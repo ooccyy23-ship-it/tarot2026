@@ -1,17 +1,26 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
+  query,
+  runTransaction,
   setDoc,
+  where,
   type Firestore,
 } from "firebase/firestore";
 import { getAllowedUid, isAllowedUid } from "../../auth/authAccess";
 import { getFirebaseAuth } from "../../../lib/firebase";
 import { getFirestoreDatabase } from "../../../lib/firestore";
 import {
+  makeAcSlotHeadKey,
   makeAnswerCoverageEvaluatorSlotKey,
+  type AcAdoptionDecision,
+  type AcSlotHead,
   type AnswerCoverageAssessment,
+  type ValidateAcRevisionLinkInputV12,
 } from "../types/answerCoverage";
+import { diffFullPersistedFields } from "../logic/answerCoverageValidation";
 import {
   listAnswerCoverageAssessments,
   replaceLocalAnswerCoverageFromCloudMerge,
@@ -125,6 +134,217 @@ export function mergeAnswerCoverageAssessments(
   );
 
   return { merged, localOnlyToPush, addedFromCloud };
+}
+
+export type TransactionalAcWriteResult =
+  | { status: "committed"; assessment: AnswerCoverageAssessment; head: AcSlotHead }
+  | { status: "exact_resend_skipped"; assessment: AnswerCoverageAssessment }
+  | { status: "head_uninitialized_blocked"; message: string }
+  | { status: "conflict_blocked"; message: string }
+  | { status: "unavailable"; message: string };
+
+export async function fetchAcSlotHead(
+  archiveSetId: string | null | undefined,
+  recordId: string,
+  evaluator: AnswerCoverageAssessment["evaluator"],
+  dbOverride?: Firestore,
+): Promise<AcSlotHead | null> {
+  const uid = getAuthorizedUid();
+  if (!uid) return null;
+  const db = dbOverride ?? getFirestoreDatabase();
+  const headKey = makeAcSlotHeadKey(archiveSetId, recordId, evaluator);
+  const snap = await getDoc(doc(db, "users", uid, "acSlotHeads", headKey));
+  return snap.exists() ? (snap.data() as AcSlotHead) : null;
+}
+
+/**
+ * P4-R03 / Addendum TASK-05：所有正式新建／修訂 AC 寫入均須經此單一 Firestore 交易路徑。
+ * - 禁止客戶端透過 restore_historical 繞過版本頭與併發檢核。
+ * - 缺 head 時先核對雲端是否已有遺留文件，有則回傳 head_uninitialized_blocked。
+ * - 檢核 expectedHeadSeq / expectedTipIds、INITIAL 空鏈、REVISED 父版必為現行 activeTip、
+ *   revisionNumber 遞增、既存 assessmentId 全欄位判重。
+ * - 僅於雲端交易成功後才更新本地正式快取。
+ */
+export async function commitAnswerCoverageTransactional(input: {
+  assessment: AnswerCoverageAssessment;
+  linkInput: Extract<ValidateAcRevisionLinkInputV12, { mode: "create_or_revise" }>;
+  dbOverride?: Firestore;
+}): Promise<TransactionalAcWriteResult> {
+  const uid = getAuthorizedUid();
+  if (!uid) return { status: "unavailable", message: "尚未登入授權帳號，已暫存待雲端確認，不寫入本地正式鏈。" };
+
+  const db = input.dbOverride ?? getFirestoreDatabase();
+  const { assessment, linkInput } = input;
+  const headKey = makeAcSlotHeadKey(assessment.archiveSetId, assessment.recordId, assessment.evaluator);
+  const headRef = doc(db, "users", uid, "acSlotHeads", headKey);
+  const acRef = doc(db, "users", uid, "answerCoverageAssessments", assessment.assessmentId);
+
+  const slotLegacySnap = await getDocs(query(
+    collection(db, "users", uid, "answerCoverageAssessments"),
+    where("recordId", "==", assessment.recordId),
+    where("evaluator", "==", assessment.evaluator),
+  ));
+  const legacyInScope = slotLegacySnap.docs
+    .map((d) => d.data() as AnswerCoverageAssessment)
+    .filter((d) => (d.archiveSetId ?? null) === (assessment.archiveSetId ?? null));
+
+  const txResult = await runTransaction(db, async (tx): Promise<TransactionalAcWriteResult> => {
+    const existingAcSnap = await tx.get(acRef);
+    if (existingAcSnap.exists()) {
+      const existingAc = existingAcSnap.data() as AnswerCoverageAssessment;
+      const diff = diffFullPersistedFields(existingAc, assessment as unknown as Record<string, unknown>);
+      if (diff.status === "exact_resend_skipped") {
+        return { status: "exact_resend_skipped", assessment: existingAc };
+      }
+      return {
+        status: "conflict_blocked",
+        message: `既有 assessmentId（${assessment.assessmentId}）欄位狀態為 ${diff.status}（差異：${diff.differingKeys.join(",") || diff.missingKeys.join(",")}），已阻擋寫入。`,
+      };
+    }
+
+    const headSnap = await tx.get(headRef);
+    const currentHead = headSnap.exists() ? (headSnap.data() as AcSlotHead) : null;
+
+    if (!currentHead && legacyInScope.length > 0) {
+      return {
+        status: "head_uninitialized_blocked",
+        message: `槽位 ${headKey} 已有 ${legacyInScope.length} 筆歷史 AC 但尚未初始化 acSlotHeads，禁止當成空鏈寫入。`,
+      };
+    }
+
+    const serverSeq = currentHead?.versionSeq ?? 0;
+    const serverTips = [...(currentHead?.activeTipIds ?? [])].sort();
+    const expectedTips = [...linkInput.expectedTipIds].sort();
+    if (serverSeq !== linkInput.expectedHeadSeq || JSON.stringify(serverTips) !== JSON.stringify(expectedTips)) {
+      return {
+        status: "conflict_blocked",
+        message: `偵測到併發版本衝突（預期 headSeq=${linkInput.expectedHeadSeq}，雲端 headSeq=${serverSeq}），請重新載入最新分支狀態。`,
+      };
+    }
+
+    if (assessment.isInitialAssessment) {
+      if (serverTips.length !== 0 || assessment.revisionNumber !== 1 || assessment.supersedesAssessmentId !== null) {
+        return { status: "conflict_blocked", message: "INITIAL 評估必須建立於空鏈且 revisionNumber=1、supersedesAssessmentId=null。" };
+      }
+    } else {
+      const parentId = assessment.supersedesAssessmentId;
+      if (!parentId || !serverTips.includes(parentId)) {
+        return {
+          status: "conflict_blocked",
+          message: `REVISED 父版本（${parentId ?? "null"}）必須是雲端現行 activeTipIds 之一。`,
+        };
+      }
+      const parentRef = doc(db, "users", uid, "answerCoverageAssessments", parentId);
+      const parentSnap = await tx.get(parentRef);
+      if (!parentSnap.exists()) {
+        return { status: "conflict_blocked", message: `找不到父版本文件 ${parentId}。` };
+      }
+      const parent = parentSnap.data() as AnswerCoverageAssessment;
+      if (
+        parent.recordId !== assessment.recordId
+        || (parent.archiveSetId ?? null) !== (assessment.archiveSetId ?? null)
+        || parent.evaluator !== assessment.evaluator
+        || assessment.revisionNumber !== parent.revisionNumber + 1
+      ) {
+        return { status: "conflict_blocked", message: "父版本與目標槽位、封存範圍、評估者或版號不相容。" };
+      }
+    }
+
+    const nextTipSet = new Set(serverTips);
+    if (assessment.supersedesAssessmentId) nextTipSet.delete(assessment.supersedesAssessmentId);
+    nextTipSet.add(assessment.assessmentId);
+    const nextTipIds = [...nextTipSet].sort();
+    const supersededAdopted = Boolean(
+      currentHead?.adoptedAssessmentId && assessment.supersedesAssessmentId === currentHead.adoptedAssessmentId,
+    );
+    const nextHead: AcSlotHead = {
+      headKey,
+      schemaVersion: 1,
+      recordId: assessment.recordId,
+      groupId: assessment.groupId,
+      archiveSetId: assessment.archiveSetId ?? null,
+      evaluator: assessment.evaluator,
+      activeTipIds: nextTipIds,
+      versionSeq: serverSeq + 1,
+      activeAdoptionDecisionId: currentHead?.activeAdoptionDecisionId ?? null,
+      adoptedAssessmentId: currentHead?.adoptedAssessmentId ?? null,
+      adoptedHasSuccessorRevision: currentHead?.adoptedHasSuccessorRevision || supersededAdopted,
+      lastMutationKind: "AC_APPEND",
+      lastAppendedAssessmentId: assessment.assessmentId,
+      lastDecisionId: null,
+      updatedAt: new Date().toISOString(),
+    };
+
+    tx.set(acRef, stripUndefinedDeep(assessment));
+    tx.set(headRef, stripUndefinedDeep(nextHead));
+    return { status: "committed", assessment, head: nextHead };
+  });
+
+  if (txResult.status === "committed") {
+    const localItems = listAnswerCoverageAssessments();
+    replaceLocalAnswerCoverageFromCloudMerge([...localItems, txResult.assessment]);
+  }
+  return txResult;
+}
+
+/** P4-R03 / P4-R11：原子提交 AC 採用／撤銷決議，同步更新 acSlotHeads 與 governanceOperationLogs */
+export async function commitAcAdoptionDecisionTransactional(input: {
+  decision: AcAdoptionDecision;
+  expectedHeadSeq: number;
+  batchId: string;
+  actor: string;
+  dbOverride?: Firestore;
+}): Promise<{ committed: boolean; message?: string }> {
+  const uid = getAuthorizedUid();
+  if (!uid) return { committed: false, message: "尚未登入授權帳號。" };
+  const db = input.dbOverride ?? getFirestoreDatabase();
+  const { decision } = input;
+  const headKey = makeAcSlotHeadKey(decision.archiveSetId, decision.recordId, decision.evaluator);
+  const headRef = doc(db, "users", uid, "acSlotHeads", headKey);
+  const decRef = doc(db, "users", uid, "acAdoptionDecisions", decision.decisionId);
+  const logId = `log_${decision.decisionId}`;
+  const logRef = doc(db, "users", uid, "governanceOperationLogs", logId);
+
+  return runTransaction(db, async (tx) => {
+    const headSnap = await tx.get(headRef);
+    if (!headSnap.exists()) return { committed: false, message: "尚未初始化 acSlotHeads，無法提交採用決議。" };
+    const head = headSnap.data() as AcSlotHead;
+    if (head.versionSeq !== input.expectedHeadSeq) {
+      return { committed: false, message: "槽位版本頭已變更，請重新整理後再決議。" };
+    }
+    if (decision.decisionAction === "ADOPT") {
+      if (!decision.adoptedAssessmentId || !head.activeTipIds.includes(decision.adoptedAssessmentId)) {
+        return { committed: false, message: "欲採用之版本不在現行 activeTipIds 中。" };
+      }
+    } else if (!decision.supersedesDecisionId || head.activeAdoptionDecisionId !== decision.supersedesDecisionId) {
+      return { committed: false, message: "REVOKE 目標決議與現行生效決議不符。" };
+    }
+
+    const nextHead: AcSlotHead = {
+      ...head,
+      versionSeq: head.versionSeq + 1,
+      activeAdoptionDecisionId: decision.decisionAction === "ADOPT" ? decision.decisionId : null,
+      adoptedAssessmentId: decision.decisionAction === "ADOPT" ? decision.adoptedAssessmentId : null,
+      adoptedHasSuccessorRevision: false,
+      lastMutationKind: "ADOPTION_DECISION",
+      lastAppendedAssessmentId: null,
+      lastDecisionId: decision.decisionId,
+      updatedAt: new Date().toISOString(),
+    };
+    tx.set(decRef, stripUndefinedDeep(decision));
+    tx.set(headRef, stripUndefinedDeep(nextHead));
+    tx.set(logRef, {
+      logId,
+      schemaVersion: 1,
+      operationType: decision.decisionAction === "ADOPT" ? "AC_ADOPTION_ADOPT" : "AC_ADOPTION_REVOKE",
+      batchId: input.batchId,
+      actor: input.actor,
+      affectedIds: [decision.decisionId, decision.recordId],
+      summary: `${decision.decisionAction} ${decision.recordId} (${decision.evaluator})`,
+      createdAt: new Date().toISOString(),
+    });
+    return { committed: true };
+  });
 }
 
 export async function pushAnswerCoverageAssessmentToCloud(

@@ -336,9 +336,9 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
     const res1 = commitAnswerCoverageJsonImport(preview1);
     expect(res1.createdInitial).toBe(1);
 
-    // Re-importing the exact same JSON is idempotent
+    // P4-R07 / Addendum TASK-06：無 ID 重送若缺少版本治理鍵，一律標記待人工核對（不靜默自動略過亦不追加修訂）
     const preview2 = previewAnswerCoverageJsonImport(jsonText, [rec]);
-    expect(preview2.counts.duplicateSkipped).toBe(1);
+    expect(preview2.crossSnapshotAnomalies.length).toBeGreaterThanOrEqual(1);
     expect(preview2.counts.appendRevision).toBe(0);
 
     // Backup payload remains schemaVersion=1 and backward-compatible
@@ -593,6 +593,7 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       observationId: null,
       observationDate: "2026-12-08",
       researchDirection: "D04",
+      researchDirectionCodingSource: "PRE_REGISTERED",
       assessmentStage: "STANDARD_NEW_OBSERVATION",
       evaluator: "ChatGPT",
       evaluatorModelLabel: "GPT-6.2",
@@ -902,6 +903,7 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       functionalRole: "STATE",
       primaryResearchDirection: "D10",
       secondaryResearchDirections: ["D06"],
+      researchDirectionCodingSource: "PRE_REGISTERED",
       coverageCode: "AC-F",
       answeredContent: "完整",
       unansweredContent: "",
@@ -916,6 +918,7 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       questionOrder: 2,
       functionalRole: "OBSTACLE",
       primaryResearchDirection: "D10",
+      researchDirectionCodingSource: "PRE_REGISTERED",
       coverageCode: "AC-P",
       answeredContent: "部分",
       unansweredContent: "缺對象",
@@ -930,6 +933,7 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       questionOrder: 2,
       functionalRole: "OBSTACLE",
       primaryResearchDirection: "D10",
+      researchDirectionCodingSource: "PRE_REGISTERED",
       coverageCode: "AC-F",
       answeredContent: "完整",
       unansweredContent: "",
@@ -1149,6 +1153,7 @@ describe("AC Draft 0.1 Phase 1 governance, storage, import/export, and denominat
       evaluator: "ChatGPT GPT-6.2",
       primaryResearchDirection: "D01",
       secondaryResearchDirections: ["D03", "D09", "D11"],
+      researchDirectionCodingSource: "PRE_REGISTERED",
       assessments: [
         {
           position: "Q1",

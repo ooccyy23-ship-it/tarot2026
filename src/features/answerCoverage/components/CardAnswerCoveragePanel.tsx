@@ -28,7 +28,7 @@ import {
   validateAnswerCoverageDraft,
 } from "../logic/answerCoverageValidation";
 import {
-  appendAnswerCoverageAssessment,
+  appendAnswerCoverageAssessmentWithGovernance,
   getEvaluatorChainForSlot,
 } from "../storage/answerCoverageStorage";
 
@@ -178,7 +178,7 @@ export function CardAnswerCoveragePanel({ record, assessments, onSaved }: Props)
     });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const draft = {
       observationId: record.observationCode ?? record.groupId,
       recordId: record.id,
@@ -218,15 +218,23 @@ export function CardAnswerCoveragePanel({ record, assessments, onSaved }: Props)
     }
 
     try {
-      const outcome = appendAnswerCoverageAssessment(draft);
+      const outcome = await appendAnswerCoverageAssessmentWithGovernance(draft);
+      if (outcome.status === "conflict_blocked" || outcome.status === "head_uninitialized_blocked") {
+        setFormErrors([outcome.message]);
+        return;
+      }
+      if (outcome.status === "queued_offline_pending") {
+        setFormErrors([`目前離線或未授權，已暫存至待提交佇列（尚未寫入正式 AC 鏈）：${outcome.message}`]);
+        return;
+      }
       setFormErrors([]);
       setEditing(false);
-      if (outcome.status === "duplicate_skipped") {
+      if (outcome.status === "exact_resend_skipped") {
         setFeedback("內容與既有評估完全一致，已依冪等原則略過，不產生重複修訂版。");
-      } else if (outcome.status === "created_initial") {
-        setFeedback(`已建立 ${ANSWER_COVERAGE_EVALUATOR_LABELS[activeEvaluator]} 首次評估（v1）。`);
+      } else if (outcome.assessment.isInitialAssessment) {
+        setFeedback(`已透過交易建立 ${ANSWER_COVERAGE_EVALUATOR_LABELS[activeEvaluator]} 首次評估（v1）。`);
       } else {
-        setFeedback(`已追加 ${ANSWER_COVERAGE_EVALUATOR_LABELS[activeEvaluator]} 修訂版（v${outcome.assessment.revisionNumber}），首次評估 v1 維持原樣保留。`);
+        setFeedback(`已透過交易追加 ${ANSWER_COVERAGE_EVALUATOR_LABELS[activeEvaluator]} 修訂版（v${outcome.assessment.revisionNumber}），首次評估 v1 維持原樣保留。`);
       }
       onSaved?.();
     } catch (reason) {

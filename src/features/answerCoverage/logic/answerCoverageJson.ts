@@ -6,17 +6,24 @@ import {
   type AnswerCoverageAssessment,
   type AnswerCoverageDraftInput,
   type AnswerCoverageEvaluator,
+  type CrossSnapshotIdAnomaly,
   type RntcFunctionalRoleCode,
 } from "../types/answerCoverage";
 import {
   buildAnswerCoverageContentFingerprint,
+  classifyNoIdExternalImportV12,
+  detectCrossAiTextOverlap,
+  diffFullPersistedFields,
   normalizeReasonCodes,
   normalizeSecondaryDirections,
   resolveStrictReadOnlyFunctionalRole,
   validateAnswerCoverageDraft,
 } from "./answerCoverageValidation";
+import { buildAcBranchGraph } from "./answerCoverageMetrics";
+import type { Firestore } from "firebase/firestore";
 import {
   appendAnswerCoverageAssessment,
+  appendAnswerCoverageAssessmentWithGovernance,
   getEvaluatorChainForSlot,
   listAnswerCoverageAssessments,
 } from "../storage/answerCoverageStorage";
@@ -54,6 +61,16 @@ export type AcImportPreviewResult = {
   validJson: boolean;
   fatalError?: string;
   hasBlockingErrors: boolean;
+  /** P0 / P4-R06：匯入前清楚顯示目標評估層（所有回傳路徑均賦值） */
+  targetEvaluators: AnswerCoverageEvaluator[];
+  /** P0 / P4-R06：是否存在疑似跨 AI 文字重疊且須本次人工確認之項目 */
+  requiresCrossAiHumanConfirmation: boolean;
+  /** P0 / P4-R06：跨 AI 重疊比對到的他方評估 ID 清單（供確認快照綁定） */
+  matchedOtherEvaluatorAssessmentIds: string[];
+  /** P0 / P4-R06：綁定本次確認之批次內容指紋（變更內容即強制重確認） */
+  batchContentHash: string;
+  /** P4-R07 / Addendum TASK-06：跨快照 ID 差異或完整欄位判重待核清單 */
+  crossSnapshotAnomalies: CrossSnapshotIdAnomaly[];
   unverifiedCardCount: number;
   missingDirectionCount: number;
   inheritedDirectionCount: number;
@@ -65,6 +82,24 @@ export type AcImportPreviewResult = {
     errors: number;
   };
 };
+
+export type AcImportPreviewOptions = {
+  /** P4-R09：平行比較或新建正式 AC 時強制要求必帶 expectedCardName 與 expectedOrientation */
+  requireVerifiedCardAndOrientation?: boolean;
+  /** V1.2 修正 03：新平行比較 AC 強制六項完整配對（觀測ID、牌位ID、牌名、正逆位、原始題文、固定功能位），與歷史相容豁免嚴格分流 */
+  strictParallelPairing?: boolean;
+  /** P4-R05 / P4-R06：歷史還原分流（由受權入口顯式指定，不可由一般 JSON 欄位自填豁免） */
+  writeMode?: "create_or_revise" | "restore_historical";
+};
+
+function computeBatchHash(rawText: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < rawText.length; i += 1) {
+    h ^= rawText.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
 
 /** 標準化單一研究面向代碼（接受 D01–D12、大小寫或附中文標籤如 "D04 關係循環機制"；無效值原樣回傳供驗證阻擋） */
 function normalizeDirectionCodeToken(raw: unknown): string {
@@ -279,8 +314,17 @@ export function previewAnswerCoverageJsonImport(
   rawText: string,
   contextRecords: ReadonlyArray<ParsedTarotRecord> = [],
   existingAssessments: ReadonlyArray<AnswerCoverageAssessment> = listAnswerCoverageAssessments(),
+  options: AcImportPreviewOptions = {},
 ): AcImportPreviewResult {
   const emptyCounts = { newInitial: 0, appendRevision: 0, duplicateSkipped: 0, errors: 0 };
+  const batchContentHash = computeBatchHash(rawText);
+  const emptyGovernance = {
+    targetEvaluators: [] as AnswerCoverageEvaluator[],
+    requiresCrossAiHumanConfirmation: false,
+    matchedOtherEvaluatorAssessmentIds: [] as string[],
+    batchContentHash,
+    crossSnapshotAnomalies: [] as CrossSnapshotIdAnomaly[],
+  };
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText);
@@ -289,6 +333,7 @@ export function previewAnswerCoverageJsonImport(
       validJson: false,
       fatalError: "JSON 語法解析失敗，請確認貼上內容為完整合法的 JSON。",
       hasBlockingErrors: true,
+      ...emptyGovernance,
       unverifiedCardCount: 0,
       missingDirectionCount: 0,
       inheritedDirectionCount: 0,
@@ -309,6 +354,7 @@ export function previewAnswerCoverageJsonImport(
       validJson: false,
       fatalError: "JSON 格式需為評估陣列 `[...]` 或包含 `assessments` 陣列的物件。",
       hasBlockingErrors: true,
+      ...emptyGovernance,
       unverifiedCardCount: 0,
       missingDirectionCount: 0,
       inheritedDirectionCount: 0,
@@ -322,6 +368,7 @@ export function previewAnswerCoverageJsonImport(
       validJson: false,
       fatalError: "匯入內容不包含任何評估筆數。",
       hasBlockingErrors: true,
+      ...emptyGovernance,
       unverifiedCardCount: 0,
       missingDirectionCount: 0,
       inheritedDirectionCount: 0,
@@ -330,13 +377,17 @@ export function previewAnswerCoverageJsonImport(
     };
   }
 
-  // Track batch-internal fingerprints to stay idempotent even if the same item appears twice in one file
   const simulatedExisting = [...existingAssessments];
   const items: AcImportPreviewItem[] = [];
   const counts = { ...emptyCounts };
+  const targetEvaluatorSet = new Set<AnswerCoverageEvaluator>();
+  const matchedOtherAiIdSet = new Set<string>();
+  const crossSnapshotAnomalies: CrossSnapshotIdAnomaly[] = [];
+  let requiresCrossAiHumanConfirmation = false;
   let unverifiedCardCount = 0;
   let missingDirectionCount = 0;
   let inheritedDirectionCount = 0;
+  const writeMode = options.writeMode ?? "create_or_revise";
 
   rawEntries.forEach((raw, index) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -558,15 +609,63 @@ export function previewAnswerCoverageJsonImport(
         }
       }
 
+      // FIX-04 / V1.2 修正 03：新平行比較 AC 強制六項完整配對（與歷史相容豁免嚴格分流）
+      const isStrictParallel = Boolean(options.strictParallelPairing) && writeMode !== "restore_historical";
+      if (isStrictParallel) {
+        if (!rawObservationId && !rawGroupId) {
+          matchingErrors.push("[V1.2平行配對阻擋] 缺少原始觀測 ID（observationId / groupId）。");
+        }
+        if (!rawRecordId || rawRecordId !== matchedRecord.id) {
+          matchingErrors.push(`[V1.2平行配對阻擋] 缺少或未完全匹配原始牌位 ID（須為 ${matchedRecord.id}）。`);
+        }
+        if (!rawExpectedCardName) {
+          matchingErrors.push("[V1.2平行配對阻擋] 缺少牌名（expectedCardName）。");
+        }
+        if (!rawExpectedOrientation) {
+          matchingErrors.push("[V1.2平行配對阻擋] 缺少正逆位（expectedOrientation）。");
+        }
+        const rawRoleForParallel = typeof obj.functionalRole === "string" ? obj.functionalRole.trim().toUpperCase() : "";
+        if (!rawRoleForParallel || rawRoleForParallel === "UNSPECIFIED") {
+          matchingErrors.push("[V1.2平行配對阻擋] 缺少明確固定功能位（functionalRole）。");
+        }
+      }
+
+      const rawExpectedQuestionText = pickString("expectedQuestionText", "questionText");
+      if (rawExpectedQuestionText) {
+        const normExpectedQ = rawExpectedQuestionText.replace(/\s+/g, " ").trim();
+        const normActualQ = (matchedRecord.questionText ?? "").replace(/\s+/g, " ").trim();
+        if (normExpectedQ !== normActualQ) {
+          matchingErrors.push(
+            `[FIX-04阻擋] 原始題文核對不符：JSON 為「${normExpectedQ}」，原始紀錄為「${normActualQ}」。`,
+          );
+        }
+      } else if (isStrictParallel && matchedRecord.recordType !== "open_observation") {
+        matchingErrors.push("[V1.2平行配對阻擋] 新平行比較 AC 缺少原始題文（expectedQuestionText），不適用歷史相容豁免。");
+      } else if (options.requireVerifiedCardAndOrientation && writeMode !== "restore_historical" && matchedRecord.recordType !== "open_observation") {
+        warnings.push("未提供 expectedQuestionText（沿用舊版相容規範，未執行原始題文逐字比對）。");
+      }
+
       if (!rawExpectedCardName && !rawExpectedOrientation) {
         unverifiedCardCount += 1;
-        warnings.push("未提供 expectedCardName 與 expectedOrientation（舊版相容模式），尚未進行原始牌卡與正逆位核對。");
+        if (options.requireVerifiedCardAndOrientation && writeMode !== "restore_historical") {
+          matchingErrors.push("[P4-R09阻擋] 平行比較／正式新 AC 匯入必須同時提供 expectedCardName 與 expectedOrientation 核對原始牌位。");
+        } else {
+          warnings.push("未提供 expectedCardName 與 expectedOrientation（舊版相容模式），尚未進行原始牌卡與正逆位核對。");
+        }
       } else if (!rawExpectedCardName) {
         unverifiedCardCount += 1;
-        warnings.push("未提供 expectedCardName，尚未進行原始牌卡名稱核對。");
+        if (options.requireVerifiedCardAndOrientation && writeMode !== "restore_historical") {
+          matchingErrors.push("[P4-R09阻擋] 缺少 expectedCardName，已阻擋正式配對。");
+        } else {
+          warnings.push("未提供 expectedCardName，尚未進行原始牌卡名稱核對。");
+        }
       } else if (!rawExpectedOrientation) {
         unverifiedCardCount += 1;
-        warnings.push("未提供 expectedOrientation，尚未進行原始正逆位核對。");
+        if (options.requireVerifiedCardAndOrientation && writeMode !== "restore_historical") {
+          matchingErrors.push("[P4-R09阻擋] 缺少 expectedOrientation，已阻擋正式配對。");
+        } else {
+          warnings.push("未提供 expectedOrientation，尚未進行原始正逆位核對。");
+        }
       }
     } else if (rawExpectedCardName || rawExpectedOrientation) {
       // 即使未提供 contextRecords，仍驗證欄位格式合法性
@@ -661,19 +760,18 @@ export function previewAnswerCoverageJsonImport(
         ? rawDirectionCodingSource
         : null;
 
-    // 若匯入 JSON 未填寫十二大研究面向，但對應原始題組本身已登記面向，自動唯讀繼承避免遺失分類
-    if (!resolvedPrimaryDirection && (!resolvedSecondaryDirections || resolvedSecondaryDirections.length === 0) && matchedRecord) {
+    // P4-R05：歷史還原模式禁止在分流前繼承原始觀測方向
+    if (writeMode !== "restore_historical" && !resolvedPrimaryDirection && (!resolvedSecondaryDirections || resolvedSecondaryDirections.length === 0) && matchedRecord) {
       const recPrimary = matchedRecord.primaryResearchDirection ?? null;
       const recSecondary = normalizeSecondaryDirections(recPrimary, matchedRecord.secondaryResearchDirections);
       if (recPrimary || recSecondary.length > 0) {
         resolvedPrimaryDirection = recPrimary;
         resolvedSecondaryDirections = recSecondary;
-        resolvedDirectionCodingSource = resolvedArchiveSetId
-          ? "POST_HOC"
-          : (matchedRecord.researchDirectionCodingSource ?? null);
+        // P1 / P4-R05：僅唯讀繼承原始紀錄既有 codingSource，禁止自動補填 POST_HOC 或 PRE_REGISTERED
+        resolvedDirectionCodingSource = matchedRecord.researchDirectionCodingSource ?? null;
         inheritedDirectionCount += 1;
         warnings.push(
-          `JSON 未填十二大研究面向，已自動繼承原始題組登記之面向（${formatDirectionSummaryTag(recPrimary, recSecondary, false)}）。`,
+          `JSON 未填十二大研究面向，已唯讀繼承原始題組登記之面向（${formatDirectionSummaryTag(recPrimary, recSecondary, false)}）。`,
         );
       }
     }
@@ -748,8 +846,13 @@ export function previewAnswerCoverageJsonImport(
       evaluatorModelLabel: normalizedEval.modelLabel || undefined,
       ruleVersion: rawRuleVersion || AC_RULE_VERSION,
       revisionNote: typeof obj.revisionNote === "string" ? obj.revisionNote : undefined,
+      writeMode,
       assessedAt: rawAssessedAt || undefined,
     };
+
+    if (draft.evaluator === "chatgpt" || draft.evaluator === "gemini" || draft.evaluator === "human") {
+      targetEvaluatorSet.add(draft.evaluator);
+    }
 
     const validation = validateAnswerCoverageDraft(draft);
     const mergedErrors = [...matchingErrors, ...validation.errors];
@@ -776,22 +879,22 @@ export function previewAnswerCoverageJsonImport(
 
     const chain = getEvaluatorChainForSlot(simulatedExisting, draft.recordId, resolvedArchiveSetId, draft.evaluator);
     const isInitial = chain.length === 0;
-    const resolvedReviewStatus =
-      draft.reviewStatus && !(isInitial && draft.reviewStatus === "REVISED")
-        ? draft.reviewStatus
-        : isInitial
-          ? "INITIAL"
-          : "REVISED";
-
     const normalizedPrimary = draft.primaryResearchDirection ?? null;
-    const normalizedSecondary = normalizeSecondaryDirections(normalizedPrimary, draft.secondaryResearchDirections);
+    const normalizedSecondary = writeMode === "restore_historical"
+      ? [...(draft.secondaryResearchDirections ?? [])]
+      : normalizeSecondaryDirections(normalizedPrimary, draft.secondaryResearchDirections);
+    // P1 / P4-R05：禁止自動預設 PRE_REGISTERED 或 POST_HOC
     const normalizedDirectionSource =
       normalizedPrimary || normalizedSecondary.length > 0
-        ? (draft.researchDirectionCodingSource ?? (resolvedArchiveSetId ? "POST_HOC" : "PRE_REGISTERED"))
+        ? (draft.researchDirectionCodingSource ?? null)
         : null;
     const normalizedOrigQual =
       draft.originalRegistrationQualification ?? (draft.functionalRole !== "UNSPECIFIED" ? "PRE_REGISTERED" : "UNKNOWN");
     const normalizedStage = draft.assessmentStage ?? (resolvedArchiveSetId ? "POST_HOC" : "STANDARD_NEW_OBSERVATION");
+
+    const preliminaryReviewStatus = writeMode === "restore_historical" && draft.reviewStatus
+      ? draft.reviewStatus
+      : (isInitial ? "INITIAL" : "REVISED");
 
     const fp = buildAnswerCoverageContentFingerprint({
       recordId: draft.recordId,
@@ -809,26 +912,170 @@ export function previewAnswerCoverageJsonImport(
       rationale: draft.rationale,
       verificationContent: draft.verificationContent ?? "",
       handlingRecommendation: draft.handlingRecommendation ?? "",
-      reviewStatus: resolvedReviewStatus,
+      reviewStatus: preliminaryReviewStatus,
       originalRegistrationQualification: normalizedOrigQual,
       assessmentStage: normalizedStage,
       ruleVersion: draft.ruleVersion ?? AC_RULE_VERSION,
     });
 
-    const dupById = draft.assessmentId && simulatedExisting.some((item) => item.assessmentId === draft.assessmentId);
-    const dupByFp = chain.some((item) => item.contentFingerprint === fp);
-
-    if (dupById || dupByFp) {
-      counts.duplicateSkipped += 1;
+    // P4-R07（三分支嚴格分離）：
+    // 分支 1：輸入具 assessmentId 且系統已存在 -> 先比對原始持久化欄位（在阻擋 !isInitial && INITIAL 之前，避免誤擋真實初版重送）
+    const rawAssessmentId = typeof obj.assessmentId === "string" && obj.assessmentId.trim() ? obj.assessmentId.trim() : undefined;
+    const existingById = rawAssessmentId
+      ? simulatedExisting.find((item) => item.assessmentId === rawAssessmentId)
+      : undefined;
+    if (existingById) {
+      const fullDiff = diffFullPersistedFields(existingById, obj);
+      if (fullDiff.status === "exact_resend_skipped") {
+        counts.duplicateSkipped += 1;
+        items.push({
+          index,
+          status: "duplicate_skipped",
+          draft,
+          errors: [],
+          warnings: mergedWarnings,
+          resolvedSummary: `${summaryLabel}（全部持久化欄位完全一致，安全重送略過）`,
+        });
+        return;
+      }
+      crossSnapshotAnomalies.push({
+        recordId: draft.recordId,
+        archiveSetId: resolvedArchiveSetId,
+        evaluator: draft.evaluator,
+        contentFingerprint: fp,
+        existingAssessmentId: existingById.assessmentId,
+        existingAssessedAt: existingById.assessedAt,
+        existingCreatedAt: existingById.createdAt,
+        incomingAssessmentId: rawAssessmentId ?? null,
+        incomingAssessedAt: draft.assessedAt ?? null,
+        classification: fullDiff.status,
+        reason: fullDiff.status === "id_conflict_blocked"
+          ? `同 assessmentId 但欄位不同（${fullDiff.differingKeys.join(", ")}）`
+          : `同 assessmentId 但缺少持久化欄位（${fullDiff.missingKeys.join(", ")}）`,
+      });
+      counts.errors += 1;
       items.push({
         index,
-        status: "duplicate_skipped",
+        status: "error",
         draft,
-        errors: [],
+        errors: [`[P4-R07阻擋] 同 assessmentId（${existingById.assessmentId}）未通過全欄位核對（${fullDiff.status}）。`],
         warnings: mergedWarnings,
-        resolvedSummary: `${summaryLabel}（相同內容，冪等略過）`,
+        resolvedSummary: summaryLabel,
       });
       return;
+    }
+
+    // P0 / P4-R06：非重送情境下，新建評估嚴格阻擋「已有父版本卻帶入 INITIAL」
+    if (!isInitial && draft.reviewStatus === "INITIAL" && writeMode !== "restore_historical") {
+      counts.errors += 1;
+      items.push({
+        index,
+        status: "error",
+        draft,
+        errors: [
+          `[P0阻擋] 此牌位已有 ${draft.evaluator} 既有評估版本（v${chain.length}），不得以 reviewStatus = INITIAL 追加為新版本。`,
+        ],
+        warnings: mergedWarnings,
+        resolvedSummary: summaryLabel,
+      });
+      return;
+    }
+    const resolvedReviewStatus = preliminaryReviewStatus;
+
+    // 分支 2：輸入具「未知的新 assessmentId」-> 絕不落入無 ID 分類器；若同槽存在同指紋則記跨快照異常待核
+    if (rawAssessmentId) {
+      const sameFpDifferentId = chain.find((c) => c.contentFingerprint === fp);
+      if (sameFpDifferentId) {
+        crossSnapshotAnomalies.push({
+          recordId: draft.recordId,
+          archiveSetId: resolvedArchiveSetId,
+          evaluator: draft.evaluator,
+          contentFingerprint: fp,
+          existingAssessmentId: sameFpDifferentId.assessmentId,
+          existingAssessedAt: sameFpDifferentId.assessedAt,
+          existingCreatedAt: sameFpDifferentId.createdAt,
+          incomingAssessmentId: rawAssessmentId,
+          incomingAssessedAt: draft.assessedAt ?? null,
+          classification: "pending_manual_review",
+          reason: `跨快照 ID 差異：同內容指紋但新 assessmentId（${rawAssessmentId}）與既有（${sameFpDifferentId.assessmentId}）不同，保留待人工核對。`,
+        });
+        counts.errors += 1;
+        items.push({
+          index,
+          status: "error",
+          draft,
+          errors: [`[P4-R07跨快照ID差異] 內容指紋與既有 ${sameFpDifferentId.assessmentId} 相同但 assessmentId 不同（${rawAssessmentId}），不自動合併或略過。`],
+          warnings: mergedWarnings,
+          resolvedSummary: summaryLabel,
+        });
+        return;
+      }
+    } else {
+      // 分支 3：真正無 ID 外部匯入 -> 檢核健康單末端與原始欄位存在性
+      const graph = buildAcBranchGraph(chain);
+      const noIdCheck = classifyNoIdExternalImportV12({
+        chain,
+        tipCount: graph.tips.length,
+        chainHasBrokenAncestor: graph.hasBrokenAncestor || graph.hasCycle || graph.hasDuplicateIds,
+        incomingRaw: obj,
+        incomingContentFingerprint: fp,
+      });
+      if (noIdCheck.kind === "exact_resend_skipped") {
+        counts.duplicateSkipped += 1;
+        items.push({
+          index,
+          status: "duplicate_skipped",
+          draft,
+          errors: [],
+          warnings: mergedWarnings,
+          resolvedSummary: `${summaryLabel}（相同內容，冪等略過）`,
+        });
+        return;
+      }
+      if (noIdCheck.kind === "pending_manual_review") {
+        const matched = chain.find((c) => c.assessmentId === noIdCheck.matchedIds[0]);
+        if (matched) {
+          crossSnapshotAnomalies.push({
+            recordId: draft.recordId,
+            archiveSetId: resolvedArchiveSetId,
+            evaluator: draft.evaluator,
+            contentFingerprint: fp,
+            existingAssessmentId: matched.assessmentId,
+            existingAssessedAt: matched.assessedAt,
+            existingCreatedAt: matched.createdAt,
+            incomingAssessmentId: null,
+            incomingAssessedAt: draft.assessedAt ?? null,
+            classification: "pending_manual_review",
+            reason: noIdCheck.reason,
+          });
+        }
+        counts.errors += 1;
+        items.push({
+          index,
+          status: "error",
+          draft,
+          errors: [`[P4-R07待核] ${noIdCheck.reason}`],
+          warnings: mergedWarnings,
+          resolvedSummary: summaryLabel,
+        });
+        return;
+      }
+    }
+
+    // P0 / P4-R06：跨 AI 文字重疊僅作人工確認警示（排除 human），非污染證明
+    const otherAiAssessments = simulatedExisting.filter(
+      (item) =>
+        item.recordId === draft.recordId
+        && (item.archiveSetId ?? null) === resolvedArchiveSetId
+        && item.evaluator !== draft.evaluator,
+    );
+    const crossAiOverlap = detectCrossAiTextOverlap(draft.evaluator, draft, otherAiAssessments);
+    if (crossAiOverlap) {
+      requiresCrossAiHumanConfirmation = true;
+      matchedOtherAiIdSet.add(crossAiOverlap.overlappedAssessment.assessmentId);
+      mergedWarnings.push(
+        `[P0跨AI重疊警示] 與 ${crossAiOverlap.overlappedAssessment.evaluator} 評估（${crossAiOverlap.overlappedAssessment.assessmentId}）在 ${crossAiOverlap.matchedFields.length} 個文字欄位相同（${crossAiOverlap.matchedFields.join(", ")}）；此為人工確認警示，非污染證明。`,
+      );
     }
 
     const status: AcImportPreviewItemStatus = isInitial ? "new_initial" : "append_revision";
@@ -882,6 +1129,11 @@ export function previewAnswerCoverageJsonImport(
   return {
     validJson: true,
     hasBlockingErrors: counts.errors > 0,
+    targetEvaluators: [...targetEvaluatorSet],
+    requiresCrossAiHumanConfirmation,
+    matchedOtherEvaluatorAssessmentIds: [...matchedOtherAiIdSet],
+    batchContentHash,
+    crossSnapshotAnomalies,
     unverifiedCardCount,
     missingDirectionCount,
     inheritedDirectionCount,
@@ -890,7 +1142,17 @@ export function previewAnswerCoverageJsonImport(
   };
 }
 
-export function commitAnswerCoverageJsonImport(preview: AcImportPreviewResult): {
+export type CrossAiConfirmationSnapshot = {
+  confirmedBatchHash: string;
+  confirmedTargetEvaluators: ReadonlyArray<AnswerCoverageEvaluator>;
+  matchedOtherEvaluatorAssessmentIds: ReadonlyArray<string>;
+  confirmedAt: string;
+};
+
+export function commitAnswerCoverageJsonImport(
+  preview: AcImportPreviewResult,
+  confirmation?: CrossAiConfirmationSnapshot,
+): {
   createdInitial: number;
   appendedRevision: number;
   duplicateSkipped: number;
@@ -898,6 +1160,17 @@ export function commitAnswerCoverageJsonImport(preview: AcImportPreviewResult): 
 } {
   if (!preview.validJson || preview.counts.errors > 0 || preview.hasBlockingErrors) {
     return { createdInitial: 0, appendedRevision: 0, duplicateSkipped: 0, blocked: true };
+  }
+  // P4-R06：若需跨 AI 人工確認，提交時必須驗證本次確認快照之內容雜湊、目標評估層與比對 ID 完全吻合
+  if (preview.requiresCrossAiHumanConfirmation) {
+    const hashOk = confirmation?.confirmedBatchHash === preview.batchContentHash;
+    const evalOk = JSON.stringify([...(confirmation?.confirmedTargetEvaluators ?? [])].sort())
+      === JSON.stringify([...preview.targetEvaluators].sort());
+    const idsOk = JSON.stringify([...(confirmation?.matchedOtherEvaluatorAssessmentIds ?? [])].sort())
+      === JSON.stringify([...preview.matchedOtherEvaluatorAssessmentIds].sort());
+    if (!hashOk || !evalOk || !idsOk) {
+      return { createdInitial: 0, appendedRevision: 0, duplicateSkipped: 0, blocked: true };
+    }
   }
 
   let createdInitial = 0;
@@ -909,11 +1182,114 @@ export function commitAnswerCoverageJsonImport(preview: AcImportPreviewResult): 
       if (item.status === "duplicate_skipped") duplicateSkipped += 1;
       continue;
     }
-    const outcome = appendAnswerCoverageAssessment(item.draft);
+    const draftToCommit: AnswerCoverageDraftInput =
+      preview.requiresCrossAiHumanConfirmation && confirmation
+        ? {
+            ...item.draft,
+            crossAiReviewConfirmation: {
+              confirmedByHuman: true,
+              confirmedAt: confirmation.confirmedAt,
+              targetEvaluators: [...confirmation.confirmedTargetEvaluators],
+              batchContentHash: confirmation.confirmedBatchHash,
+              matchedOtherEvaluatorAssessmentId: confirmation.matchedOtherEvaluatorAssessmentIds.join(","),
+            },
+          }
+        : item.draft;
+    const outcome = appendAnswerCoverageAssessment(draftToCommit);
     if (outcome.status === "created_initial") createdInitial += 1;
     else if (outcome.status === "appended_revision") appendedRevision += 1;
     else duplicateSkipped += 1;
   }
 
   return { createdInitial, appendedRevision, duplicateSkipped, blocked: false };
+}
+
+/**
+ * FIX-01：正式非同步批次交易提交入口（供 UI 呼叫，絕不在交易成功前寫入正式本地鏈，絕不吞錯）
+ */
+export async function commitAnswerCoverageJsonImportTransactional(
+  preview: AcImportPreviewResult,
+  confirmation?: CrossAiConfirmationSnapshot,
+  dbOverride?: Firestore,
+): Promise<{
+  committed: number;
+  exactResendSkipped: number;
+  queuedOfflinePending: number;
+  conflictBlocked: number;
+  headUninitializedBlocked: number;
+  blocked: boolean;
+  errors: string[];
+}> {
+  const empty = {
+    committed: 0,
+    exactResendSkipped: 0,
+    queuedOfflinePending: 0,
+    conflictBlocked: 0,
+    headUninitializedBlocked: 0,
+    blocked: true,
+    errors: [] as string[],
+  };
+  if (!preview.validJson || preview.counts.errors > 0 || preview.hasBlockingErrors) {
+    return { ...empty, errors: ["預覽存在阻擋性錯誤，已拒絕提交。"] };
+  }
+  if (preview.requiresCrossAiHumanConfirmation) {
+    const hashOk = confirmation?.confirmedBatchHash === preview.batchContentHash;
+    const evalOk = JSON.stringify([...(confirmation?.confirmedTargetEvaluators ?? [])].sort())
+      === JSON.stringify([...preview.targetEvaluators].sort());
+    const idsOk = JSON.stringify([...(confirmation?.matchedOtherEvaluatorAssessmentIds ?? [])].sort())
+      === JSON.stringify([...preview.matchedOtherEvaluatorAssessmentIds].sort());
+    if (!hashOk || !evalOk || !idsOk) {
+      return { ...empty, errors: ["跨 AI 文字重疊尚未完成本次確認快照綁定，已拒絕提交。"] };
+    }
+  }
+
+  let committed = 0;
+  let exactResendSkipped = 0;
+  let queuedOfflinePending = 0;
+  let conflictBlocked = 0;
+  let headUninitializedBlocked = 0;
+  const errors: string[] = [];
+
+  for (const item of preview.items) {
+    if (!item.draft || item.status === "error" || item.status === "duplicate_skipped") {
+      if (item.status === "duplicate_skipped") exactResendSkipped += 1;
+      continue;
+    }
+    const draftToCommit: AnswerCoverageDraftInput =
+      preview.requiresCrossAiHumanConfirmation && confirmation
+        ? {
+            ...item.draft,
+            crossAiReviewConfirmation: {
+              confirmedByHuman: true,
+              confirmedAt: confirmation.confirmedAt,
+              targetEvaluators: [...confirmation.confirmedTargetEvaluators],
+              batchContentHash: confirmation.confirmedBatchHash,
+              matchedOtherEvaluatorAssessmentId: confirmation.matchedOtherEvaluatorAssessmentIds.join(","),
+            },
+          }
+        : item.draft;
+    const outcome = await appendAnswerCoverageAssessmentWithGovernance(draftToCommit, dbOverride);
+    if (outcome.status === "committed") committed += 1;
+    else if (outcome.status === "exact_resend_skipped") exactResendSkipped += 1;
+    else if (outcome.status === "queued_offline_pending") {
+      queuedOfflinePending += 1;
+      errors.push(`[離線待提交] ${item.resolvedSummary}：${outcome.message}`);
+    } else if (outcome.status === "head_uninitialized_blocked") {
+      headUninitializedBlocked += 1;
+      errors.push(`[版本頭未初始化阻擋] ${item.resolvedSummary}：${outcome.message}`);
+    } else {
+      conflictBlocked += 1;
+      errors.push(`[交易衝突阻擋] ${item.resolvedSummary}：${outcome.message}`);
+    }
+  }
+
+  return {
+    committed,
+    exactResendSkipped,
+    queuedOfflinePending,
+    conflictBlocked,
+    headUninitializedBlocked,
+    blocked: conflictBlocked > 0 || headUninitializedBlocked > 0,
+    errors,
+  };
 }

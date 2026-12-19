@@ -2,8 +2,9 @@ import { useMemo, useRef, useState } from "react";
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 import type { AnswerCoverageAssessment } from "../types/answerCoverage";
 import {
-  commitAnswerCoverageJsonImport,
+  commitAnswerCoverageJsonImportTransactional,
   previewAnswerCoverageJsonImport,
+  type CrossAiConfirmationSnapshot,
 } from "../logic/answerCoverageJson";
 
 type Props = {
@@ -25,12 +26,25 @@ export function GroupAnswerCoverageJsonModal({
   const [rawJson, setRawJson] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [pasteError, setPasteError] = useState("");
+  const [confirmationSnapshot, setConfirmationSnapshot] = useState<CrossAiConfirmationSnapshot | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const preview = useMemo(() => {
     if (!rawJson.trim()) return null;
-    return previewAnswerCoverageJsonImport(rawJson, groupRecords);
+    return previewAnswerCoverageJsonImport(rawJson, groupRecords, undefined, {
+      requireVerifiedCardAndOrientation: true,
+    });
   }, [groupRecords, rawJson]);
+
+  const isCrossAiConfirmedForCurrentBatch = Boolean(
+    preview
+    && confirmationSnapshot
+    && confirmationSnapshot.confirmedBatchHash === preview.batchContentHash
+    && JSON.stringify([...confirmationSnapshot.confirmedTargetEvaluators].sort())
+      === JSON.stringify([...preview.targetEvaluators].sort())
+    && JSON.stringify([...confirmationSnapshot.matchedOtherEvaluatorAssessmentIds].sort())
+      === JSON.stringify([...preview.matchedOtherEvaluatorAssessmentIds].sort()),
+  );
 
   if (!open) return null;
 
@@ -79,31 +93,61 @@ export function GroupAnswerCoverageJsonModal({
     }
   };
 
-  const handleCommitImport = () => {
-    if (!preview || !preview.validJson || preview.hasBlockingErrors) return;
-    const result = commitAnswerCoverageJsonImport(preview);
-    if (result.blocked) return;
-    setRawJson("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleCommitImport = async () => {
+    if (!preview || !preview.validJson || preview.hasBlockingErrors || submitting) return;
+    if (preview.requiresCrossAiHumanConfirmation && !isCrossAiConfirmedForCurrentBatch) return;
+    setSubmitting(true);
     setPasteError("");
     setStatusMessage("");
-    onImported();
-    onClose();
+    try {
+      const result = await commitAnswerCoverageJsonImportTransactional(
+        preview,
+        preview.requiresCrossAiHumanConfirmation ? (confirmationSnapshot ?? undefined) : undefined,
+      );
+      if (result.blocked || result.queuedOfflinePending > 0 || result.errors.length > 0) {
+        const detail = result.errors[0] ?? "雲端交易未完成，正式 AC 鏈未異動。";
+        if (result.queuedOfflinePending > 0 && !result.blocked) {
+          setPasteError(`離線暫存 ${result.queuedOfflinePending} 筆於待提交佇列（尚未寫入正式 AC 鏈）：${detail}`);
+        } else {
+          setPasteError(
+            `提交未完成（成功 ${result.committed}、衝突阻擋 ${result.conflictBlocked}、未初始化阻擋 ${result.headUninitializedBlocked}）：${detail}`,
+          );
+        }
+        if (result.committed > 0) onImported();
+        return;
+      }
+      setRawJson("");
+      setConfirmationSnapshot(null);
+      setPasteError("");
+      setStatusMessage("");
+      onImported();
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const renderCommitButton = () => {
     if (!preview || !preview.validJson) return null;
+    const awaitingCrossAiConfirm = preview.requiresCrossAiHumanConfirmation && !isCrossAiConfirmedForCurrentBatch;
     return (
       <button
         type="button"
         className="ac-compact-commit-btn"
-        disabled={preview.hasBlockingErrors || writableCount === 0}
-        onClick={handleCommitImport}
+        disabled={submitting || preview.hasBlockingErrors || writableCount === 0 || awaitingCrossAiConfirm}
+        onClick={() => void handleCommitImport()}
       >
-        {preview.hasBlockingErrors
-          ? `已阻擋（${preview.counts.errors} 錯）`
-          : writableCount === 0
-            ? "內容已存在"
-            : `✦ 確認寫入（${writableCount} 筆）`}
+        {submitting
+          ? "交易提交中…"
+          : preview.hasBlockingErrors
+            ? `已阻擋（${preview.counts.errors} 錯）`
+            : awaitingCrossAiConfirm
+              ? "待人工確認跨 AI 重疊"
+              : writableCount === 0
+                ? "內容已存在"
+                : `✦ 確認寫入（${writableCount} 筆）`}
       </button>
     );
   };
@@ -165,6 +209,7 @@ export function GroupAnswerCoverageJsonModal({
             placeholder="貼上 ChatGPT 或 Gemini 產出的 AC JSON（支援 [...] 或 { assessments: [...] }，系統自動核對題序、牌卡與正逆位並同步雲端）……"
             onChange={(event) => {
               setRawJson(event.target.value);
+              setConfirmationSnapshot(null);
               setStatusMessage("");
               setPasteError("");
             }}
@@ -178,6 +223,9 @@ export function GroupAnswerCoverageJsonModal({
             ) : (
               <>
                 <div className="ac-compact-diag-head">
+                  <div className="ac-compact-target-layer">
+                    目標評估層：<strong>{preview.targetEvaluators.join(" / ") || "未指定"}</strong>
+                  </div>
                   <div className="ac-compact-stats">
                     <span>新增 <strong>{preview.counts.newInitial}</strong></span>
                     <span>修訂 <strong>{preview.counts.appendRevision}</strong></span>
@@ -197,6 +245,26 @@ export function GroupAnswerCoverageJsonModal({
                       </>
                     ) : null}
                   </p>
+                ) : null}
+
+                {!preview.hasBlockingErrors && preview.requiresCrossAiHumanConfirmation ? (
+                  <label className="ac-compact-diag-alert is-warn">
+                    <input
+                      type="checkbox"
+                      checked={isCrossAiConfirmedForCurrentBatch}
+                      onChange={(e) => setConfirmationSnapshot(
+                        e.target.checked
+                          ? {
+                              confirmedBatchHash: preview.batchContentHash,
+                              confirmedTargetEvaluators: [...preview.targetEvaluators],
+                              matchedOtherEvaluatorAssessmentIds: [...preview.matchedOtherEvaluatorAssessmentIds],
+                              confirmedAt: new Date().toISOString(),
+                            }
+                          : null,
+                      )}
+                    />
+                    {" "}跨 AI 文字重疊警示（非污染證明）：我已核對本次目標評估層（{preview.targetEvaluators.join(" / ")}）與內容雜湊 #{preview.batchContentHash}，確認無跨 AI 誤貼。
+                  </label>
                 ) : null}
 
                 {!preview.hasBlockingErrors && preview.missingDirectionCount > 0 ? (

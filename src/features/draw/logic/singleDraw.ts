@@ -2,6 +2,7 @@ import weekdayMappings from "../../../data/weekdayMappings.json";
 import { drawDeterministicUniqueSequences, padTwoDigits } from "../../../logic/generateSequences";
 import { formatLocalDateKey, getWeekdayLabel } from "../../../logic/weekday";
 import type { DrawCard, DrawFormulaMode, SingleSequenceResult, WeekdayKey, WeekdayMappings } from "../../../types/tarot";
+import type { DrawProvenanceEvidence } from "../../records/types/tarotRecord";
 
 export type SingleSessionHistoryItem = {
   id: string;
@@ -11,6 +12,12 @@ export type SingleSessionHistoryItem = {
   weekday: WeekdayKey;
   formulaMode: DrawFormulaMode;
   seedHex?: string;
+  /** P2 / A-PD-01：真實單張抽取證據欄位（選用向後相容） */
+  chosenRank?: number;
+  excludedSequencesSnapshot?: number[];
+  perCardDrawResultId?: string | null;
+  orientationRngEventId?: string | null;
+  timezone?: string | null;
   card: DrawCard;
 };
 
@@ -187,4 +194,72 @@ export function buildSingleBatchCopyText(items: SingleSessionHistoryItem[]): str
     }),
   ];
   return lines.join("\n");
+}
+
+/**
+ * P2 / P4-R08 / A-PD-01：建立連續單抽系統生成證據
+ * - 逐張保留各自真實 dateKey、drawTime、formulaMode、chosenRank、excludedSequencesSnapshot、perCardDrawResultId 與 RNG 事件 ID
+ * - 跨日、切公式或空批次皆標記 resetBoundary，不偽造 drawResultId 或預設時區
+ */
+export function buildSequentialSingleDrawProvenance(input: {
+  drawBatchId: string | null;
+  sessionId: string | null;
+  items: ReadonlyArray<SingleSessionHistoryItem>;
+  mappingTableSha256: string | null;
+  sessionWasReset?: boolean;
+}): DrawProvenanceEvidence {
+  const distinctDates = new Set(input.items.map((item) => item.dateKey));
+  const distinctModes = new Set(input.items.map((item) => item.formulaMode));
+  const sessionResetBoundary: DrawProvenanceEvidence["sessionResetBoundary"] =
+    input.items.length === 0 || input.sessionWasReset
+      ? "reset_or_unknown"
+      : distinctModes.size > 1
+        ? "mode_switched"
+        : distinctDates.size > 1
+          ? "cross_day"
+          : "clean_single_session";
+  const singleFormulaMode = distinctModes.size === 1 ? input.items[0].formulaMode : null;
+  const firstTimezone = input.items[0]?.timezone ?? null;
+
+  return {
+    provenanceType: "system_generated",
+    operationMode: "sequential_single_card",
+    formulaMode: singleFormulaMode,
+    algorithmVersion: singleFormulaMode === "fair_datetime"
+      ? "single:v2"
+      : singleFormulaMode === "legacy_time"
+        ? "legacy_single"
+        : null,
+    nativeDrawMethod: singleFormulaMode === "fair_datetime"
+      ? "公平日期時間連續單抽"
+      : singleFormulaMode === "legacy_time"
+        ? "傳統時間連續單抽"
+        : null,
+    drawBatchId: input.drawBatchId,
+    sessionId: input.sessionId,
+    sessionResetBoundary,
+    mappingTableSha256: input.mappingTableSha256,
+    timezone: firstTimezone,
+    perCardEvidence: input.items.map((item, index) => {
+      const isFair = item.formulaMode === "fair_datetime";
+      return {
+        position: index + 1,
+        rawDate: item.dateKey,
+        rawTime: item.drawTime,
+        timePrecision: item.drawTime.length === 8 ? "second" : item.drawTime.length === 5 ? "minute" : "unknown",
+        timezone: item.timezone ?? null,
+        seedText: isFair ? `tarot2026:single:v2:${item.dateKey} ${item.drawTime}` : null,
+        seedHex: item.seedHex ?? null,
+        mappingTableSha256: input.mappingTableSha256,
+        sequence: item.card.sequenceValue,
+        chosenRank: item.chosenRank ?? null,
+        excludedSequencesSnapshot: item.excludedSequencesSnapshot ? [...item.excludedSequencesSnapshot] : null,
+        perCardDrawResultId: item.perCardDrawResultId ?? null,
+        orientation: item.card.orientationResult?.orientation ?? null,
+        orientationRngMethod: item.card.orientationResult ? "crypto_uint32_parity_v1" : null,
+        orientationRngEventId: item.orientationRngEventId ?? null,
+      };
+    }),
+    derivedReplay: null,
+  };
 }

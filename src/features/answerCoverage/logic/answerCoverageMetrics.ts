@@ -4,6 +4,7 @@ import {
   ANSWER_LIMITATION_REASON_CODES,
   makeAnswerCoverageEvaluatorSlotKey,
   makeAnswerCoverageSlotKey,
+  type AcAdoptionDecision,
   type AnswerCoverageAssessment,
   type AnswerCoverageCode,
   type AnswerCoverageEvaluator,
@@ -51,11 +52,293 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-/** 依 (recordId, archiveSetId, evaluator) 取出每位評估者的「首次評估（預設）」或「最新有效修訂版」 */
+export type AcBranchGraph = {
+  nodesById: Map<string, AnswerCoverageAssessment>;
+  childrenOf: Map<string, string[]>;
+  tips: AnswerCoverageAssessment[];
+  hasBrokenAncestor: boolean;
+  hasDuplicateIds: boolean;
+  hasCycle: boolean;
+  hasCrossSlotItems: boolean;
+};
+
+/** P4-R02 / Addendum TASK-02：建構單一 (archiveSetId, recordId, evaluator) 之版本有向圖（含循環、重複ID、孤兒、跨槽檢核） */
+export function buildAcBranchGraph(scopedChain: ReadonlyArray<AnswerCoverageAssessment>): AcBranchGraph {
+  const nodesById = new Map<string, AnswerCoverageAssessment>();
+  const childrenOf = new Map<string, string[]>();
+  let hasDuplicateIds = false;
+  let hasCrossSlotItems = false;
+  const anchor = scopedChain[0];
+
+  for (const item of scopedChain) {
+    if (nodesById.has(item.assessmentId)) {
+      hasDuplicateIds = true;
+    } else {
+      nodesById.set(item.assessmentId, item);
+      childrenOf.set(item.assessmentId, []);
+    }
+    if (
+      anchor
+      && (
+        item.recordId !== anchor.recordId
+        || (item.archiveSetId ?? null) !== (anchor.archiveSetId ?? null)
+        || item.evaluator !== anchor.evaluator
+      )
+    ) {
+      hasCrossSlotItems = true;
+    }
+  }
+
+  let hasBrokenAncestor = false;
+  for (const item of nodesById.values()) {
+    if (item.supersedesAssessmentId) {
+      if (!nodesById.has(item.supersedesAssessmentId) || item.supersedesAssessmentId === item.assessmentId) {
+        hasBrokenAncestor = true;
+      } else {
+        childrenOf.get(item.supersedesAssessmentId)!.push(item.assessmentId);
+      }
+    }
+  }
+
+  // 三色 DFS 偵測多節點循環
+  const color = new Map<string, 0 | 1 | 2>();
+  let hasCycle = false;
+  const visit = (id: string) => {
+    color.set(id, 1);
+    for (const childId of childrenOf.get(id) ?? []) {
+      const c = color.get(childId) ?? 0;
+      if (c === 1) {
+        hasCycle = true;
+      } else if (c === 0) {
+        visit(childId);
+      }
+    }
+    color.set(id, 2);
+  };
+  for (const id of nodesById.keys()) {
+    if ((color.get(id) ?? 0) === 0) visit(id);
+  }
+
+  const tips = [...nodesById.values()]
+    .filter((item) => (childrenOf.get(item.assessmentId)?.length ?? 0) === 0)
+    .sort((a, b) => a.assessmentId.localeCompare(b.assessmentId));
+  return { nodesById, childrenOf, tips, hasBrokenAncestor, hasDuplicateIds, hasCycle, hasCrossSlotItems };
+}
+
+/** 沿 childrenOf 僅追蹤指定採用節點之直系後繼末端（絕不納入其他無關平行分支末端） */
+export function findDescendantTips(graph: AcBranchGraph, rootAssessmentId: string): string[] {
+  const tipSet = new Set(graph.tips.map((t) => t.assessmentId));
+  const visited = new Set<string>([rootAssessmentId]);
+  const queue: string[] = [...(graph.childrenOf.get(rootAssessmentId) ?? [])];
+  const descendantTips: string[] = [];
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    if (visited.has(currentId)) continue;
+    visited.add(currentId);
+    if (tipSet.has(currentId)) descendantTips.push(currentId);
+    for (const childId of graph.childrenOf.get(currentId) ?? []) {
+      if (!visited.has(childId)) queue.push(childId);
+    }
+  }
+  return descendantTips.sort();
+}
+
+/** P4-R02：未決平行末端之逐欄一致摘要（絕不回傳 tips[0] 作為代表 AC） */
+export type ParallelUndecidedAgreedSummary = {
+  agreedCoverageCode: AnswerCoverageCode | null;
+  agreedReasonCodes: AnswerLimitationReasonCode[] | null;
+  agreedFunctionalRole: string | null;
+  agreedPrimaryDirection: string | null;
+  divergentFields: string[];
+};
+
+export function summarizeParallelTipsAgreement(
+  tips: ReadonlyArray<AnswerCoverageAssessment>,
+): ParallelUndecidedAgreedSummary {
+  const divergentFields: string[] = [];
+  const covSet = new Set(tips.map((t) => t.coverageCode));
+  const agreedCoverageCode = covSet.size === 1 ? tips[0].coverageCode : null;
+  if (covSet.size > 1) divergentFields.push("coverageCode");
+
+  const reasonSigs = new Set(tips.map((t) => JSON.stringify([...t.limitationReasonCodes].sort())));
+  const agreedReasonCodes = reasonSigs.size === 1 ? [...tips[0].limitationReasonCodes] : null;
+  if (reasonSigs.size > 1) divergentFields.push("limitationReasonCodes");
+
+  const roleSet = new Set(tips.map((t) => t.functionalRole));
+  const agreedFunctionalRole = roleSet.size === 1 ? tips[0].functionalRole : null;
+  if (roleSet.size > 1) divergentFields.push("functionalRole");
+
+  const dirSet = new Set(tips.map((t) => t.primaryResearchDirection ?? null));
+  const agreedPrimaryDirection = dirSet.size === 1 ? (tips[0].primaryResearchDirection ?? null) : null;
+  if (dirSet.size > 1) divergentFields.push("primaryResearchDirection");
+
+  return {
+    agreedCoverageCode,
+    agreedReasonCodes,
+    agreedFunctionalRole,
+    agreedPrimaryDirection,
+    divergentFields,
+  };
+}
+
+export type ResolvedSlotAdoptionStateV12 =
+  | { status: "EMPTY"; tips: []; adoptedAssessment: null }
+  | { status: "CORRUPTED_NO_VALID_TIP"; tips: []; adoptedAssessment: null; anomalyReason: string }
+  | { status: "SINGLE_TIP_NATURAL"; tips: [AnswerCoverageAssessment]; adoptedAssessment: null; naturalTip: AnswerCoverageAssessment }
+  | { status: "SINGLE_TIP_MANUALLY_ADOPTED"; tips: [AnswerCoverageAssessment]; adoptedAssessment: AnswerCoverageAssessment; decision: AcAdoptionDecision }
+  | { status: "PARALLEL_UNDECIDED"; tips: AnswerCoverageAssessment[]; adoptedAssessment: null; agreedSummary: ParallelUndecidedAgreedSummary }
+  | { status: "PARALLEL_MANUALLY_ADOPTED"; tips: AnswerCoverageAssessment[]; adoptedAssessment: AnswerCoverageAssessment; decision: AcAdoptionDecision }
+  | {
+      status: "ADOPTED_HAS_SUCCESSOR_REVISION";
+      tips: AnswerCoverageAssessment[];
+      adoptedAssessment: AnswerCoverageAssessment;
+      successorTipIds: string[];
+      otherParallelTipIds: string[];
+      decision: AcAdoptionDecision;
+    }
+  | { status: "DECISION_CONFLICT"; tips: AnswerCoverageAssessment[]; conflictingDecisions: AcAdoptionDecision[]; adoptedAssessment: null };
+
+/**
+ * P4-R02 / Addendum TASK-02：嚴格結構化槽位解析
+ * - 不以最新決議時間覆蓋多筆未撤銷決議（activeAdopts.length > 1 一律回傳 DECISION_CONFLICT）
+ * - REVOKE 必須核對目標屬於同複合鍵且為 ADOPT
+ * - 未決平行末端絕不回傳 tips[0] 作為代表 AC
+ */
+export function resolveSlotAdoptionStateV12(
+  scopedChain: ReadonlyArray<AnswerCoverageAssessment>,
+  scopedDecisions: ReadonlyArray<AcAdoptionDecision>,
+): ResolvedSlotAdoptionStateV12 {
+  if (scopedChain.length === 0) {
+    return { status: "EMPTY", tips: [], adoptedAssessment: null };
+  }
+  const graph = buildAcBranchGraph(scopedChain);
+  // P4-R02：只要存在重複 ID、多節點循環、孤兒父版、異槽混入或無有效末端，即不可視為健康單末端
+  if (graph.hasDuplicateIds || graph.hasCycle || graph.hasBrokenAncestor || graph.hasCrossSlotItems || graph.tips.length === 0) {
+    const reasons: string[] = [];
+    if (graph.hasDuplicateIds) reasons.push("重複 assessmentId");
+    if (graph.hasCycle) reasons.push("多節點循環指向");
+    if (graph.hasBrokenAncestor) reasons.push("孤兒或自指父版本");
+    if (graph.hasCrossSlotItems) reasons.push("跨槽位或跨評估者混入");
+    if (graph.tips.length === 0) reasons.push("無任何有效末端");
+    return {
+      status: "CORRUPTED_NO_VALID_TIP",
+      tips: [],
+      adoptedAssessment: null,
+      anomalyReason: `版本圖完整性異常（${reasons.join("、")}），禁止納入統計。`,
+    };
+  }
+
+  const slotSample = scopedChain[0];
+  const validScopedDecisions = scopedDecisions.filter(
+    (d) =>
+      d.recordId === slotSample.recordId
+      && (d.archiveSetId ?? null) === (slotSample.archiveSetId ?? null)
+      && d.evaluator === slotSample.evaluator,
+  );
+  const adoptById = new Map<string, AcAdoptionDecision>();
+  for (const d of validScopedDecisions) {
+    if (d.decisionAction === "ADOPT") adoptById.set(d.decisionId, d);
+  }
+  const revokedAdoptIds = new Set<string>();
+  for (const d of validScopedDecisions) {
+    if (d.decisionAction === "REVOKE") {
+      if (d.supersedesDecisionId && adoptById.has(d.supersedesDecisionId)) {
+        revokedAdoptIds.add(d.supersedesDecisionId);
+      }
+    } else if (d.decisionAction === "ADOPT") {
+      if (d.supersedesDecisionId && adoptById.has(d.supersedesDecisionId)) {
+        revokedAdoptIds.add(d.supersedesDecisionId);
+      }
+      for (const resolvedId of d.resolvedConflictDecisionIds ?? []) {
+        if (adoptById.has(resolvedId)) revokedAdoptIds.add(resolvedId);
+      }
+    }
+  }
+
+  const activeAdopts = [...adoptById.values()].filter((d) => !revokedAdoptIds.has(d.decisionId));
+  if (activeAdopts.length > 1) {
+    return {
+      status: "DECISION_CONFLICT",
+      tips: graph.tips,
+      conflictingDecisions: activeAdopts,
+      adoptedAssessment: null,
+    };
+  }
+
+  if (activeAdopts.length === 1) {
+    const active = activeAdopts[0];
+    const adoptedNode = active.adoptedAssessmentId ? graph.nodesById.get(active.adoptedAssessmentId) : undefined;
+    // P4-R02：無效採用目標絕不可靜默落入自然末端，必須回報異常
+    if (!adoptedNode) {
+      return {
+        status: "CORRUPTED_NO_VALID_TIP",
+        tips: [],
+        adoptedAssessment: null,
+        anomalyReason: `生效採用決議 ${active.decisionId} 指向不存在的 assessmentId（${active.adoptedAssessmentId ?? "null"}）。`,
+      };
+    }
+    const tipIds = graph.tips.map((t) => t.assessmentId);
+    if (tipIds.includes(adoptedNode.assessmentId)) {
+      if (graph.tips.length === 1) {
+        return {
+          status: "SINGLE_TIP_MANUALLY_ADOPTED",
+          tips: [graph.tips[0]],
+          adoptedAssessment: adoptedNode,
+          decision: active,
+        };
+      }
+      return {
+        status: "PARALLEL_MANUALLY_ADOPTED",
+        tips: graph.tips,
+        adoptedAssessment: adoptedNode,
+        decision: active,
+      };
+    }
+    const successorTipIds = findDescendantTips(graph, adoptedNode.assessmentId);
+    if (successorTipIds.length === 0) {
+      return {
+        status: "CORRUPTED_NO_VALID_TIP",
+        tips: [],
+        adoptedAssessment: null,
+        anomalyReason: `已採用版本 ${adoptedNode.assessmentId} 非末端且無任何直系後繼末端（圖結構異常）。`,
+      };
+    }
+    const otherParallelTipIds = tipIds.filter((id) => !successorTipIds.includes(id));
+    return {
+      status: "ADOPTED_HAS_SUCCESSOR_REVISION",
+      tips: graph.tips,
+      adoptedAssessment: adoptedNode,
+      successorTipIds,
+      otherParallelTipIds,
+      decision: active,
+    };
+  }
+
+  if (graph.tips.length === 1) {
+    return {
+      status: "SINGLE_TIP_NATURAL",
+      tips: [graph.tips[0]],
+      adoptedAssessment: null,
+      naturalTip: graph.tips[0],
+    };
+  }
+  return {
+    status: "PARALLEL_UNDECIDED",
+    tips: graph.tips,
+    adoptedAssessment: null,
+    agreedSummary: summarizeParallelTipsAgreement(graph.tips),
+  };
+}
+
+/**
+ * 依 (recordId, archiveSetId, evaluator) 取出具確定單一代表版本之評估；
+ * P4-R02：未決平行末端、決議衝突、無有效末端異常絕不以 tips[0] 或時間自動裁決。
+ */
 export function selectAssessmentsByVersionMode(
   assessments: ReadonlyArray<AnswerCoverageAssessment>,
   versionMode: AnswerCoverageVersionMode = "initial",
   evaluatorFilter?: AnswerCoverageEvaluator,
+  adoptionDecisions: ReadonlyArray<AcAdoptionDecision> = [],
 ): AnswerCoverageAssessment[] {
   const grouped = new Map<string, AnswerCoverageAssessment[]>();
   for (const item of assessments) {
@@ -68,20 +351,123 @@ export function selectAssessmentsByVersionMode(
 
   const selected: AnswerCoverageAssessment[] = [];
   for (const chain of grouped.values()) {
-    const ordered = [...chain].sort(
-      (a, b) =>
-        (a.revisionNumber - b.revisionNumber)
-        || a.createdAt.localeCompare(b.createdAt)
-        || a.assessmentId.localeCompare(b.assessmentId),
-    );
     if (versionMode === "initial") {
-      const initial = ordered.find((item) => item.isInitialAssessment) ?? ordered[0];
-      selected.push(initial);
-    } else {
-      selected.push(ordered[ordered.length - 1]);
+      const roots = chain.filter((item) => item.isInitialAssessment || item.revisionNumber === 1);
+      if (roots.length === 1) {
+        selected.push(roots[0]);
+      }
+      // 多筆初始根節點屬平行未決，不靜默擇一
+      continue;
     }
+
+    const resolved = resolveSlotAdoptionStateV12(chain, adoptionDecisions);
+    if (resolved.status === "SINGLE_TIP_NATURAL") {
+      selected.push(resolved.naturalTip);
+    } else if (
+      resolved.status === "SINGLE_TIP_MANUALLY_ADOPTED"
+      || resolved.status === "PARALLEL_MANUALLY_ADOPTED"
+      || resolved.status === "ADOPTED_HAS_SUCCESSOR_REVISION"
+    ) {
+      selected.push(resolved.adoptedAssessment);
+    }
+    // PARALLEL_UNDECIDED / DECISION_CONFLICT / CORRUPTED_NO_VALID_TIP：不回傳代表 AC
   }
   return selected;
+}
+
+/**
+ * P4-R02：整合未決平行末端共同欄位統計（每個 recordId 最多計 1 次；不自動採用完整 AC 版本）
+ * - 自然單末端／已人工採用：計入其 coverageCode 與 limitationReasonCodes。
+ * - PARALLEL_UNDECIDED：若所有末端在 coverageCode 一致，計入 coverageCode 一次；若 reasonCodes 一致，計入 reasonCodes 一次；
+ *   分歧欄位不計入單一值，另以 divergentCoverageSlotCount / undecidedParallelSlotCount 明確揭露分母。
+ */
+export function computeSummaryMetricsWithParallelGovernance(
+  slots: ReadonlyArray<AnswerCoverageSlotRef>,
+  assessments: ReadonlyArray<AnswerCoverageAssessment>,
+  evaluator: AnswerCoverageEvaluator,
+  adoptionDecisions: ReadonlyArray<AcAdoptionDecision> = [],
+): AnswerCoverageSummaryMetrics & {
+  undecidedParallelSlotCount: number;
+  divergentCoverageSlotCount: number;
+  corruptedSlotCount: number;
+  decisionConflictSlotCount: number;
+} {
+  const counts: Record<AnswerCoverageCode, number> = {
+    "AC-F": 0, "AC-P": 0, "AC-N": 0, "AC-U": 0, "AC-X": 0,
+  };
+  const reasonCounts = Object.fromEntries(
+    ANSWER_LIMITATION_REASON_CODES.map((c) => [c, 0]),
+  ) as Record<AnswerLimitationReasonCode, number>;
+
+  const bySlot = new Map<string, AnswerCoverageAssessment[]>();
+  for (const item of assessments) {
+    if (item.evaluator !== evaluator) continue;
+    const key = makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId);
+    const list = bySlot.get(key) ?? [];
+    list.push(item);
+    bySlot.set(key, list);
+  }
+
+  let nEval = 0;
+  let undecidedParallelSlotCount = 0;
+  let divergentCoverageSlotCount = 0;
+  let corruptedSlotCount = 0;
+  let decisionConflictSlotCount = 0;
+
+  const uniqueSlotKeys = [...new Set(slots.map((s) => makeAnswerCoverageSlotKey(s.recordId, s.archiveSetId)))];
+  for (const slotKey of uniqueSlotKeys) {
+    const chain = bySlot.get(slotKey) ?? [];
+    if (chain.length === 0) continue;
+    const resolved = resolveSlotAdoptionStateV12(chain, adoptionDecisions);
+    if (resolved.status === "CORRUPTED_NO_VALID_TIP") {
+      corruptedSlotCount += 1;
+      continue;
+    }
+    if (resolved.status === "DECISION_CONFLICT") {
+      decisionConflictSlotCount += 1;
+      continue;
+    }
+    if (resolved.status === "SINGLE_TIP_NATURAL") {
+      nEval += 1;
+      counts[resolved.naturalTip.coverageCode] += 1;
+      for (const r of resolved.naturalTip.limitationReasonCodes) reasonCounts[r] += 1;
+    } else if (
+      resolved.status === "SINGLE_TIP_MANUALLY_ADOPTED"
+      || resolved.status === "PARALLEL_MANUALLY_ADOPTED"
+      || resolved.status === "ADOPTED_HAS_SUCCESSOR_REVISION"
+    ) {
+      nEval += 1;
+      counts[resolved.adoptedAssessment.coverageCode] += 1;
+      for (const r of resolved.adoptedAssessment.limitationReasonCodes) reasonCounts[r] += 1;
+    } else if (resolved.status === "PARALLEL_UNDECIDED") {
+      undecidedParallelSlotCount += 1;
+      if (resolved.agreedSummary.agreedCoverageCode) {
+        nEval += 1;
+        counts[resolved.agreedSummary.agreedCoverageCode] += 1;
+      } else {
+        divergentCoverageSlotCount += 1;
+      }
+      if (resolved.agreedSummary.agreedReasonCodes) {
+        for (const r of resolved.agreedSummary.agreedReasonCodes) reasonCounts[r] += 1;
+      }
+    }
+  }
+
+  const nTotal = uniqueSlotKeys.length;
+  const nValid = counts["AC-F"] + counts["AC-P"] + counts["AC-N"];
+  return {
+    nTotal,
+    nEval,
+    nValid,
+    unassessedCount: Math.max(0, nTotal - nEval - divergentCoverageSlotCount - corruptedSlotCount - decisionConflictSlotCount),
+    counts,
+    fullCoverageRatePct: nValid > 0 ? round1((counts["AC-F"] / nValid) * 100) : null,
+    reasonCounts,
+    undecidedParallelSlotCount,
+    divergentCoverageSlotCount,
+    corruptedSlotCount,
+    decisionConflictSlotCount,
+  };
 }
 
 export type UnresolvedDuplicateInitialSlot = {

@@ -1,13 +1,24 @@
-import type { AnswerCoverageAssessment } from "../../answerCoverage/types/answerCoverage";
+import type {
+  AcAdoptionDecision,
+  AcSlotHead,
+  AnswerCoverageAssessment,
+} from "../../answerCoverage/types/answerCoverage";
 import type { SelfReflectionSupplement } from "../../selfReflection/types/selfReflection";
 import { makeAnswerCoverageSlotKey } from "../../answerCoverage/types/answerCoverage";
+import { computeSummaryMetricsWithParallelGovernance } from "../../answerCoverage/logic/answerCoverageMetrics";
 import type { ArchiveSettings, SelectableArchiveEraId } from "../../archive/types/archive";
 import type { RngAuditSummary } from "../../draw/storage/rngAuditStorage";
 import type { TimeAnalysisRecord } from "../../timeAnalysis/types/timeAnalysis";
-import type { ParsedTarotRecord, TarotRecordGroupSummary } from "../types/tarotRecord";
+import type {
+  GovernanceOperationLog,
+  ParsedTarotRecord,
+  ResearchDirectionSupplementRecord,
+  TarotRecordGroupSummary,
+} from "../types/tarotRecord";
+import { compareSecondaryReadOnly } from "./researchDirectionSupplements";
 import { sortTarotRecordsNewest } from "./tarotRecordCollection";
 
-export type TarotBackupExportScope = "full_backup" | "selected_eras";
+export type TarotBackupExportScope = "full_backup" | "selected_eras" | "research_export";
 
 export type ResearchAcExportTier = "all" | "chatgpt" | "gemini" | "dual_shared";
 
@@ -53,6 +64,8 @@ export type TarotFullBackupPayload = {
     allDataDateTo?: string;
     eraBreakdown?: TarotBackupEraBreakdownItem[];
     failedArchiveSetIds?: string[];
+    /** FIX-05：匯出層正式納入平行版本治理統計摘要（不自動裁決未決末端） */
+    parallelGovernanceSummary?: Partial<Record<"chatgpt" | "gemini" | "human", ReturnType<typeof computeSummaryMetricsWithParallelGovernance>>>;
   };
   rngAudit: {
     local: RngAuditSummary;
@@ -65,6 +78,11 @@ export type TarotFullBackupPayload = {
   timeAnalyses: TimeAnalysisRecord[];
   answerCoverageAssessments?: AnswerCoverageAssessment[];
   selfReflectionSupplements?: SelfReflectionSupplement[];
+  /** P4-R10：分開保存研究追加層、AC 採用決議、版本頭與批次操作日誌（全庫還原器另案處理） */
+  researchDirectionSupplements?: ResearchDirectionSupplementRecord[];
+  acAdoptionDecisions?: AcAdoptionDecision[];
+  acSlotHeads?: AcSlotHead[];
+  governanceOperationLogs?: GovernanceOperationLog[];
 };
 
 function countDistinctGroups(records: ParsedTarotRecord[]): number {
@@ -93,10 +111,27 @@ export function buildGroupSummariesFromRecords(records: ParsedTarotRecord[]): Ta
       (left, right) => (left.position ?? left.questionOrder) - (right.position ?? right.questionOrder),
     );
     const first = ordered[0];
-    const primaryResearchDirection = first.primaryResearchDirection ?? null;
-    const secondaryResearchDirections = [...new Set(
-      (first.secondaryResearchDirections ?? []).filter((code) => code && code !== primaryResearchDirection),
-    )].sort();
+    // P1 / P4-R05：不得以第一張牌代表整組分類；必須檢查全組牌卡一致性，不一致標記衝突並置空群組摘要
+    const basePrimary = first.primaryResearchDirection ?? null;
+    // P1 規則 7：去重且排除主方向，但保留原始順序（不呼叫 .sort()）
+    const baseSecondary = [...new Set(
+      (first.secondaryResearchDirections ?? []).filter((code) => code && code !== basePrimary),
+    )];
+    const baseSource = first.researchDirectionCodingSource ?? null;
+    const hasIntraGroupDirectionConflict = ordered.some((rec) => {
+      const recPrimary = rec.primaryResearchDirection ?? null;
+      const recSecondary = [...new Set(
+        (rec.secondaryResearchDirections ?? []).filter((code) => code && code !== recPrimary),
+      )];
+      const cmp = compareSecondaryReadOnly(baseSecondary, recSecondary);
+      return (
+        recPrimary !== basePrimary
+        || !cmp.sameSet
+        || (rec.researchDirectionCodingSource ?? null) !== baseSource
+      );
+    });
+    const primaryResearchDirection = hasIntraGroupDirectionConflict ? null : basePrimary;
+    const secondaryResearchDirections = hasIntraGroupDirectionConflict ? [] : baseSecondary;
     const hasDirection = Boolean(primaryResearchDirection) || secondaryResearchDirections.length > 0;
     summaries.push({
       groupId,
@@ -110,10 +145,12 @@ export function buildGroupSummariesFromRecords(records: ParsedTarotRecord[]): Ta
       importSource: first.importSource,
       drawResultId: first.drawResultId,
       drawMethod: first.drawMethod,
+      drawProvenance: first.drawProvenance ?? null,
       note: first.note,
       primaryResearchDirection,
       secondaryResearchDirections,
-      researchDirectionCodingSource: hasDirection ? (first.researchDirectionCodingSource ?? null) : null,
+      researchDirectionCodingSource: hasDirection ? baseSource : null,
+      researchDirectionConflictFlag: hasIntraGroupDirectionConflict,
       fingerprint: first.fingerprint,
       createdAt: first.createdAt,
       updatedAt: first.updatedAt,
@@ -195,6 +232,10 @@ export function createTarotBackupPayload(input: {
   timeAnalyses?: TimeAnalysisRecord[];
   answerCoverageAssessments?: AnswerCoverageAssessment[];
   selfReflectionSupplements?: SelfReflectionSupplement[];
+  researchDirectionSupplements?: ResearchDirectionSupplementRecord[];
+  acAdoptionDecisions?: AcAdoptionDecision[];
+  acSlotHeads?: AcSlotHead[];
+  governanceOperationLogs?: GovernanceOperationLog[];
   archiveSettings?: ArchiveSettings;
   importedArchiveRecords?: Record<string, ParsedTarotRecord[]>;
   failedArchiveSetIds?: string[];
@@ -273,6 +314,10 @@ export function createTarotBackupPayload(input: {
     timeAnalyses: sortedTimeAnalyses,
     ...(acList.length > 0 ? { answerCoverageAssessments: acList } : {}),
     ...(srfList.length > 0 ? { selfReflectionSupplements: srfList } : {}),
+    ...(input.researchDirectionSupplements?.length ? { researchDirectionSupplements: [...input.researchDirectionSupplements] } : {}),
+    ...(input.acAdoptionDecisions?.length ? { acAdoptionDecisions: [...input.acAdoptionDecisions] } : {}),
+    ...(input.acSlotHeads?.length ? { acSlotHeads: [...input.acSlotHeads] } : {}),
+    ...(input.governanceOperationLogs?.length ? { governanceOperationLogs: [...input.governanceOperationLogs] } : {}),
   };
 }
 
@@ -287,6 +332,10 @@ export function createSelectedErasResearchJsonPayload(input: {
   timeAnalyses?: TimeAnalysisRecord[];
   answerCoverageAssessments?: AnswerCoverageAssessment[];
   selfReflectionSupplements?: SelfReflectionSupplement[];
+  researchDirectionSupplements?: ResearchDirectionSupplementRecord[];
+  acAdoptionDecisions?: AcAdoptionDecision[];
+  acSlotHeads?: AcSlotHead[];
+  governanceOperationLogs?: GovernanceOperationLog[];
   archiveSettings?: ArchiveSettings;
   acExportTier?: ResearchAcExportTier;
   exportedAt?: Date;
@@ -351,9 +400,56 @@ export function createSelectedErasResearchJsonPayload(input: {
   const matchedSupplements = [...(input.selfReflectionSupplements ?? [])].filter((item) =>
     selectedGroupIds.has(item.relatedObservationId) || selectedObsCodes.has(item.relatedObservationId),
   );
+  // P4-R10：依選定期別、觀測範圍與評估者分層嚴格過濾 4 個治理集合，絕不洩漏其他期別或其他 AI 評估層資料
+  const selectedSlotKeys = new Set(
+    sortedRecords.map((record) => makeAnswerCoverageSlotKey(record.id, record.archiveSetId ?? null)),
+  );
+  const allowedEvaluators =
+    acTier === "chatgpt"
+      ? new Set(["chatgpt"])
+      : acTier === "gemini"
+        ? new Set(["gemini"])
+        : acTier === "dual_shared"
+          ? new Set(["chatgpt", "gemini"])
+          : null;
+  const scopedDirectionSupplements = [...(input.researchDirectionSupplements ?? [])].filter((item) =>
+    selectedGroupIds.has(item.groupId),
+  );
+  const scopedAdoptionDecisions = [...(input.acAdoptionDecisions ?? [])].filter((item) =>
+    selectedSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId))
+    && (!allowedEvaluators || allowedEvaluators.has(item.evaluator)),
+  );
+  const scopedSlotHeads = [...(input.acSlotHeads ?? [])].filter((item) =>
+    selectedSlotKeys.has(makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId))
+    && (!allowedEvaluators || allowedEvaluators.has(item.evaluator)),
+  );
+  const scopedAffectedIds = new Set<string>([
+    ...selectedGroupIds,
+    ...sortedRecords.map((r) => r.id),
+    ...scopedDirectionSupplements.map((s) => s.supplementId),
+    ...scopedAdoptionDecisions.map((d) => d.decisionId),
+  ]);
+  const scopedGovernanceLogs = [...(input.governanceOperationLogs ?? [])].filter((log) =>
+    log.affectedIds.some((id) => scopedAffectedIds.has(id)),
+  );
   const { dateFrom, dateTo } = getDateBounds(sortedRecords);
   const questionedGroupCount = groups.filter((group) => group.recordType !== "open_observation").length;
   const openObservationGroupCount = groups.filter((group) => group.recordType === "open_observation").length;
+
+  const parallelGovernanceSummary: NonNullable<TarotFullBackupPayload["summary"]["parallelGovernanceSummary"]> = {};
+  if (matchedAcAssessments.length > 0) {
+    const slotRefs = sortedRecords.map((r) => ({ recordId: r.id, archiveSetId: r.archiveSetId ?? null }));
+    for (const ev of ["chatgpt", "gemini", "human"] as const) {
+      if (matchedAcAssessments.some((a) => a.evaluator === ev)) {
+        parallelGovernanceSummary[ev] = computeSummaryMetricsWithParallelGovernance(
+          slotRefs,
+          matchedAcAssessments,
+          ev,
+          scopedAdoptionDecisions,
+        );
+      }
+    }
+  }
 
   return {
     schemaVersion: 1,
@@ -381,6 +477,7 @@ export function createSelectedErasResearchJsonPayload(input: {
       allDataDateFrom: dateFrom,
       allDataDateTo: dateTo,
       ...(input.eraBreakdown && input.eraBreakdown.length > 0 ? { eraBreakdown: input.eraBreakdown } : {}),
+      ...(Object.keys(parallelGovernanceSummary).length > 0 ? { parallelGovernanceSummary } : {}),
     },
     rngAudit: {
       local: input.localRngAudit,
@@ -392,6 +489,10 @@ export function createSelectedErasResearchJsonPayload(input: {
     timeAnalyses: matchedTimeAnalyses,
     ...(matchedAcAssessments.length > 0 ? { answerCoverageAssessments: matchedAcAssessments } : {}),
     ...(matchedSupplements.length > 0 ? { selfReflectionSupplements: matchedSupplements } : {}),
+    ...(scopedDirectionSupplements.length > 0 ? { researchDirectionSupplements: scopedDirectionSupplements } : {}),
+    ...(scopedAdoptionDecisions.length > 0 ? { acAdoptionDecisions: scopedAdoptionDecisions } : {}),
+    ...(scopedSlotHeads.length > 0 ? { acSlotHeads: scopedSlotHeads } : {}),
+    ...(scopedGovernanceLogs.length > 0 ? { governanceOperationLogs: scopedGovernanceLogs } : {}),
   };
 }
 

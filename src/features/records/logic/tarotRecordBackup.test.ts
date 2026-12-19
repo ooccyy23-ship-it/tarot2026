@@ -253,7 +253,7 @@ describe("tarotRecordBackup", () => {
     expect(synthesized[0]).toMatchObject({
       groupId: "GRP-20261208-1343",
       primaryResearchDirection: "D02",
-      secondaryResearchDirections: ["D05", "D09"],
+      secondaryResearchDirections: ["D09", "D05"],
       researchDirectionCodingSource: "POST_HOC",
     });
   });

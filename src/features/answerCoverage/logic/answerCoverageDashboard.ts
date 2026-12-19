@@ -6,6 +6,7 @@ import {
   RNTC_RESEARCH_DIRECTIONS,
   RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
   makeAnswerCoverageSlotKey,
+  type AcAdoptionDecision,
   type AnswerCoverageAssessment,
   type AnswerCoverageEvaluator,
   type AnswerLimitationReasonCode,
@@ -16,6 +17,7 @@ import {
   analyzeAcVersionGovernance,
   calculateAnswerCoverageSummary,
   compareDualAiInitialAssessments,
+  computeSummaryMetricsWithParallelGovernance,
   selectAssessmentsByVersionMode,
   type AcVersionGovernanceSummary,
   type AnswerCoverageSummaryMetrics,
@@ -86,6 +88,8 @@ export type AcDashboardReport = {
     divergentRows: AcDualAiDivergentRow[];
   };
   versionGovernance: AcVersionGovernanceSummary;
+  /** FIX-05：正式接入平行版本治理統計（不自動裁決未決平行末端，保留共同欄位、分歧、損壞鏈與決議衝突分母） */
+  parallelGovernance: ReturnType<typeof computeSummaryMetricsWithParallelGovernance>;
 };
 
 const ROLE_DISPLAY_LABELS: Record<RntcFunctionalRoleCode, string> = {
@@ -170,13 +174,15 @@ export function buildAcDashboardReport(params: {
   assessments: ReadonlyArray<AnswerCoverageAssessment>;
   filters: AcDashboardFilters;
   legacyCutoffDate?: string;
+  adoptionDecisions?: ReadonlyArray<AcAdoptionDecision>;
 }): AcDashboardReport {
-  const { records, assessments, filters, legacyCutoffDate } = params;
+  const { records, assessments, filters, legacyCutoffDate, adoptionDecisions = [] } = params;
 
   const selectedList = selectAssessmentsByVersionMode(
     assessments,
     filters.versionMode,
     filters.evaluator,
+    adoptionDecisions,
   );
   const selectedBySlot = new Map<string, AnswerCoverageAssessment>(
     selectedList.map((item) => [makeAnswerCoverageSlotKey(item.recordId, item.archiveSetId), item]),
@@ -309,6 +315,12 @@ export function buildAcDashboardReport(params: {
   );
   const rawDual = compareDualAiInitialAssessments(scopedAssessments);
   const versionGovernance = analyzeAcVersionGovernance(assessments, toTargetSlots(enriched));
+  const parallelGovernance = computeSummaryMetricsWithParallelGovernance(
+    toTargetSlots(enriched),
+    assessments,
+    filters.evaluator,
+    adoptionDecisions,
+  );
   const divergentRows: AcDualAiDivergentRow[] = rawDual.divergentSlots.map((slot) => {
     const info = enrichedBySlotKey.get(slot.slotKey);
     return {
@@ -344,5 +356,6 @@ export function buildAcDashboardReport(params: {
       divergentRows,
     },
     versionGovernance,
+    parallelGovernance,
   };
 }

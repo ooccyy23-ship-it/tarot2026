@@ -152,12 +152,104 @@ export type AnswerCoverageAssessment = {
   isInitialAssessment: boolean;
   supersedesAssessmentId: string | null;
   revisionNote?: string;
+  /** P0：跨 AI 文字重疊人工確認紀錄（僅作審計警示標記，非污染證明） */
+  crossAiReviewConfirmation?: CrossAiReviewConfirmation | null;
   /** 冪等匯入與重複偵測指紋 */
   contentFingerprint: string;
 
   assessedAt: string;
   createdAt: string;
 };
+
+/** P0：跨 AI 內容高度重疊之本次人工確認（必須綁定目標評估層與批次內容指紋） */
+export type CrossAiReviewConfirmation = {
+  confirmedByHuman: boolean;
+  confirmedAt: string;
+  targetEvaluators: AnswerCoverageEvaluator[];
+  batchContentHash: string;
+  matchedOtherEvaluatorAssessmentId: string;
+};
+
+/** P1 / Addendum TASK-01：原始欄位存在性封裝（先分流再正規化） */
+export type RawFieldPresence<T> =
+  | { state: "KEY_ABSENT" }
+  | { state: "EXPLICIT_NULL" }
+  | { state: "PRESENT"; value: T };
+
+/** P1 / Addendum TASK-01：對應原始觀測之方向適用語境（不以 AC-X 單獨豁免） */
+export type ObservationDirectionContext = {
+  recordType: "questioned" | "open_observation";
+  isSpareSlot: boolean;
+  originalRegistrationQualification: OriginalObservationQualification;
+};
+
+/** P3 / Addendum TASK-02：AC 正式採用與撤銷決議（append-only：users/{uid}/acAdoptionDecisions） */
+export type AcAdoptionDecisionAction = "ADOPT" | "REVOKE";
+
+export type AcAdoptionDecision = {
+  decisionId: string;
+  schemaVersion: 1;
+  recordId: string;
+  groupId: string;
+  archiveSetId: string | null;
+  evaluator: AnswerCoverageEvaluator;
+  decisionAction: AcAdoptionDecisionAction;
+  adoptedAssessmentId: string | null;
+  supersedesDecisionId: string | null;
+  resolvedConflictDecisionIds?: string[];
+  candidateTipIds: string[];
+  rationale: string;
+  decidedBy: string;
+  decidedAt: string;
+  createdAt: string;
+};
+
+/** P3 / Addendum TASK-05 / FIX-02：共用版本頭文件（users/{uid}/acSlotHeads/{headKey}） */
+export type AcSlotHead = {
+  headKey: string;
+  schemaVersion: 1;
+  recordId: string;
+  groupId: string;
+  archiveSetId: string | null;
+  evaluator: AnswerCoverageEvaluator;
+  activeTipIds: string[];
+  versionSeq: number;
+  activeAdoptionDecisionId: string | null;
+  adoptedAssessmentId: string | null;
+  adoptedHasSuccessorRevision?: boolean;
+  /** FIX-02：雙向交易約束元資料（區分歷史初始化、日常 AC 追加與採用決議） */
+  lastMutationKind?: "HISTORICAL_INIT" | "AC_APPEND" | "ADOPTION_DECISION";
+  lastAppendedAssessmentId?: string | null;
+  lastDecisionId?: string | null;
+  initBatchId?: string | null;
+  updatedAt: string;
+};
+
+/** P4-R07 / Addendum TASK-06：跨快照識別碼異常偵測結果 */
+export type CrossSnapshotIdAnomaly = {
+  recordId: string;
+  archiveSetId: string | null;
+  evaluator: AnswerCoverageEvaluator;
+  contentFingerprint: string;
+  existingAssessmentId: string;
+  existingAssessedAt: string;
+  existingCreatedAt: string;
+  incomingAssessmentId: string | null;
+  incomingAssessedAt: string | null;
+  classification: "exact_resend_skipped" | "id_incomplete_resend_review" | "id_conflict_blocked" | "pending_manual_review";
+  reason: string;
+};
+
+/** P3 / Addendum TASK-05：判別聯合型別強制分離「新建／修訂」與「歷史還原」 */
+export type ValidateAcRevisionLinkInputV12 =
+  | {
+      mode: "create_or_revise";
+      expectedTipIds: ReadonlyArray<string>;
+      expectedHeadSeq: number;
+    }
+  | {
+      mode: "restore_historical";
+    };
 
 export type AnswerCoverageDraftInput = {
   assessmentId?: string;
@@ -172,6 +264,13 @@ export type AnswerCoverageDraftInput = {
   primaryResearchDirection?: RntcResearchDirectionCode | null;
   secondaryResearchDirections?: RntcResearchDirectionCode[];
   researchDirectionCodingSource?: ClassificationCodingSource | null;
+  /** P1：保留原始三態存在性與原始觀測語境 */
+  rawDirectionPresence?: {
+    primary: RawFieldPresence<string>;
+    secondary: RawFieldPresence<ReadonlyArray<string>>;
+    codingSource: RawFieldPresence<string>;
+  };
+  observationContext?: ObservationDirectionContext;
   coverageCode: AnswerCoverageCode;
   answeredContent: string;
   unansweredContent: string;
@@ -188,8 +287,20 @@ export type AnswerCoverageDraftInput = {
   /** 選填：明確指定本修訂版所取代之前一筆評估 ID（避免重複初始題位誤掛版本鏈） */
   supersedesAssessmentId?: string | null;
   revisionNote?: string;
+  crossAiReviewConfirmation?: CrossAiReviewConfirmation | null;
+  writeMode?: "create_or_revise" | "restore_historical";
   assessedAt?: string;
 };
+
+export function makeAcSlotHeadKey(
+  archiveSetId: string | null | undefined,
+  recordId: string,
+  evaluator: AnswerCoverageEvaluator,
+): string {
+  // P4-R04：與 firestore.rules 採用完全一致之無編碼鍵格式（archiveSetId 僅允許安全字元或 main）
+  const scope = archiveSetId && archiveSetId.trim().length > 0 ? archiveSetId.trim() : "main";
+  return `${scope}__${recordId}__${evaluator}`;
+}
 
 export function makeAnswerCoverageSlotKey(recordId: string, archiveSetId?: string | null): string {
   return `${archiveSetId ?? "main"}::${recordId}`;

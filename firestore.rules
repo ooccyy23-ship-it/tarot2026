@@ -534,6 +534,75 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    function hasValidEvaluatorModelPair(data) {
+      return !('evaluatorModelLabel' in data)
+        || data.evaluatorModelLabel == null
+        || (
+          data.evaluatorModelLabel is string
+          && !(data.evaluator == 'gemini'
+            && data.evaluatorModelLabel.matches('(?i).*(gpt|chatgpt|openai).*')
+            && !data.evaluatorModelLabel.matches('(?i).*gemini.*'))
+          && !(data.evaluator == 'chatgpt'
+            && data.evaluatorModelLabel.matches('(?i).*gemini.*')
+            && !data.evaluatorModelLabel.matches('(?i).*(gpt|chatgpt|openai).*'))
+        );
+    }
+
+    function hasValidRevisionStatusPair(data) {
+      return ('revisionNumber' in data)
+        && data.revisionNumber is int
+        && data.revisionNumber >= 1
+        && ('isInitialAssessment' in data)
+        && ('reviewStatus' in data)
+        && ('supersedesAssessmentId' in data)
+        && (
+          (data.revisionNumber == 1
+            && data.isInitialAssessment == true
+            && data.reviewStatus == 'INITIAL'
+            && data.supersedesAssessmentId == null)
+          || (data.revisionNumber > 1
+            && data.isInitialAssessment == false
+            && data.reviewStatus == 'REVISED'
+            && data.supersedesAssessmentId is string
+            && data.supersedesAssessmentId.size() > 0)
+        );
+    }
+
+    // P4-R04：以可信原始觀測文件（tarotRecords）判定無題豁免，禁止依客戶端自填欄位取得豁免
+    function hasValidDirectionCodingSource(data) {
+      let hasPrimary = ('primaryResearchDirection' in data)
+        && data.primaryResearchDirection is string
+        && data.primaryResearchDirection.matches('^D(0[1-9]|1[0-2])$');
+      let hasValidSource = ('researchDirectionCodingSource' in data)
+        && data.researchDirectionCodingSource in ['PRE_REGISTERED', 'POST_HOC'];
+      let recPath = /databases/$(database)/documents/tarotRecords/$(data.recordId);
+      let isTrustedOpenObs = exists(recPath) && get(recPath).data.recordType == 'open_observation';
+      return (isTrustedOpenObs && !hasPrimary)
+        || (hasPrimary && hasValidSource);
+    }
+
+    // P4-R04：透過 get / getAfter 驗證 acSlotHeads 確實發生合法版本頭遞增、末端更新與父版承接
+    function hasCoupledSlotHeadAfter(userId, data) {
+      let scopePrefix = (('archiveSetId' in data) && data.archiveSetId is string && data.archiveSetId.size() > 0)
+        ? data.archiveSetId
+        : 'main';
+      let headKey = scopePrefix + '__' + data.recordId + '__' + data.evaluator;
+      let headPath = /databases/$(database)/documents/users/$(userId)/acSlotHeads/$(headKey);
+      return existsAfter(headPath)
+        && (data.assessmentId in getAfter(headPath).data.activeTipIds)
+        && (
+          (!exists(headPath)
+            && data.revisionNumber == 1
+            && getAfter(headPath).data.versionSeq == 1
+            && getAfter(headPath).data.activeTipIds.size() == 1)
+          || (exists(headPath)
+            && getAfter(headPath).data.versionSeq == get(headPath).data.versionSeq + 1
+            && data.revisionNumber > 1
+            && (data.supersedesAssessmentId in get(headPath).data.activeTipIds)
+            && !(data.supersedesAssessmentId in getAfter(headPath).data.activeTipIds))
+        );
+    }
+
     match /users/{userId}/answerCoverageAssessments/{assessmentId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
@@ -542,7 +611,155 @@ service cloud.firestore {
         && request.resource.data.recordId is string
         && request.resource.data.groupId is string
         && request.resource.data.coverageCode in ['AC-F', 'AC-P', 'AC-N', 'AC-U', 'AC-X']
-        && request.resource.data.evaluator in ['chatgpt', 'gemini', 'human'];
+        && request.resource.data.evaluator in ['chatgpt', 'gemini', 'human']
+        && hasValidRevisionStatusPair(request.resource.data)
+        && hasValidEvaluatorModelPair(request.resource.data)
+        && hasValidDirectionCodingSource(request.resource.data)
+        && hasCoupledSlotHeadAfter(userId, request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // P1 / Addendum TASK-04：研究方向追加紀錄（append-only：APPLY / REVOKE，不可覆寫或刪除原始觀測）
+    match /users/{userId}/researchDirectionSupplements/{supplementId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.supplementId == supplementId
+        && request.resource.data.groupId is string
+        && request.resource.data.recordIds is list
+        && request.resource.data.recordIds.size() >= 1
+        && request.resource.data.approvedBy is string
+        && request.resource.data.approvedBy.size() > 0
+        && request.resource.data.action in ['APPLY', 'REVOKE']
+        && (
+          (request.resource.data.action == 'APPLY'
+            && request.resource.data.primaryResearchDirection is string
+            && request.resource.data.primaryResearchDirection.matches('^D(0[1-9]|1[0-2])$')
+            && request.resource.data.codingSource in ['PRE_REGISTERED', 'POST_HOC'])
+          || (request.resource.data.action == 'REVOKE'
+            && request.resource.data.targetSupplementId is string
+            && request.resource.data.targetSupplementId.size() > 0
+            && exists(/databases/$(database)/documents/users/$(userId)/researchDirectionSupplements/$(request.resource.data.targetSupplementId)))
+        );
+      allow update, delete: if false;
+    }
+
+    // P3 / P4-R04：AC 正式採用與撤銷決議（核對完整複合鍵與同批治理日誌）
+    match /users/{userId}/acAdoptionDecisions/{decisionId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.decisionId == decisionId
+        && request.resource.data.recordId is string
+        && request.resource.data.groupId is string
+        && request.resource.data.evaluator in ['chatgpt', 'gemini', 'human']
+        && request.resource.data.decidedBy is string
+        && request.resource.data.decidedBy.size() > 0
+        && request.resource.data.decisionAction in ['ADOPT', 'REVOKE']
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/governanceOperationLogs/$('log_' + decisionId))
+        && (
+          (request.resource.data.decisionAction == 'ADOPT'
+            && request.resource.data.adoptedAssessmentId is string
+            && exists(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.adoptedAssessmentId))
+            && get(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.adoptedAssessmentId)).data.recordId == request.resource.data.recordId
+            && get(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.adoptedAssessmentId)).data.evaluator == request.resource.data.evaluator)
+          || (request.resource.data.decisionAction == 'REVOKE'
+            && request.resource.data.supersedesDecisionId is string
+            && exists(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.supersedesDecisionId))
+            && get(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.supersedesDecisionId)).data.recordId == request.resource.data.recordId
+            && get(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.supersedesDecisionId)).data.evaluator == request.resource.data.evaluator)
+        );
+      allow update, delete: if false;
+    }
+
+    // P3 / FIX-02 / V1.2 修正 02：AC 槽位版本頭雙向交易約束
+    // - 新 AC 與採用/撤銷決議皆須以 !exists(...) && existsAfter(...) 證明為「本次交易新建」，防止重播既有文件
+    // - 新末端集合透過 .toSet().difference() 嚴格證明「僅合法替換單一父末端，其餘末端零增刪」
+    // - 禁止客戶端以 HISTORICAL_INIT 自建日誌取得初始化權限（正式初始化須於 Phase 4B 另行授權）
+    match /users/{userId}/acSlotHeads/{headKey} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.headKey == headKey
+        && request.resource.data.recordId is string
+        && request.resource.data.evaluator in ['chatgpt', 'gemini', 'human']
+        && request.resource.data.versionSeq == 1
+        && request.resource.data.activeTipIds is list
+        && request.resource.data.activeTipIds.size() == 1
+        && request.resource.data.lastMutationKind == 'AC_APPEND'
+        && request.resource.data.lastAppendedAssessmentId == request.resource.data.activeTipIds[0]
+        && !exists(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId))
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId))
+        && getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.recordId == request.resource.data.recordId
+        && getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.evaluator == request.resource.data.evaluator
+        && getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.archiveSetId == request.resource.data.archiveSetId
+        && getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.revisionNumber == 1;
+      allow update: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.headKey == headKey
+        && request.resource.data.recordId == resource.data.recordId
+        && request.resource.data.evaluator == resource.data.evaluator
+        && request.resource.data.archiveSetId == resource.data.archiveSetId
+        && request.resource.data.versionSeq is int
+        && request.resource.data.versionSeq == resource.data.versionSeq + 1
+        && request.resource.data.activeTipIds is list
+        && request.resource.data.activeTipIds.size() >= 1
+        && (
+          // 合法更新 A：日常 AC 修訂追加（本次新建 AC ＋ 集合嚴格單一父末端替換，其他末端零增刪）
+          (request.resource.data.lastMutationKind == 'AC_APPEND'
+            && ('lastAppendedAssessmentId' in request.resource.data)
+            && request.resource.data.lastAppendedAssessmentId is string
+            && !exists(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId))
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.recordId == resource.data.recordId
+            && getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.evaluator == resource.data.evaluator
+            && getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.archiveSetId == resource.data.archiveSetId
+            && request.resource.data.activeTipIds.size() == resource.data.activeTipIds.size()
+            && request.resource.data.activeTipIds.toSet().difference(resource.data.activeTipIds.toSet()) == [request.resource.data.lastAppendedAssessmentId].toSet()
+            && resource.data.activeTipIds.toSet().difference(request.resource.data.activeTipIds.toSet()) == [getAfter(/databases/$(database)/documents/users/$(userId)/answerCoverageAssessments/$(request.resource.data.lastAppendedAssessmentId)).data.supersedesAssessmentId].toSet())
+          // 合法更新 B：採用／撤銷決議（本次新建決議與日誌，防止重播既有決議任意遞增 versionSeq，且 activeTipIds 不可變動）
+          || (request.resource.data.lastMutationKind == 'ADOPTION_DECISION'
+            && request.resource.data.activeTipIds == resource.data.activeTipIds
+            && ('lastDecisionId' in request.resource.data)
+            && request.resource.data.lastDecisionId is string
+            && !exists(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId))
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId))
+            && !exists(/databases/$(database)/documents/users/$(userId)/governanceOperationLogs/$('log_' + request.resource.data.lastDecisionId))
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/governanceOperationLogs/$('log_' + request.resource.data.lastDecisionId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId)).data.recordId == resource.data.recordId
+            && getAfter(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId)).data.evaluator == resource.data.evaluator
+            && (
+              (getAfter(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId)).data.decisionAction == 'ADOPT'
+                && request.resource.data.activeAdoptionDecisionId == request.resource.data.lastDecisionId
+                && request.resource.data.adoptedAssessmentId == getAfter(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId)).data.adoptedAssessmentId)
+              || (getAfter(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId)).data.decisionAction == 'REVOKE'
+                && request.resource.data.activeAdoptionDecisionId == null
+                && request.resource.data.adoptedAssessmentId == null
+                && getAfter(/databases/$(database)/documents/users/$(userId)/acAdoptionDecisions/$(request.resource.data.lastDecisionId)).data.supersedesDecisionId == resource.data.activeAdoptionDecisionId)
+            ))
+        );
+      allow delete: if false;
+    }
+
+    // P1 / P3：治理操作批次日誌（append-only）
+    match /users/{userId}/governanceOperationLogs/{logId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.logId == logId
+        && request.resource.data.actor is string
+        && request.resource.data.actor.size() > 0
+        && request.resource.data.operationType in [
+          'RESEARCH_DIRECTION_APPLY',
+          'RESEARCH_DIRECTION_REVOKE',
+          'AC_ADOPTION_ADOPT',
+          'AC_ADOPTION_REVOKE',
+          'AC_SLOT_HEAD_INIT',
+          'FUNCTIONAL_ROLE_SUPPLEMENT'
+        ]
+        && request.resource.data.batchId is string
+        && request.resource.data.affectedIds is list
+        && request.resource.data.affectedIds.size() >= 1;
       allow update, delete: if false;
     }
 
