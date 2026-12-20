@@ -1279,7 +1279,8 @@ export async function commitAnswerCoverageJsonImportTransactional(
       errors.push(`[版本頭未初始化阻擋] ${item.resolvedSummary}：${outcome.message}`);
     } else {
       conflictBlocked += 1;
-      errors.push(`[交易衝突阻擋] ${item.resolvedSummary}：${outcome.message}`);
+      const isQuota = /quota exceeded|resource-exhausted|免費方案今日雲端讀寫額度/i.test(outcome.message);
+      errors.push(`${isQuota ? "[雲端額度暫滿]" : "[交易衝突阻擋]"} ${item.resolvedSummary}：${outcome.message}`);
     }
   }
 

@@ -2,7 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocsFromServer,
+  getDocs,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -194,7 +194,20 @@ function toCloudPayload(record: TimeAnalysisRecord) {
   };
 }
 
-export async function listTimeAnalyses(existingTarotRecords?: ParsedTarotRecord[]): Promise<TimeAnalysisLoadResult> {
+const TIME_ANALYSIS_CLOUD_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedTimeCloudItems: TimeAnalysisRecord[] | null = null;
+let cachedTimeCloudUid = "";
+let cachedTimeCloudAtMs = 0;
+
+function invalidateTimeCloudCache(): void {
+  cachedTimeCloudItems = null;
+  cachedTimeCloudAtMs = 0;
+}
+
+export async function listTimeAnalyses(
+  existingTarotRecords?: ParsedTarotRecord[],
+  options?: { force?: boolean },
+): Promise<TimeAnalysisLoadResult> {
   const tarotRecords = existingTarotRecords ?? await getTarotRecordService().listRecords();
   const derivedFromDb = extractTimeAnalysesFromTarotRecords(tarotRecords);
   const localItems = loadLocalCache();
@@ -204,13 +217,27 @@ export async function listTimeAnalyses(existingTarotRecords?: ParsedTarotRecord[
 
   const uid = getAuthorizedUid();
   if (uid) {
-    try {
-      const db = getFirestoreDatabase();
-      const snapshot = await getDocsFromServer(collection(db, "users", uid, "timeAnalyses"));
-      cloudItems = snapshot.docs.map((item) => fromCloudDoc(item.data(), item.id));
+    const cacheValid =
+      !options?.force
+      && cachedTimeCloudItems !== null
+      && cachedTimeCloudUid === uid
+      && Date.now() - cachedTimeCloudAtMs < TIME_ANALYSIS_CLOUD_CACHE_TTL_MS;
+
+    if (cacheValid && cachedTimeCloudItems) {
+      cloudItems = cachedTimeCloudItems;
       cloudStatus = "synced";
-    } catch (reason) {
-      cloudStatus = isPermissionDenied(reason) ? "rules_required" : "unavailable";
+    } else {
+      try {
+        const db = getFirestoreDatabase();
+        const snapshot = await getDocs(collection(db, "users", uid, "timeAnalyses"));
+        cloudItems = snapshot.docs.map((item) => fromCloudDoc(item.data(), item.id));
+        cachedTimeCloudItems = cloudItems;
+        cachedTimeCloudUid = uid;
+        cachedTimeCloudAtMs = Date.now();
+        cloudStatus = "synced";
+      } catch (reason) {
+        cloudStatus = isPermissionDenied(reason) ? "rules_required" : "unavailable";
+      }
     }
   }
 
@@ -269,6 +296,7 @@ export async function persistTimeAnalysisMetadata(
 ): Promise<"synced" | "rules_required" | "unavailable"> {
   const next = { ...record, updatedAt: new Date().toISOString() };
   upsertLocalCache(next);
+  invalidateTimeCloudCache();
 
   const uid = getAuthorizedUid();
   if (!uid) return "unavailable";
@@ -287,6 +315,7 @@ export async function deleteTimeAnalysis(
   alsoDeleteTarotRecords: boolean,
 ): Promise<void> {
   removeFromLocalCache(groupId);
+  invalidateTimeCloudCache();
   const uid = getAuthorizedUid();
   if (uid) {
     try {

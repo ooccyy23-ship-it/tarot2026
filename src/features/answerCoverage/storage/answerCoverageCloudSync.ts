@@ -64,6 +64,26 @@ function isPermissionDeniedError(reason: unknown): boolean {
   return code === "permission-denied" || code.includes("permission-denied");
 }
 
+export const FIRESTORE_QUOTA_EXCEEDED_MESSAGE =
+  "Firebase 免費方案今日雲端讀寫額度已達上限（每日台灣時間 16:00 自動重置），您的資料完全安全，請於重置後再試。";
+
+export function isQuotaExceededError(reason: unknown): boolean {
+  const code = typeof reason === "object" && reason !== null && "code" in reason
+    ? String((reason as { code?: unknown }).code ?? "").toLowerCase()
+    : "";
+  const msg = reason instanceof Error
+    ? reason.message.toLowerCase()
+    : typeof reason === "string"
+      ? reason.toLowerCase()
+      : "";
+  return (
+    code.includes("resource-exhausted")
+    || code.includes("quota")
+    || msg.includes("quota exceeded")
+    || msg.includes("resource-exhausted")
+  );
+}
+
 function isValidCloudAssessment(data: unknown): data is AnswerCoverageAssessment {
   if (!data || typeof data !== "object") return false;
   const obj = data as Partial<AnswerCoverageAssessment>;
@@ -179,16 +199,17 @@ export async function commitAnswerCoverageTransactional(input: {
   const headRef = doc(db, "users", uid, "acSlotHeads", headKey);
   const acRef = doc(db, "users", uid, "answerCoverageAssessments", assessment.assessmentId);
 
-  const slotLegacySnap = await getDocs(query(
-    collection(db, "users", uid, "answerCoverageAssessments"),
-    where("recordId", "==", assessment.recordId),
-    where("evaluator", "==", assessment.evaluator),
-  ));
-  const legacyInScope = slotLegacySnap.docs
-    .map((d) => d.data() as AnswerCoverageAssessment)
-    .filter((d) => (d.archiveSetId ?? null) === (assessment.archiveSetId ?? null));
+  try {
+    const slotLegacySnap = await getDocs(query(
+      collection(db, "users", uid, "answerCoverageAssessments"),
+      where("recordId", "==", assessment.recordId),
+      where("evaluator", "==", assessment.evaluator),
+    ));
+    const legacyInScope = slotLegacySnap.docs
+      .map((d) => d.data() as AnswerCoverageAssessment)
+      .filter((d) => (d.archiveSetId ?? null) === (assessment.archiveSetId ?? null));
 
-  const txResult = await runTransaction(db, async (tx): Promise<TransactionalAcWriteResult> => {
+    const txResult = await runTransaction(db, async (tx): Promise<TransactionalAcWriteResult> => {
     const existingAcSnap = await tx.get(acRef);
     if (existingAcSnap.exists()) {
       const existingAc = existingAcSnap.data() as AnswerCoverageAssessment;
@@ -280,11 +301,17 @@ export async function commitAnswerCoverageTransactional(input: {
     return { status: "committed", assessment, head: nextHead };
   });
 
-  if (txResult.status === "committed") {
-    const localItems = listAnswerCoverageAssessments();
-    replaceLocalAnswerCoverageFromCloudMerge([...localItems, txResult.assessment]);
+    if (txResult.status === "committed") {
+      const localItems = listAnswerCoverageAssessments();
+      replaceLocalAnswerCoverageFromCloudMerge([...localItems, txResult.assessment]);
+    }
+    return txResult;
+  } catch (reason) {
+    if (isQuotaExceededError(reason)) {
+      return { status: "unavailable", message: FIRESTORE_QUOTA_EXCEEDED_MESSAGE };
+    }
+    throw reason;
   }
-  return txResult;
 }
 
 /** P4-R03 / P4-R11：原子提交 AC 採用／撤銷決議，同步更新 acSlotHeads 與 governanceOperationLogs */
@@ -366,15 +393,56 @@ export async function pushAnswerCoverageAssessmentToCloud(
   }
 }
 
-let inFlightSync: Promise<AcCloudSyncStatus> | null = null;
+const AC_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+const AC_SYNC_SESSION_KEY = "tarot2026_ac_cloud_synced_at_v1";
 
-export async function syncAnswerCoverageWithCloud(dbOverride?: Firestore): Promise<AcCloudSyncStatus> {
+let inFlightSync: Promise<AcCloudSyncStatus> | null = null;
+let lastSuccessfulSyncAtMs = 0;
+
+function readLastAcSyncMs(): number {
+  if (lastSuccessfulSyncAtMs > 0) return lastSuccessfulSyncAtMs;
+  try {
+    const raw = window.sessionStorage?.getItem(AC_SYNC_SESSION_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeLastAcSyncMs(ts: number): void {
+  lastSuccessfulSyncAtMs = ts;
+  try {
+    window.sessionStorage?.setItem(AC_SYNC_SESSION_KEY, String(ts));
+  } catch {
+    // Ignore sessionStorage restrictions.
+  }
+}
+
+export async function syncAnswerCoverageWithCloud(
+  dbOverride?: Firestore,
+  options?: { force?: boolean },
+): Promise<AcCloudSyncStatus> {
   if (inFlightSync) return inFlightSync;
 
-  const task = (async (): Promise<AcCloudSyncStatus> => {
-    const uid = getAuthorizedUid();
-    if (!uid) return { status: "unavailable", message: "尚未登入授權帳號。" };
+  const uid = getAuthorizedUid();
+  if (!uid) return { status: "unavailable", message: "尚未登入授權帳號。" };
 
+  // Within 5-minute cooldown in the same session, reuse local merged cache to avoid burning Firestore free-tier reads.
+  if (!dbOverride && !options?.force) {
+    const lastMs = readLastAcSyncMs();
+    const localItems = listAnswerCoverageAssessments();
+    if (lastMs > 0 && localItems.length > 0 && Date.now() - lastMs < AC_SYNC_COOLDOWN_MS) {
+      return {
+        status: "synced",
+        pulled: 0,
+        pushed: 0,
+        total: localItems.length,
+      };
+    }
+  }
+
+  const task = (async (): Promise<AcCloudSyncStatus> => {
     try {
       const db = dbOverride ?? getFirestoreDatabase();
       const colRef = collection(db, "users", uid, "answerCoverageAssessments");
@@ -400,6 +468,10 @@ export async function syncAnswerCoverageWithCloud(dbOverride?: Firestore): Promi
         if (ok) pushed += 1;
       }
 
+      if (!dbOverride) {
+        writeLastAcSyncMs(Date.now());
+      }
+
       return {
         status: "synced",
         pulled: addedFromCloud,
@@ -409,6 +481,9 @@ export async function syncAnswerCoverageWithCloud(dbOverride?: Firestore): Promi
     } catch (reason) {
       if (isPermissionDeniedError(reason)) {
         return { status: "rules_required" };
+      }
+      if (isQuotaExceededError(reason)) {
+        return { status: "unavailable", message: FIRESTORE_QUOTA_EXCEEDED_MESSAGE };
       }
       return {
         status: "unavailable",
