@@ -12700,3 +12700,409 @@ a.draw-mode-seg-btn {
     padding-left: 0;
   }
 }
+
+
+/* ==========================================================================
+   HOME DASHBOARD: ACTIVE TIME TAROT TRACKER & TIME ANALYSIS CLOSURE NOTE
+   ========================================================================== */
+.dashboard-time-module {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(230, 198, 132, 0.11), transparent 45%),
+    rgba(12, 21, 41, 0.92);
+  border: 1px solid rgba(230, 198, 132, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dashboard-time-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dashboard-time-head h3 {
+  margin: 0;
+  font-size: 0.94rem;
+  color: #fde68a;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dashboard-time-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+  display: inline-block;
+}
+
+.dashboard-time-due-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(251, 113, 133, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  color: #fda4af;
+}
+
+.dashboard-time-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.dashboard-time-card {
+  text-decoration: none;
+  color: inherit;
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: rgba(8, 14, 28, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.dashboard-time-card:hover {
+  border-color: rgba(230, 198, 132, 0.48);
+  transform: translateY(-1px);
+}
+
+.dashboard-time-card.is-due {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.06) 0%, rgba(8, 14, 28, 0.92) 100%);
+}
+
+.dashboard-time-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dashboard-time-card-top h4 {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #f8fafc;
+  line-height: 1.4;
+}
+
+.dashboard-time-status {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.dashboard-time-status.is-active {
+  background: rgba(94, 234, 212, 0.14);
+  color: #5eead4;
+  border: 1px solid rgba(94, 234, 212, 0.35);
+}
+
+.dashboard-time-status.is-due {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.dashboard-time-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.dashboard-time-slots.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dashboard-time-slots.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+.dashboard-time-slot {
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: rgba(16, 26, 48, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dashboard-time-slot.is-active {
+  background: rgba(230, 198, 132, 0.12);
+  border-color: rgba(253, 230, 138, 0.46);
+}
+
+.dashboard-time-slot.is-due {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.dashboard-time-slot.is-closed {
+  opacity: 0.72;
+}
+
+.dashboard-time-slot .dts-date {
+  font-size: 0.64rem;
+  color: #94a3b8;
+}
+
+.dashboard-time-slot .dts-card {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard-time-slot .dts-tag {
+  font-size: 0.65rem;
+  color: #94a3b8;
+}
+
+.dashboard-time-slot.is-active .dts-tag { color: #fde68a; }
+.dashboard-time-slot.is-due .dts-tag { color: #fbbf24; font-weight: 700; }
+.dashboard-time-slot.is-closed .dts-tag { color: #6ee7b7; }
+
+.dashboard-time-prog-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.dashboard-time-prog-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5eead4, #fde68a);
+}
+
+.dashboard-time-prog-track > span.is-due {
+  background: linear-gradient(90deg, #fbbf24, #f97316);
+}
+
+.dashboard-time-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.dashboard-time-card-foot strong {
+  color: #fde68a;
+}
+
+/* Time Analysis Closed Summary Bar & Closure Note Box */
+.time-observation-card.is-closed-collapsed {
+  padding: 0;
+  border-color: rgba(110, 231, 183, 0.28);
+}
+
+.time-closed-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.time-closed-summary-bar:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.time-closed-summary-left {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.time-closed-summary-left h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: #f8fafc;
+}
+
+.time-closed-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-closed-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(110, 231, 183, 0.42);
+  color: #6ee7b7;
+}
+
+.time-lock-pill {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5e1;
+}
+
+.time-outcome-dots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.time-outcome-dot {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+.time-outcome-dot.is-code-c { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.time-outcome-dot.is-code-m { background: rgba(251, 191, 36, 0.2); color: #fde68a; }
+.time-outcome-dot.is-code-r { background: rgba(244, 114, 182, 0.22); color: #f9a8d4; }
+
+.time-closed-note-preview {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #e6c684;
+  line-height: 1.45;
+}
+
+.time-closed-meta {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.time-closed-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.time-closure-note-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(110, 231, 183, 0.08), transparent 45%),
+    rgba(9, 16, 32, 0.92);
+  border: 1px solid rgba(110, 231, 183, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.time-closure-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-closure-head h4 {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #6ee7b7;
+}
+
+.time-closure-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.time-closure-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-closure-tags-label {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.time-closure-tag {
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(16, 26, 48, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.time-closure-tag.is-selected {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(110, 231, 183, 0.5);
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.time-closure-textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(6, 10, 20, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.time-closure-textarea:focus {
+  outline: none;
+  border-color: rgba(110, 231, 183, 0.55);
+}
+
+.time-closure-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-closure-foot small {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+@media (max-width: 720px) {
+  .dashboard-time-slots,
+  .dashboard-time-slots.cols-4,
+  .dashboard-time-slots.cols-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

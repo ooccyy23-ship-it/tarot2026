@@ -23,7 +23,9 @@ import { parseTimeAnalysisText } from "../features/timeAnalysis/logic/parseTimeA
 import {
   calculateTimeAnalysisOverview,
   calculateWindowProgress,
+  formatTimeAnalysisClosureReviewText,
   isOutcomeDateWithinWindow,
+  isTimeAnalysisClosed,
 } from "../features/timeAnalysis/logic/timeAnalysisCalculations";
 import {
   clearTimeAnalysisPrefill,
@@ -38,6 +40,7 @@ import {
   syncDueTimeAnalysisCountFromItems,
 } from "../features/timeAnalysis/storage/timeAnalysisService";
 import {
+  TIME_CLOSURE_TAG_OPTIONS,
   TIME_OUTCOME_LABELS,
   TIME_SPREAD_TYPE_LABELS,
   TIME_SYMBOL_TAG_LABELS,
@@ -45,7 +48,7 @@ import {
   type TimeOutcomeCode,
 } from "../features/timeAnalysis/types/timeAnalysis";
 
-type FilterMode = "all" | "active" | "due" | "conditional";
+type FilterMode = "active" | "due" | "closed" | "conditional" | "all";
 
 const SAMPLE_PLACEHOLDER = `一、T模型｜近期新緣時間觀測
 1.2026/11/21－12/20｜這段期間是否存在值得觀察的新對象相遇、認識或情感互動條件？月亮逆位
@@ -86,8 +89,11 @@ export function TimeAnalysisPage() {
   });
   const [savingImport, setSavingImport] = useState(false);
 
-  // Filter state
-  const [filterMode, setFilterMode] = useState<FilterMode>("all");
+  // Filter & Closed-card Collapse / Closure Note state
+  const [filterMode, setFilterMode] = useState<FilterMode>("active");
+  const [expandedClosedIds, setExpandedClosedIds] = useState<Record<string, boolean>>({});
+  const [closureNoteDrafts, setClosureNoteDrafts] = useState<Record<string, string>>({});
+  const [savingClosureGroupId, setSavingClosureGroupId] = useState("");
 
   // Gemini Settings state
   const [geminiSettingsOpen, setGeminiSettingsOpen] = useState(false);
@@ -140,9 +146,21 @@ export function TimeAnalysisPage() {
     setDrawPrefill(null);
   };
 
+  const activeOrDueCount = useMemo(
+    () => items.filter((record) => !isTimeAnalysisClosed(record)).length,
+    [items],
+  );
+  const closedCount = useMemo(
+    () => items.filter((record) => isTimeAnalysisClosed(record)).length,
+    [items],
+  );
+
   const filteredItems = useMemo(() => {
     if (filterMode === "all") return items;
     return items.filter((record) => {
+      const closed = isTimeAnalysisClosed(record);
+      if (filterMode === "closed") return closed;
+      if (filterMode === "active") return !closed;
       if (filterMode === "conditional") {
         return record.windows.every((item) => !item.startDate || !item.endDate);
       }
@@ -253,25 +271,99 @@ export function TimeAnalysisPage() {
       return;
     }
 
+    const nextWindows = record.windows.map((item) => (
+      item.order === order
+        ? {
+          ...item,
+          outcomeCode: nextCode,
+          outcomeDate: nextDate,
+          outcomeNote: updates.outcomeNote ?? item.outcomeNote ?? "",
+        }
+        : item
+    ));
+    const nowClosed = nextWindows.length > 0 && nextWindows.every((w) => Boolean(w.outcomeCode));
+    const wasClosed = isTimeAnalysisClosed(record);
     const updatedRecord: TimeAnalysisRecord = {
       ...record,
-      windows: record.windows.map((item) => (
-        item.order === order
-          ? {
-            ...item,
-            outcomeCode: nextCode,
-            outcomeDate: nextDate,
-            outcomeNote: updates.outcomeNote ?? item.outcomeNote ?? "",
-          }
-          : item
-      )),
+      windows: nextWindows,
+      closedAt: nowClosed ? (record.closedAt || new Date().toISOString()) : "",
+      closureLocked: nowClosed ? (wasClosed ? record.closureLocked !== false : true) : false,
       updatedAt: new Date().toISOString(),
     };
+
+    if (nowClosed && !wasClosed) {
+      setExpandedClosedIds((prev) => ({ ...prev, [record.groupId]: true }));
+      setNotice(`「${record.title}」已全數完成檢核結案！可於下方填寫「結案說明」並儲存。`);
+    }
 
     setItems((current) => current.map((item) => (item.groupId === record.groupId ? updatedRecord : item)));
     setError("");
     const nextCloud = await persistTimeAnalysisMetadata(updatedRecord);
     setCloudStatus(nextCloud);
+  };
+
+  const handleToggleClosureTag = async (record: TimeAnalysisRecord, tag: string) => {
+    const currentTags = record.closureTags ?? [];
+    const nextTags = currentTags.includes(tag)
+      ? currentTags.filter((item) => item !== tag)
+      : [...currentTags, tag];
+    const updatedRecord: TimeAnalysisRecord = {
+      ...record,
+      closureTags: nextTags,
+      closedAt: record.closedAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    setItems((current) => current.map((item) => (item.groupId === record.groupId ? updatedRecord : item)));
+    const nextCloud = await persistTimeAnalysisMetadata(updatedRecord);
+    setCloudStatus(nextCloud);
+  };
+
+  const handleSaveClosureNote = async (record: TimeAnalysisRecord) => {
+    const draft = closureNoteDrafts[record.groupId] ?? record.closureNote ?? "";
+    setSavingClosureGroupId(record.groupId);
+    setError("");
+    try {
+      const updatedRecord: TimeAnalysisRecord = {
+        ...record,
+        closureNote: draft.trim(),
+        closedAt: record.closedAt || new Date().toISOString(),
+        closureLocked: record.closureLocked !== false,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextCloud = await persistTimeAnalysisMetadata(updatedRecord);
+      setCloudStatus(nextCloud);
+      setItems((current) => current.map((item) => (item.groupId === record.groupId ? updatedRecord : item)));
+      setNotice(`已儲存「${record.title}」的結案說明並同步雲端。`);
+    } catch (reason) {
+      setError(tarotRecordStorageErrorMessage(reason));
+    } finally {
+      setSavingClosureGroupId("");
+    }
+  };
+
+  const handleToggleClosureLock = async (record: TimeAnalysisRecord) => {
+    const nextLocked = !(record.closureLocked !== false);
+    const updatedRecord: TimeAnalysisRecord = {
+      ...record,
+      closureLocked: nextLocked,
+      updatedAt: new Date().toISOString(),
+    };
+    setItems((current) => current.map((item) => (item.groupId === record.groupId ? updatedRecord : item)));
+    const nextCloud = await persistTimeAnalysisMetadata(updatedRecord);
+    setCloudStatus(nextCloud);
+    setNotice(nextLocked ? "已重新鎖定窗口結果（防誤觸）。" : "已解鎖窗口結果，可修改各窗口期滿結果或刪除。");
+  };
+
+  const handleCopyClosureReview = async (record: TimeAnalysisRecord) => {
+    try {
+      const noteValue = closureNoteDrafts[record.groupId] ?? record.closureNote ?? "";
+      await navigator.clipboard.writeText(
+        formatTimeAnalysisClosureReviewText({ ...record, closureNote: noteValue }),
+      );
+      setNotice("已複製時間塔羅結案覆盤文字，可直接貼給 ChatGPT／Gemini 或存進筆記！");
+    } catch {
+      setError("複製失敗，請確認瀏覽器允許剪貼簿權限。");
+    }
   };
 
   const handleDeleteCard = async (record: TimeAnalysisRecord) => {
@@ -549,10 +641,11 @@ export function TimeAnalysisPage() {
           </div>
           <div className="time-filter-pills" role="group" aria-label="篩選時間分析卡">
             {([
-              ["all", `全部 (${items.length})`],
-              ["active", `進行中 (${overview.activeWindows})`],
+              ["active", `進行中＋待檢核 (${activeOrDueCount})`],
               ["due", `待期滿結案 (${overview.dueWindows})`],
+              ["closed", `✓ 已結案 (${closedCount})`],
               ["conditional", "條件型"],
+              ["all", `全部 (${items.length})`],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
@@ -627,6 +720,10 @@ export function TimeAnalysisPage() {
                 >
                   填入範例格式試用
                 </button>
+              ) : filterMode === "active" && closedCount > 0 ? (
+                <button className="secondary-button" type="button" onClick={() => setFilterMode("closed")}>
+                  查看已結案（{closedCount} 組）
+                </button>
               ) : (
                 <button className="secondary-button" type="button" onClick={() => setFilterMode("all")}>
                   顯示全部
@@ -642,12 +739,85 @@ export function TimeAnalysisPage() {
               const lastEnd = datedWindows[datedWindows.length - 1]?.endDate;
               const isBusy = busyGroupId === record.groupId;
               const isPasteOpen = pasteTargetGroupId === record.groupId;
+              const isClosed = isTimeAnalysisClosed(record);
+              const isLocked = isClosed && record.closureLocked !== false;
+              const isExpanded = !isClosed || Boolean(expandedClosedIds[record.groupId]);
+              const noteValue = closureNoteDrafts[record.groupId] ?? record.closureNote ?? "";
+              const isSavingNote = savingClosureGroupId === record.groupId;
+
+              if (isClosed && !isExpanded) {
+                return (
+                  <article className="panel time-observation-card is-closed-collapsed" key={record.groupId}>
+                    <div
+                      className="time-closed-summary-bar"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setExpandedClosedIds((prev) => ({ ...prev, [record.groupId]: true }))}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setExpandedClosedIds((prev) => ({ ...prev, [record.groupId]: true }));
+                        }
+                      }}
+                    >
+                      <div className="time-closed-summary-left">
+                        <div className="time-closed-badges">
+                          <span className="time-closed-pill">✓ 已結案 {record.windows.length}/{record.windows.length}</span>
+                          {isLocked ? <span className="time-lock-pill">🔒 已鎖定</span> : null}
+                          <div className="time-outcome-dots">
+                            {record.windows.map((w) => (
+                              <span
+                                key={`${record.groupId}-dot-${w.order}`}
+                                className={`time-outcome-dot is-code-${(w.outcomeCode || "none").toLowerCase()}`}
+                              >
+                                {CIRCLED[w.order - 1] ?? w.order} {w.outcomeCode || "—"}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <h3>{record.title}</h3>
+                        {record.closureNote?.trim() ? (
+                          <p className="time-closed-note-preview">📝 結案說明：{record.closureNote.trim()}</p>
+                        ) : null}
+                        <p className="time-closed-meta">
+                          {formatShortDate(record.observationDate)} {record.observationTime} 抽牌
+                          {firstStart && lastEnd ? ` · 窗口 ${formatShortDate(firstStart)} – ${formatShortDate(lastEnd)}` : ""}
+                          {record.closedAt ? ` · ${record.closedAt.slice(0, 10).replace(/-/g, "/")} 結案` : ""}
+                        </p>
+                      </div>
+                      <div
+                        className="time-closed-summary-actions"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          className="secondary-button compact-button"
+                          onClick={() => void handleCopyClosureReview(record)}
+                        >
+                          📋 複製結案覆盤
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button compact-button"
+                          onClick={() => setExpandedClosedIds((prev) => ({ ...prev, [record.groupId]: true }))}
+                        >
+                          ▾ 展開
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              }
 
               return (
-                <article className="panel time-observation-card" key={record.groupId}>
+                <article className={`panel time-observation-card${isClosed ? " is-closed-expanded" : ""}`} key={record.groupId}>
                   <header className="time-card-header">
                     <div className="time-card-identity">
                       <div className="time-card-badges">
+                        {isClosed ? (
+                          <span className="time-closed-pill">✓ 已結案 {record.windows.length}/{record.windows.length}</span>
+                        ) : null}
+                        {isLocked ? <span className="time-lock-pill">🔒 已鎖定</span> : null}
                         <span className="record-type-badge open">{TIME_SPREAD_TYPE_LABELS[record.spreadType]}</span>
                         <span className="import-source-badge is-manual-text">{SOURCE_LABELS[record.analysisSource]}</span>
                         <a className="time-card-group-link" href={buildRecordDetailHash(record.groupId, "#/records")}>
@@ -666,39 +836,62 @@ export function TimeAnalysisPage() {
                     </div>
 
                     <div className="time-card-actions">
-                      <button
-                        className="primary-button compact-button"
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleRunGeminiApi(record)}
-                      >
-                        {isBusy ? "Gemini 分析中…" : "✦ Gemini 生成分析"}
-                      </button>
-                      <button
-                        className="secondary-button compact-button"
-                        type="button"
-                        onClick={() => void handleCopyPrompt(record)}
-                      >
-                        複製指令
-                      </button>
-                      <button
-                        className="ghost-button compact-button"
-                        type="button"
-                        onClick={() => {
-                          setPasteTargetGroupId(isPasteOpen ? "" : record.groupId);
-                          setPasteReplyText("");
-                        }}
-                      >
-                        {isPasteOpen ? "關閉貼回" : "貼回 Gemini 回覆"}
-                      </button>
-                      <button
-                        className="danger-button compact-button"
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleDeleteCard(record)}
-                      >
-                        刪除
-                      </button>
+                      {isClosed ? (
+                        <>
+                          <button
+                            className="secondary-button compact-button"
+                            type="button"
+                            onClick={() => void handleCopyClosureReview(record)}
+                          >
+                            📋 複製結案覆盤
+                          </button>
+                          <button
+                            className="ghost-button compact-button"
+                            type="button"
+                            onClick={() => setExpandedClosedIds((prev) => ({ ...prev, [record.groupId]: false }))}
+                          >
+                            ▴ 收合
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            className="primary-button compact-button"
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRunGeminiApi(record)}
+                          >
+                            {isBusy ? "Gemini 分析中…" : "✦ Gemini 生成分析"}
+                          </button>
+                          <button
+                            className="secondary-button compact-button"
+                            type="button"
+                            onClick={() => void handleCopyPrompt(record)}
+                          >
+                            複製指令
+                          </button>
+                          <button
+                            className="ghost-button compact-button"
+                            type="button"
+                            onClick={() => {
+                              setPasteTargetGroupId(isPasteOpen ? "" : record.groupId);
+                              setPasteReplyText("");
+                            }}
+                          >
+                            {isPasteOpen ? "關閉貼回" : "貼回 Gemini 回覆"}
+                          </button>
+                        </>
+                      )}
+                      {!isLocked ? (
+                        <button
+                          className="danger-button compact-button"
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleDeleteCard(record)}
+                        >
+                          刪除
+                        </button>
+                      ) : null}
                     </div>
                   </header>
 
@@ -798,6 +991,7 @@ export function TimeAnalysisPage() {
                               <span>期滿結果</span>
                               <select
                                 value={item.outcomeCode}
+                                disabled={isLocked}
                                 onChange={(event) => void handleUpdateWindowOutcome(record, item.order, {
                                   outcomeCode: event.target.value as TimeOutcomeCode,
                                 })}
@@ -816,6 +1010,7 @@ export function TimeAnalysisPage() {
                                   value={item.outcomeDate ?? ""}
                                   min={item.startDate}
                                   max={item.endDate}
+                                  disabled={isLocked}
                                   onChange={(event) => void handleUpdateWindowOutcome(record, item.order, {
                                     outcomeDate: event.target.value,
                                   })}
@@ -827,6 +1022,73 @@ export function TimeAnalysisPage() {
                       );
                     })}
                   </div>
+
+                  {isClosed ? (
+                    <section className="time-closure-note-box" aria-label="結案說明與現實覆盤紀錄">
+                      <div className="time-closure-head">
+                        <h4>✦ 結案說明與現實覆盤紀錄（同步雲端・納入研究匯出）</h4>
+                        <div className="time-closure-head-actions">
+                          <button
+                            type="button"
+                            className="ghost-button compact-button"
+                            onClick={() => void handleToggleClosureLock(record)}
+                          >
+                            {isLocked ? "🔓 解鎖修改窗口結果" : "🔒 重新鎖定窗口結果"}
+                          </button>
+                          <button
+                            type="button"
+                            className="primary-button compact-button"
+                            disabled={isSavingNote}
+                            onClick={() => void handleSaveClosureNote(record)}
+                          >
+                            {isSavingNote ? "儲存中…" : "💾 儲存結案說明"}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="time-closure-tags">
+                        <span className="time-closure-tags-label">快速標記（可複選）：</span>
+                        {TIME_CLOSURE_TAG_OPTIONS.map((tag) => {
+                          const selected = (record.closureTags ?? []).includes(tag);
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              className={`time-closure-tag${selected ? " is-selected" : ""}`}
+                              onClick={() => void handleToggleClosureTag(record, tag)}
+                            >
+                              {selected ? `✓ ${tag}` : `○ ${tag}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <textarea
+                        className="time-closure-textarea"
+                        rows={3}
+                        value={noteValue}
+                        placeholder="填寫本次時間窗口的實際觀察與結案總結（例如：實際期間內是否發生事件、與牌面象徵之對照、後續處理決定）……"
+                        onChange={(event) => setClosureNoteDrafts((prev) => ({
+                          ...prev,
+                          [record.groupId]: event.target.value,
+                        }))}
+                      />
+
+                      <div className="time-closure-foot">
+                        <small>
+                          {record.closedAt ? `結案時間：${record.closedAt.slice(0, 16).replace("T", " ").replace(/-/g, "/")}` : "已全數完成期滿結果登記"}
+                          {" · 已自動納入「統計分析 → RNTC 現實校準儀表板」"}
+                        </small>
+                        <button
+                          type="button"
+                          className="ghost-button compact-button"
+                          onClick={() => void handleCopyClosureReview(record)}
+                        >
+                          📋 複製結案覆盤
+                        </button>
+                      </div>
+                    </section>
+                  ) : null}
 
                   {record.reserveCards.length > 0 ? (
                     <footer className="time-reserve-strip">

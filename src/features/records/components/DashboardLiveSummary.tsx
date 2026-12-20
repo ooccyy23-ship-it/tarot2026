@@ -14,14 +14,24 @@ import { tarotRecordStorageErrorMessage } from "../storage/tarotRecordError";
 import { getTarotRecordService } from "../storage/tarotRecordService";
 import type { ParsedTarotRecord } from "../types/tarotRecord";
 import { getCardSuitKey, TarotCardSuitMarker } from "../../../components/ui/TarotCardSuitMarker";
+import {
+  calculateWindowProgress,
+  isTimeAnalysisClosed,
+} from "../../timeAnalysis/logic/timeAnalysisCalculations";
+import type { TimeAnalysisRecord } from "../../timeAnalysis/types/timeAnalysis";
 
 function compactRange(from: string, to: string): string {
   if (!from || !to) return "尚無日期範圍";
   return `${from.replace(/-/g, "/")} – ${to.replace(/-/g, "/")}`;
 }
 
+function shortMonthDay(dateKey: string | undefined): string {
+  return dateKey ? dateKey.slice(5).replace("-", "/") : "";
+}
+
 export default function DashboardLiveSummary() {
   const [rawRecords, setRawRecords] = useState<ParsedTarotRecord[]>([]);
+  const [timeAnalyses, setTimeAnalyses] = useState<TimeAnalysisRecord[]>([]);
   const [archiveSettings, setArchiveSettings] = useState<ArchiveSettings>(() => getCachedArchiveSettings());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,6 +48,9 @@ export default function DashboardLiveSummary() {
         setArchiveSettings(archiveResult.settings);
         void import("../../timeAnalysis/storage/timeAnalysisService")
           .then((mod) => mod.listTimeAnalyses(items))
+          .then((res) => {
+            if (active) setTimeAnalyses(res.items);
+          })
           .catch(() => {});
       })
       .catch((reason) => {
@@ -70,6 +83,26 @@ export default function DashboardLiveSummary() {
   );
   const archivedEraCount = (archiveSettings.cutoffEnabled ? 1 : 0) + archiveSettings.archivedSets.length;
   const summary = useMemo(() => buildDashboardSummary(activeRecords), [activeRecords]);
+  const activeTimeTarotList = useMemo(() => {
+    return timeAnalyses
+      .filter((record) => {
+        if (isTimeAnalysisClosed(record)) return false;
+        return record.windows.some((w) => Boolean(w.startDate && w.endDate));
+      })
+      .sort((a, b) => {
+        const aDue = a.windows.some((w) => calculateWindowProgress(w).status === "due") ? 1 : 0;
+        const bDue = b.windows.some((w) => calculateWindowProgress(w).status === "due") ? 1 : 0;
+        if (aDue !== bDue) return bDue - aDue;
+        return b.observationDateTime.localeCompare(a.observationDateTime);
+      });
+  }, [timeAnalyses]);
+  const dueWindowTotal = useMemo(
+    () => activeTimeTarotList.reduce(
+      (sum, record) => sum + record.windows.filter((w) => calculateWindowProgress(w).status === "due").length,
+      0,
+    ),
+    [activeTimeTarotList],
+  );
 
   if (loading) {
     return (
@@ -255,6 +288,99 @@ export default function DashboardLiveSummary() {
           </div>
         </a>
       </div>
+
+      {activeTimeTarotList.length > 0 ? (
+        <section className="dashboard-time-module" aria-label="進行中時間塔羅觀測">
+          <div className="dashboard-time-head">
+            <h3>
+              <span className="dashboard-time-live-dot" aria-hidden="true" />
+              進行中時間塔羅觀測（{activeTimeTarotList.length} 組）
+              {dueWindowTotal > 0 ? (
+                <span className="dashboard-time-due-pill">⚠ {dueWindowTotal} 個窗口已到期待檢核</span>
+              ) : null}
+            </h3>
+            <a className="dashboard-latest-link" href="#/time-analysis">
+              前往時間分析 →
+            </a>
+          </div>
+          <div className="dashboard-time-grid">
+            {activeTimeTarotList.slice(0, 4).map((record) => {
+              const progressList = record.windows.map((w) => ({
+                win: w,
+                prog: calculateWindowProgress(w),
+              }));
+              const dueSlot = progressList.find((x) => x.prog.status === "due");
+              const activeSlot = progressList.find((x) => x.prog.status === "active");
+              const closedCount = progressList.filter((x) => x.prog.status === "closed").length;
+              const focusSlot = dueSlot ?? activeSlot ?? progressList[0];
+              const pct = dueSlot
+                ? 100
+                : activeSlot
+                  ? activeSlot.prog.progressPercent
+                  : Math.round((closedCount / Math.max(1, progressList.length)) * 100);
+
+              return (
+                <a
+                  key={record.groupId}
+                  href="#/time-analysis"
+                  className={`dashboard-time-card${dueSlot ? " is-due" : ""}`}
+                >
+                  <div className="dashboard-time-card-top">
+                    <h4>{record.title}</h4>
+                    <span className={`dashboard-time-status ${dueSlot ? "is-due" : "is-active"}`}>
+                      {dueSlot
+                        ? `⚠ 窗口 ${dueSlot.win.order} 已到期`
+                        : activeSlot
+                          ? `進行中 · 窗口 ${activeSlot.win.order}`
+                          : "即將開始"}
+                    </span>
+                  </div>
+
+                  <div className={`dashboard-time-slots cols-${Math.min(5, Math.max(1, progressList.length))}`}>
+                    {progressList.map(({ win, prog }) => (
+                      <div
+                        key={`${record.groupId}-s-${win.order}`}
+                        className={`dashboard-time-slot is-${prog.status}`}
+                      >
+                        <span className="dts-date">
+                          {win.startDate && win.endDate
+                            ? `${shortMonthDay(win.startDate)}–${shortMonthDay(win.endDate)}`
+                            : `條件 ${win.order}`}
+                        </span>
+                        <span className="dts-card">{win.normalizedCardName}{win.orientationLabel}</span>
+                        <span className="dts-tag">
+                          {prog.status === "closed"
+                            ? `✓ ${win.outcomeCode}`
+                            : prog.status === "active"
+                              ? "● 目前所在"
+                              : prog.status === "due"
+                                ? "待填結果"
+                                : "未開始"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="dashboard-time-prog-track" aria-hidden="true">
+                    <span className={dueSlot ? "is-due" : ""} style={{ width: `${Math.max(6, pct)}%` }} />
+                  </div>
+
+                  <div className="dashboard-time-card-foot">
+                    <span>
+                      {dueSlot
+                        ? `窗口 ${dueSlot.win.order} 已期滿，點擊前往登記結果`
+                        : focusSlot && focusSlot.prog.status === "active"
+                          ? `目前窗口第 ${focusSlot.prog.elapsedDays} 天／${focusSlot.prog.totalDays} 天（剩 ${focusSlot.prog.remainingDays} 天）`
+                          : `最近窗口 ${shortMonthDay(focusSlot?.win.startDate)} 開始`}
+                    </span>
+                    <strong>已檢核 {closedCount}/{progressList.length}</strong>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {latest ? (
         <div className="dashboard-latest-stage">

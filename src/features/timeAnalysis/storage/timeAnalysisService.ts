@@ -143,6 +143,12 @@ function fromCloudDoc(data: DocumentData, groupId: string): TimeAnalysisRecord {
     analysisSource: data.analysisSource ?? "system",
     rawInput: typeof data.rawInput === "string" ? data.rawInput : undefined,
     linkedToTarotRecords: data.linkedToTarotRecords !== false,
+    closureNote: typeof data.closureNote === "string" ? data.closureNote : "",
+    closureTags: Array.isArray(data.closureTags)
+      ? data.closureTags.filter((tag): tag is string => typeof tag === "string")
+      : [],
+    closedAt: timestampToIso(data.closedAt),
+    closureLocked: typeof data.closureLocked === "boolean" ? data.closureLocked : undefined,
     createdAt: timestampToIso(data.createdAt),
     updatedAt: timestampToIso(data.updatedAt),
   };
@@ -179,6 +185,10 @@ function toCloudPayload(record: TimeAnalysisRecord) {
     analysisSource: record.analysisSource,
     rawInput: record.rawInput ?? "",
     linkedToTarotRecords: record.linkedToTarotRecords,
+    closureNote: record.closureNote ?? "",
+    closureTags: record.closureTags ?? [],
+    closedAt: record.closedAt ?? "",
+    closureLocked: record.closureLocked ?? false,
     createdAt: record.createdAt || new Date().toISOString(),
     updatedAt: serverTimestamp(),
   };

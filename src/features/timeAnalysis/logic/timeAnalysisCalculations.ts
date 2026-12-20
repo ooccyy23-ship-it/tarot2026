@@ -1,11 +1,44 @@
 import { getTaipeiDateKey } from "../../records/logic/tarotRecordDailyStatistics";
-import type {
-  TimeAnalysisRecord,
-  TimeAnalysisWindowItem,
-  TimeOutcomeCode,
-  TimeSymbolTag,
-  TimeWindowProgressStatus,
+import {
+  TIME_OUTCOME_LABELS,
+  type TimeAnalysisRecord,
+  type TimeAnalysisWindowItem,
+  type TimeOutcomeCode,
+  type TimeSymbolTag,
+  type TimeWindowProgressStatus,
 } from "../types/timeAnalysis";
+
+export function isTimeAnalysisClosed(record: Pick<TimeAnalysisRecord, "windows">): boolean {
+  return record.windows.length > 0 && record.windows.every((item) => Boolean(item.outcomeCode));
+}
+
+export function formatTimeAnalysisClosureReviewText(record: TimeAnalysisRecord): string {
+  const lines: string[] = [];
+  lines.push(`【時間塔羅結案覆盤】${record.title}`);
+  lines.push(`抽牌時間：${record.observationDate.replace(/-/g, "/")} ${record.observationTime}｜編號：${record.groupId}`);
+  lines.push("");
+  record.windows.forEach((win, idx) => {
+    const range = win.startDate && win.endDate
+      ? `${win.startDate.replace(/-/g, "/")}–${win.endDate.replace(/-/g, "/")}`
+      : "條件牌位";
+    const outcome = win.outcomeCode ? TIME_OUTCOME_LABELS[win.outcomeCode] : "未填寫";
+    const dateSuffix = win.outcomeDate ? `（檢核日 ${win.outcomeDate.replace(/-/g, "/")}）` : "";
+    lines.push(
+      `${String(idx + 1).padStart(2, "0")}. ${range}｜${win.normalizedCardName}（${win.orientationLabel}）→ ${outcome}${dateSuffix}`,
+    );
+    if (win.outcomeNote?.trim()) {
+      lines.push(`    窗口備註：${win.outcomeNote.trim()}`);
+    }
+  });
+  if (record.closureTags && record.closureTags.length > 0) {
+    lines.push("");
+    lines.push(`結案標記：${record.closureTags.join("、")}`);
+  }
+  if (record.closureNote?.trim()) {
+    lines.push(`結案說明：${record.closureNote.trim()}`);
+  }
+  return lines.join("\n");
+}
 
 export type WindowProgressInfo = {
   status: TimeWindowProgressStatus;

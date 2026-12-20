@@ -70,6 +70,14 @@ export type TimeAnalysisRecord = {
   analysisSource: TimeAnalysisSource;
   rawInput?: string;
   linkedToTarotRecords: boolean;
+  /** 結案說明（事後覆盤／現實觀察總結） */
+  closureNote?: string;
+  /** 結案快速標記（可複選） */
+  closureTags?: string[];
+  /** 結案時間（ISO 字串） */
+  closedAt?: string;
+  /** 結案鎖定防誤觸（預設為 true，可手動解鎖編修） */
+  closureLocked?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -109,3 +117,10 @@ export const TIME_OUTCOME_LABELS: Record<Exclude<TimeOutcomeCode, "">, string> =
   N: "N｜無事件",
   U: "U｜無法確認",
 };
+
+export const TIME_CLOSURE_TAG_OPTIONS: ReadonlyArray<string> = [
+  "符合象徵結構觀察",
+  "與直覺預期不同",
+  "外部事件干擾",
+  "無須補牌・結案歸檔",
+];
