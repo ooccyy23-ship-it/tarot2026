@@ -13106,3 +13106,135 @@ a.draw-mode-seg-btn {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* ==========================================================================
+   MOBILE PWA NATIVE APP EXPERIENCE (iOS / Android Bottom Tab Bar & Slim Header)
+   ========================================================================== */
+.mobile-import-pill {
+  display: none;
+}
+
+.mobile-bottom-tabbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .site-header {
+    padding-top: max(10px, env(safe-area-inset-top, 10px));
+    padding-bottom: 10px;
+    gap: 8px;
+  }
+
+  .site-header .top-nav {
+    display: none;
+  }
+
+  .site-header .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .mobile-import-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-decoration: none;
+    color: #fde68a;
+    background: rgba(230, 198, 132, 0.14);
+    border: 1px solid rgba(253, 230, 138, 0.38);
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-import-pill.is-active {
+    background: rgba(230, 198, 132, 0.28);
+    border-color: rgba(253, 230, 138, 0.72);
+    color: #fffbeb;
+  }
+
+  .page-container {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-bottom-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: rgba(9, 15, 29, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(214, 180, 108, 0.26);
+    padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+  }
+
+  .mobile-tab-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 3px 2px;
+    text-decoration: none;
+    color: #94a3b8;
+    font-size: 0.68rem;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 140ms ease;
+  }
+
+  .mobile-tab-item.is-active {
+    color: #fde68a;
+  }
+
+  .mobile-tab-item.is-active::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    width: 26px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: #fde68a;
+  }
+
+  .mobile-tab-icon {
+    font-size: 1.08rem;
+    line-height: 1.1;
+  }
+
+  .mobile-tab-label {
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  .mobile-tab-badge {
+    position: absolute;
+    top: 0;
+    right: calc(50% - 20px);
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #f43f5e;
+    color: #ffffff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #090f1d;
+  }
+}

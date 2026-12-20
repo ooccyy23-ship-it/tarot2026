@@ -16,6 +16,14 @@ const navigation: Array<{ route: AppRoute; label: string }> = [
   { route: "/analytics", label: "統計分析" },
 ];
 
+const mobileBottomTabs: Array<{ route: AppRoute; label: string; icon: string }> = [
+  { route: "/draw", label: "抽牌", icon: "✦" },
+  { route: "/records", label: "資料庫", icon: "▤" },
+  { route: "/time-analysis", label: "時間", icon: "◷" },
+  { route: "/tree-of-life", label: "生命之樹", icon: "✿" },
+  { route: "/analytics", label: "統計", icon: "◈" },
+];
+
 const ANALYTICS_GROUP_ROUTES = new Set<string>([
   "/analytics",
   "/cooccurrence",
@@ -106,10 +114,42 @@ export function AppLayout({ currentRoute, children }: { currentRoute: string; ch
               );
             })}
           </nav>
+          <a
+            className={`mobile-import-pill${activeRoute === "/import" ? " is-active" : ""}`}
+            href="#/import"
+            aria-current={activeRoute === "/import" ? "page" : undefined}
+          >
+            ＋ 匯入
+          </a>
           <AuthStatus />
         </div>
       </header>
       <div className="page-container">{children}</div>
+      <nav className="mobile-bottom-tabbar" aria-label="行動版底部主導覽">
+        {mobileBottomTabs.map((item) => {
+          const isActive = activeRoute === item.route
+            || (item.route === "/draw" && activeRoute === "/open-observation")
+            || (item.route === "/analytics" && (activeRoute.startsWith("/analytics/") || ANALYTICS_GROUP_ROUTES.has(activeRoute)))
+            || (item.route === "/records" && activeRoute.startsWith("/records/"));
+          const showDueBadge = item.route === "/time-analysis" && dueTimeWindows > 0;
+          return (
+            <a
+              key={`mob-${item.route}`}
+              className={`mobile-tab-item${isActive ? " is-active" : ""}`}
+              href={`#${item.route}`}
+              aria-current={isActive ? "page" : undefined}
+            >
+              <span className="mobile-tab-icon" aria-hidden="true">{item.icon}</span>
+              <span className="mobile-tab-label">{item.label}</span>
+              {showDueBadge ? (
+                <span className="mobile-tab-badge" aria-label={`${dueTimeWindows} 個待檢核窗口`}>
+                  {dueTimeWindows > 9 ? "9+" : dueTimeWindows}
+                </span>
+              ) : null}
+            </a>
+          );
+        })}
+      </nav>
     </div>
   );
 }

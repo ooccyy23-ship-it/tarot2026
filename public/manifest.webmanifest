@@ -22,5 +22,25 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "抽牌工具",
+      "short_name": "抽牌",
+      "url": "/tarot2026/#/draw",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "時間分析",
+      "short_name": "時間分析",
+      "url": "/tarot2026/#/time-analysis",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "卡巴拉生命之樹",
+      "short_name": "生命之樹",
+      "url": "/tarot2026/#/tree-of-life",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }
