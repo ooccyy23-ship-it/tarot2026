@@ -447,20 +447,6 @@ export function TimeAnalysisPage() {
         eyebrow="Time Analysis · T Model V1.0"
         title="時間分析"
         description="專注於跨期（第一期／第二期／本期）時間窗口追蹤、期滿填寫與結案覆盤；新增與貼上請統一由「紀錄匯入」進入。"
-        actions={(
-          <div className="time-header-action-row">
-            <a className="primary-button compact-button button-link" href="#/import?mode=time">
-              ＋ 新增時間塔羅
-            </a>
-            <button
-              className="secondary-button compact-button"
-              type="button"
-              onClick={() => setGeminiSettingsOpen((open) => !open)}
-            >
-              ✦ Gemini API {geminiApiKey.trim() ? "（已設定）" : "（未設定）"}
-            </button>
-          </div>
-        )}
       />
 
       {error ? <p className="status-message error" role="alert">{error}</p> : null}
@@ -516,10 +502,20 @@ export function TimeAnalysisPage() {
           <span className="time-slim-kpi is-active">● 進行中 <strong>{statusCounts.active}</strong></span>
           <span className="time-slim-kpi is-closed">✓ 已結案 <strong>{statusCounts.closed}</strong></span>
         </div>
-        <div className="time-slim-cmrnu" aria-label="期滿事件結果分布">
-          {(["C", "M", "R", "N", "U"] as const).map((code) => (
-            <span key={code}>{code} <b>{overview.outcomeCounts[code]}</b></span>
-          ))}
+        <div className="time-slim-right-tools">
+          <div className="time-slim-cmrnu" aria-label="期滿事件結果分布">
+            {(["C", "M", "R", "N", "U"] as const).map((code) => (
+              <span key={code}>{code} <b>{overview.outcomeCounts[code]}</b></span>
+            ))}
+          </div>
+          <button
+            className={`time-gemini-mini-pill${geminiApiKey.trim() ? " is-ready" : ""}${geminiSettingsOpen ? " is-open" : ""}`}
+            type="button"
+            title="設定本機 Gemini API Key 與模型版本"
+            onClick={() => setGeminiSettingsOpen((open) => !open)}
+          >
+            ✦ Gemini {geminiApiKey.trim() ? "已設定" : "未設定"}
+          </button>
         </div>
       </section>
 
