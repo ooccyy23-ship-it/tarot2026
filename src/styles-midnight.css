@@ -14004,3 +14004,34 @@ a.draw-mode-seg-btn {
   padding-top: 10px;
   border-top: 1px solid rgba(148, 174, 224, 0.14);
 }
+
+.records-slim-kpi-right {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.records-slim-expand-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.records-slim-expand-pill:hover {
+  border-color: rgba(230, 198, 132, 0.55);
+  background: rgba(230, 198, 132, 0.12);
+  color: #fde68a;
+}

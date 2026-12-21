@@ -785,11 +785,39 @@ export function TarotRecordsPage() {
             ) : null}
           </span>
         </div>
-        <span className="records-count-chip" aria-live="polite">
-          <strong>{filteredSummary.appearances} 張牌</strong>
-          <i aria-hidden="true">·</i>
-          <span>{filteredSummary.groups} 筆觀測</span>
-        </span>
+        <div className="records-slim-kpi-right">
+          <span className="records-count-chip" aria-live="polite">
+            <strong>{filteredSummary.appearances} 張牌</strong>
+            <i aria-hidden="true">·</i>
+            <span>{filteredSummary.groups} 筆觀測</span>
+          </span>
+          {groupedPageRecords.length > 0 ? (() => {
+            const allExpanded = groupedPageRecords.every(({ groupKey }) => expandedGroupIds.has(groupKey));
+            return (
+              <button
+                type="button"
+                className="records-slim-expand-pill"
+                onClick={() => {
+                  if (allExpanded) {
+                    setExpandedGroupIds((current) => {
+                      const next = new Set(current);
+                      groupedPageRecords.forEach(({ groupKey }) => next.delete(groupKey));
+                      return next;
+                    });
+                  } else {
+                    setExpandedGroupIds((current) => {
+                      const next = new Set(current);
+                      groupedPageRecords.forEach(({ groupKey }) => next.add(groupKey));
+                      return next;
+                    });
+                  }
+                }}
+              >
+                {allExpanded ? "▴ 收合全部" : "▾ 展開本頁全部"}
+              </button>
+            );
+          })() : null}
+        </div>
       </section>
 
       <section className="panel records-table-panel records-table-panel-compact" aria-label="已儲存紀錄列表">
@@ -982,34 +1010,6 @@ export function TarotRecordsPage() {
           />
         ) : (
           <div className="records-observation-list">
-            {groupedPageRecords.length > 0 ? (() => {
-              const allExpanded = groupedPageRecords.every(({ groupKey }) => expandedGroupIds.has(groupKey));
-              return (
-                <div className="records-list-collapse-bar">
-                  <button
-                    type="button"
-                    className="ghost-button compact-button"
-                    onClick={() => {
-                      if (allExpanded) {
-                        setExpandedGroupIds((current) => {
-                          const next = new Set(current);
-                          groupedPageRecords.forEach(({ groupKey }) => next.delete(groupKey));
-                          return next;
-                        });
-                      } else {
-                        setExpandedGroupIds((current) => {
-                          const next = new Set(current);
-                          groupedPageRecords.forEach(({ groupKey }) => next.add(groupKey));
-                          return next;
-                        });
-                      }
-                    }}
-                  >
-                    {allExpanded ? "▴ 收合本頁全部題組" : "▾ 展開本頁全部題組"}
-                  </button>
-                </div>
-              );
-            })() : null}
             {groupedPageRecords.map(({ groupKey, groupId, records: groupRecords }) => {
               const summary = groupRecords[0];
               const isOpenObservation = summary.recordType === "open_observation";
