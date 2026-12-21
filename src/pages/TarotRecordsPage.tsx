@@ -921,30 +921,23 @@ export function TarotRecordsPage() {
               <label><span>正逆位</span><select value={filters.orientation} onChange={(event) => updateFilter("orientation", event.target.value as TarotOrientation | "")}><option value="">全部方向</option><option value="upright">正位</option><option value="reversed">逆位</option></select></label>
               <label><span>牌類</span><select value={filters.arcanaType} onChange={(event) => updateFilter("arcanaType", event.target.value as TarotArcanaType | "")}><option value="">全部牌類</option><option value="major">大阿爾克那</option><option value="minor">小阿爾克那</option></select></label>
               <label><span>牌組</span><select value={filters.suit} onChange={(event) => updateFilter("suit", event.target.value as TarotSuit | "")}><option value="">全部牌組</option><option value="cups">聖杯</option><option value="swords">寶劍</option><option value="wands">權杖</option><option value="pentacles">星幣</option></select></label>
-
-              {availableRoleTags.length > 0 ? (
-                <div className="records-role-filter-bar records-role-in-drawer" role="group" aria-label="依題目角色標籤篩選">
-                  <span className="records-role-filter-label">角色標籤</span>
-                  <button
-                    type="button"
-                    className={`records-role-filter-pill${selectedRoleTag === "" ? " is-active" : ""}`}
-                    onClick={() => { setSelectedRoleTag(""); setPage(1); }}
-                  >
-                    全部
-                  </button>
+              <label>
+                <span>角色標籤</span>
+                <select
+                  value={selectedRoleTag}
+                  onChange={(event) => {
+                    setSelectedRoleTag(event.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">全部角色</option>
                   {availableRoleTags.map((item) => (
-                    <button
-                      type="button"
-                      key={item.tag}
-                      className={`records-role-filter-pill is-${item.tone}${selectedRoleTag === item.tag ? " is-active" : ""}`}
-                      onClick={() => { setSelectedRoleTag((current) => current === item.tag ? "" : item.tag); setPage(1); }}
-                    >
-                      <span>{item.subtitle ? `${item.tag} ${item.subtitle}` : item.tag}</span>
-                      <em>{item.count}</em>
-                    </button>
+                    <option key={item.tag} value={item.tag}>
+                      {item.subtitle ? `${item.tag} ${item.subtitle}` : item.tag} ({item.count})
+                    </option>
                   ))}
-                </div>
-              ) : null}
+                </select>
+              </label>
 
               <div className="records-advanced-drawer-foot">
                 <button className="ghost-button compact-button" type="button" onClick={() => setFiltersOpen(false)}>收合進階篩選</button>
