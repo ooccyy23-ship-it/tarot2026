@@ -130,7 +130,7 @@ export function TimeAnalysisImportPanel() {
         </div>
       ) : null}
 
-      <div className="time-import-header">
+      <div className="time-import-heading">
         <div>
           <p className="eyebrow">T Model · Time Window Import</p>
           <h2>T 模型時間塔羅紀錄匯入</h2>
@@ -157,8 +157,8 @@ export function TimeAnalysisImportPanel() {
       </div>
 
       {drawPrefill ? (
-        <div className="time-prefill-banner" role="status">
-          <div className="time-prefill-top">
+        <div className="time-prefill-bar" role="status">
+          <div className="time-prefill-bar-head">
             <div>
               <strong>✦ 已自動帶入剛抽出的 5 張牌（{drawPrefill.observationDate} {drawPrefill.drawTime}）</strong>
               <p>請選擇你的 T 模型時間架構，或直接在下方文字框微調日期區間與問題後儲存：</p>
@@ -188,7 +188,7 @@ export function TimeAnalysisImportPanel() {
       ) : null}
 
       <div className="time-import-grid">
-        <div className="time-import-input-col">
+        <div className="time-import-editor">
           <label className="time-import-label">
             <span>貼上 T 模型觀測文字（支援三牌陣／五牌陣、跨年省略年份與備用牌隔離，儲存後自動加入全站統計）</span>
             <textarea
