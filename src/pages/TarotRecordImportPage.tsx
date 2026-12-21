@@ -4,6 +4,8 @@ import { getCardSuitKey, TarotCardSuitMarker } from "../components/ui/TarotCardS
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { CoolingGovernanceBanner } from "../features/records/components/CoolingGovernanceBanner";
 import { ResearchDirectionSelector } from "../features/records/components/ResearchDirectionSelector";
+import { TimeAnalysisImportPanel } from "../features/timeAnalysis/components/TimeAnalysisImportPanel";
+import { loadTimeAnalysisPrefill } from "../features/timeAnalysis/storage/timeAnalysisDraftStorage";
 import { RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE } from "../features/answerCoverage/types/answerCoverage";
 import { evaluateCoolingGovernance } from "../features/records/logic/coolingGovernance";
 import { createTarotRecordFingerprint } from "../features/records/logic/tarotRecordFingerprint";
@@ -37,6 +39,12 @@ function uniqueIssues(issues: TarotRecordParseIssue[]): TarotRecordParseIssue[] 
 }
 
 export function TarotRecordImportPage() {
+  const [importTab, setImportTab] = useState<"standard" | "time">(() => {
+    if (window.location.hash.includes("mode=time") || loadTimeAnalysisPrefill()) {
+      return "time";
+    }
+    return "standard";
+  });
   const restored = useMemo(() => loadTarotImportDraft(), []);
   const [input, setInput] = useState(restored?.input ?? "");
   const [draft, setDraft] = useState<ParsedTarotGroupDraft | null>(restored?.group ?? null);
@@ -208,12 +216,41 @@ export function TarotRecordImportPage() {
       <div className="import-compact-topbar">
         <div className="import-compact-topbar-left">
           <h1>紀錄匯入</h1>
-          <span className="import-topbar-sub">支援三牌陣（3 題）與五牌陣（5 題），貼上後即時解析</span>
+          <div className="tree-mode-seg" role="tablist" aria-label="選擇匯入類型">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={importTab === "standard"}
+              className={importTab === "standard" ? "is-active" : ""}
+              onClick={() => setImportTab("standard")}
+            >
+              一般題組匯入（3／5 牌）
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={importTab === "time"}
+              className={importTab === "time" ? "is-active" : ""}
+              onClick={() => setImportTab("time")}
+            >
+              ◷ T 模型時間塔羅匯入
+            </button>
+          </div>
         </div>
-        <a className="secondary-button compact-button button-link" href="#/records">前往抽牌資料庫 →</a>
+        <a
+          className="secondary-button compact-button button-link"
+          href={importTab === "time" ? "#/time-analysis" : "#/records"}
+        >
+          {importTab === "time" ? "前往時間分析 →" : "前往抽牌資料庫 →"}
+        </a>
       </div>
-      {error ? <p className="status-message error" role="alert">{error}</p> : null}
-      {notice ? <p className="status-message success" role="status">{notice}</p> : null}
+
+      {importTab === "time" ? (
+        <TimeAnalysisImportPanel />
+      ) : (
+        <>
+          {error ? <p className="status-message error" role="alert">{error}</p> : null}
+          {notice ? <p className="status-message success" role="status">{notice}</p> : null}
 
       {savedGroupId ? (
         <section className="panel records-import-success" aria-live="polite">
@@ -442,6 +479,8 @@ export function TarotRecordImportPage() {
             )}
           </section>
         </div>
+      )}
+        </>
       )}
     </main>
   );
