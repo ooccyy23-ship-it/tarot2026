@@ -194,14 +194,47 @@ function toCloudPayload(record: TimeAnalysisRecord) {
   };
 }
 
-const TIME_ANALYSIS_CLOUD_CACHE_TTL_MS = 5 * 60 * 1000;
+const TIME_ANALYSIS_CLOUD_CACHE_TTL_MS = 30 * 60 * 1000;
 let cachedTimeCloudItems: TimeAnalysisRecord[] | null = null;
 let cachedTimeCloudUid = "";
 let cachedTimeCloudAtMs = 0;
 
+function timeSyncKey(uid: string): string {
+  return `tarot2026_time_analysis_synced_at_v1_${uid}`;
+}
+
+function readLastTimeCloudSyncMs(uid: string): number {
+  if (cachedTimeCloudUid === uid && cachedTimeCloudAtMs > 0) return cachedTimeCloudAtMs;
+  try {
+    const raw = window.localStorage?.getItem(timeSyncKey(uid));
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeLastTimeCloudSyncMs(uid: string, ts: number): void {
+  cachedTimeCloudUid = uid;
+  cachedTimeCloudAtMs = ts;
+  try {
+    window.localStorage?.setItem(timeSyncKey(uid), String(ts));
+  } catch {
+    // Ignore localStorage restrictions.
+  }
+}
+
 function invalidateTimeCloudCache(): void {
   cachedTimeCloudItems = null;
   cachedTimeCloudAtMs = 0;
+  const uid = getAuthorizedUid();
+  if (uid) {
+    try {
+      window.localStorage?.removeItem(timeSyncKey(uid));
+    } catch {
+      // Ignore.
+    }
+  }
 }
 
 export async function listTimeAnalyses(
@@ -217,14 +250,18 @@ export async function listTimeAnalyses(
 
   const uid = getAuthorizedUid();
   if (uid) {
-    const cacheValid =
+    const lastSyncMs = readLastTimeCloudSyncMs(uid);
+    const withinCooldown =
       !options?.force
-      && cachedTimeCloudItems !== null
-      && cachedTimeCloudUid === uid
-      && Date.now() - cachedTimeCloudAtMs < TIME_ANALYSIS_CLOUD_CACHE_TTL_MS;
+      && lastSyncMs > 0
+      && Date.now() - lastSyncMs < TIME_ANALYSIS_CLOUD_CACHE_TTL_MS;
 
-    if (cacheValid && cachedTimeCloudItems) {
+    if (withinCooldown && cachedTimeCloudItems !== null && cachedTimeCloudUid === uid) {
       cloudItems = cachedTimeCloudItems;
+      cloudStatus = "synced";
+    } else if (withinCooldown && localItems.length > 0) {
+      // Cross-refresh localStorage cooldown: reuse persisted local cache (0 Firestore reads)
+      cloudItems = localItems;
       cloudStatus = "synced";
     } else {
       try {
@@ -232,8 +269,10 @@ export async function listTimeAnalyses(
         const snapshot = await getDocs(collection(db, "users", uid, "timeAnalyses"));
         cloudItems = snapshot.docs.map((item) => fromCloudDoc(item.data(), item.id));
         cachedTimeCloudItems = cloudItems;
-        cachedTimeCloudUid = uid;
-        cachedTimeCloudAtMs = Date.now();
+        writeLastTimeCloudSyncMs(uid, Date.now());
+        if (cloudItems.length > 0) {
+          saveLocalCache(cloudItems);
+        }
         cloudStatus = "synced";
       } catch (reason) {
         cloudStatus = isPermissionDenied(reason) ? "rules_required" : "unavailable";

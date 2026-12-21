@@ -303,7 +303,14 @@ export async function commitAnswerCoverageTransactional(input: {
 
     if (txResult.status === "committed") {
       const localItems = listAnswerCoverageAssessments();
-      replaceLocalAnswerCoverageFromCloudMerge([...localItems, txResult.assessment]);
+      const merged = [...localItems, txResult.assessment];
+      replaceLocalAnswerCoverageFromCloudMerge(merged);
+      if (!input.dbOverride) {
+        writeAcSyncMeta(uid, {
+          lastSyncedAtMs: Date.now(),
+          maxCreatedAtIso: computeMaxAcCreatedAtIso(merged, readAcSyncMeta(uid)?.maxCreatedAtIso ?? ""),
+        });
+      }
     }
     return txResult;
   } catch (reason) {
@@ -393,30 +400,62 @@ export async function pushAnswerCoverageAssessmentToCloud(
   }
 }
 
-const AC_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
-const AC_SYNC_SESSION_KEY = "tarot2026_ac_cloud_synced_at_v1";
+export const AC_SYNC_COOLDOWN_MS = 30 * 60 * 1000;
+const AC_CLOCK_SKEW_BUFFER_MS = 60 * 1000;
+
+export type AcSyncMeta = {
+  lastSyncedAtMs: number;
+  maxCreatedAtIso: string;
+};
 
 let inFlightSync: Promise<AcCloudSyncStatus> | null = null;
-let lastSuccessfulSyncAtMs = 0;
 
-function readLastAcSyncMs(): number {
-  if (lastSuccessfulSyncAtMs > 0) return lastSuccessfulSyncAtMs;
+function acSyncMetaKey(uid: string): string {
+  return `tarot2026_ac_cloud_sync_meta_v2_${uid}`;
+}
+
+export function readAcSyncMeta(uid: string): AcSyncMeta | null {
   try {
-    const raw = window.sessionStorage?.getItem(AC_SYNC_SESSION_KEY);
-    const parsed = raw ? Number(raw) : 0;
-    return Number.isFinite(parsed) ? parsed : 0;
+    const raw = window.localStorage?.getItem(acSyncMetaKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AcSyncMeta>;
+    if (typeof parsed.lastSyncedAtMs !== "number" || typeof parsed.maxCreatedAtIso !== "string") {
+      return null;
+    }
+    return {
+      lastSyncedAtMs: parsed.lastSyncedAtMs,
+      maxCreatedAtIso: parsed.maxCreatedAtIso,
+    };
   } catch {
-    return 0;
+    return null;
   }
 }
 
-function writeLastAcSyncMs(ts: number): void {
-  lastSuccessfulSyncAtMs = ts;
+function writeAcSyncMeta(uid: string, meta: AcSyncMeta): void {
   try {
-    window.sessionStorage?.setItem(AC_SYNC_SESSION_KEY, String(ts));
+    window.localStorage?.setItem(acSyncMetaKey(uid), JSON.stringify(meta));
   } catch {
-    // Ignore sessionStorage restrictions.
+    // Ignore localStorage restrictions.
   }
+}
+
+function computeMaxAcCreatedAtIso(
+  items: ReadonlyArray<AnswerCoverageAssessment>,
+  fallback = "",
+): string {
+  let maxIso = fallback;
+  for (const item of items) {
+    if (typeof item.createdAt === "string" && item.createdAt > maxIso) {
+      maxIso = item.createdAt;
+    }
+  }
+  return maxIso;
+}
+
+function subtractClockSkew(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  return new Date(Math.max(0, ms - AC_CLOCK_SKEW_BUFFER_MS)).toISOString();
 }
 
 export async function syncAnswerCoverageWithCloud(
@@ -428,25 +467,48 @@ export async function syncAnswerCoverageWithCloud(
   const uid = getAuthorizedUid();
   if (!uid) return { status: "unavailable", message: "尚未登入授權帳號。" };
 
-  // Within 5-minute cooldown in the same session, reuse local merged cache to avoid burning Firestore free-tier reads.
-  if (!dbOverride && !options?.force) {
-    const lastMs = readLastAcSyncMs();
-    const localItems = listAnswerCoverageAssessments();
-    if (lastMs > 0 && localItems.length > 0 && Date.now() - lastMs < AC_SYNC_COOLDOWN_MS) {
-      return {
-        status: "synced",
-        pulled: 0,
-        pushed: 0,
-        total: localItems.length,
-      };
-    }
+  const localItemsBefore = listAnswerCoverageAssessments();
+  const prevMeta = !dbOverride ? readAcSyncMeta(uid) : null;
+
+  // OPT-02: Cross-tab / PWA-restart 30-min cooldown stored in localStorage (0 Reads)
+  if (
+    !dbOverride
+    && !options?.force
+    && prevMeta
+    && localItemsBefore.length > 0
+    && Date.now() - prevMeta.lastSyncedAtMs < AC_SYNC_COOLDOWN_MS
+  ) {
+    return {
+      status: "synced",
+      pulled: 0,
+      pushed: 0,
+      total: localItemsBefore.length,
+    };
   }
 
   const task = (async (): Promise<AcCloudSyncStatus> => {
     try {
       const db = dbOverride ?? getFirestoreDatabase();
       const colRef = collection(db, "users", uid, "answerCoverageAssessments");
-      const snap = await getDocs(colRef);
+
+      let snap;
+      const canIncremental =
+        !options?.force
+        && Boolean(prevMeta?.maxCreatedAtIso)
+        && localItemsBefore.length > 0;
+
+      if (canIncremental && prevMeta) {
+        try {
+          const sinceIso = subtractClockSkew(prevMeta.maxCreatedAtIso);
+          snap = await getDocs(query(colRef, where("createdAt", ">", sinceIso)));
+        } catch {
+          // Safe fallback to full collection read on any incremental query issue
+          snap = await getDocs(colRef);
+        }
+      } else {
+        snap = await getDocs(colRef);
+      }
+
       const cloudItems: AnswerCoverageAssessment[] = [];
       snap.forEach((docSnap) => {
         const data = docSnap.data();
@@ -456,26 +518,23 @@ export async function syncAnswerCoverageWithCloud(
       });
 
       const localItems = listAnswerCoverageAssessments();
-      const { merged, localOnlyToPush, addedFromCloud } = mergeAnswerCoverageAssessments(localItems, cloudItems);
+      const { merged, addedFromCloud } = mergeAnswerCoverageAssessments(localItems, cloudItems);
 
       if (addedFromCloud > 0 || merged.length !== localItems.length) {
         replaceLocalAnswerCoverageFromCloudMerge(merged);
       }
 
-      let pushed = 0;
-      for (const item of localOnlyToPush) {
-        const ok = await pushAnswerCoverageAssessmentToCloud(item, db);
-        if (ok) pushed += 1;
-      }
-
       if (!dbOverride) {
-        writeLastAcSyncMs(Date.now());
+        writeAcSyncMeta(uid, {
+          lastSyncedAtMs: Date.now(),
+          maxCreatedAtIso: computeMaxAcCreatedAtIso(merged, prevMeta?.maxCreatedAtIso ?? ""),
+        });
       }
 
       return {
         status: "synced",
         pulled: addedFromCloud,
-        pushed,
+        pushed: 0,
         total: merged.length,
       };
     } catch (reason) {

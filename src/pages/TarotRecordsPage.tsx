@@ -102,6 +102,7 @@ export function TarotRecordsPage() {
   const [loadingRecords, setLoadingRecords] = useState(true);
   const [exportingBackup, setExportingBackup] = useState(false);
   const [exportingSelectedJson, setExportingSelectedJson] = useState(false);
+  const [syncingCloud, setSyncingCloud] = useState(false);
   const [backupReminderState, setBackupReminderState] = useState(() => loadBackupReminderState());
   const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
   const [busyRecordId, setBusyRecordId] = useState("");
@@ -407,6 +408,36 @@ export function TarotRecordsPage() {
     writeTarotRecordViewState({ filters, page: paginated.page, pageSize, sortDirection, scrollY: window.scrollY, restoreOnReturn: true });
   };
 
+  const handleManualCloudSync = async () => {
+    if (syncingCloud) return;
+    setSyncingCloud(true);
+    setError("");
+    setNotice("");
+    try {
+      const [freshRecords, acSync] = await Promise.all([
+        getTarotRecordService().listRecords({ forceRefresh: true }),
+        import("../features/answerCoverage/storage/answerCoverageCloudSync").then((m) =>
+          m.syncAnswerCoverageWithCloud(undefined, { force: true }),
+        ),
+        import("../features/selfReflection/storage/selfReflectionCloudSync").then((m) =>
+          m.syncSelfReflectionsWithCloud(undefined, { force: true }),
+        ),
+        listTimeAnalyses(undefined, { force: true }),
+      ]);
+      setRawRecords(freshRecords);
+      setAcAssessments(listAnswerCoverageAssessments());
+      if (acSync.status === "unavailable") {
+        setError(acSync.message);
+      } else {
+        setNotice(`已完成雲端同步：主庫 ${freshRecords.length} 筆牌卡、AC 評估 ${acSync.status === "synced" ? acSync.total : listAnswerCoverageAssessments().length} 筆。`);
+      }
+    } catch (reason) {
+      setError(tarotRecordStorageErrorMessage(reason));
+    } finally {
+      setSyncingCloud(false);
+    }
+  };
+
   const exportFullBackup = async () => {
     if (exportingBackup || exportingSelectedJson) return;
     setExportingBackup(true);
@@ -415,9 +446,9 @@ export function TarotRecordsPage() {
       const service = getTarotRecordService();
       const [allGroups, allRecords, cloudFetch, archiveSettingsResult] = await Promise.all([
         service.listGroups(),
-        service.listRecords({ forceRefresh: true }),
+        service.listRecords(),
         fetchCloudRngAuditSummary(),
-        fetchArchiveSettings({ force: true }).catch(() => ({
+        fetchArchiveSettings().catch(() => ({
           settings: archive.settings,
           cloudStatus: archive.cloudStatus,
         })),
@@ -627,6 +658,15 @@ export function TarotRecordsPage() {
                 variant="header"
               />
             ) : null}
+            <button
+              className="secondary-button records-header-compact-btn"
+              type="button"
+              disabled={syncingCloud}
+              onClick={() => void handleManualCloudSync()}
+              title="手動向雲端強制拉取跨裝置最新牌卡、AC 評估與時間分析"
+            >
+              {syncingCloud ? "同步中…" : "↻ 同步雲端"}
+            </button>
             <button
               className="secondary-button records-header-compact-btn"
               type="button"

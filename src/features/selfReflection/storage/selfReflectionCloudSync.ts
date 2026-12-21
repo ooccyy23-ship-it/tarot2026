@@ -10,6 +10,10 @@ import { getFirebaseAuth } from "../../../lib/firebase";
 import { getFirestoreDatabase } from "../../../lib/firestore";
 import type { SelfReflectionSupplement } from "../types/selfReflection";
 import {
+  FIRESTORE_QUOTA_EXCEEDED_MESSAGE,
+  isQuotaExceededError,
+} from "../../answerCoverage/storage/answerCoverageCloudSync";
+import {
   listSelfReflectionSupplements,
   replaceLocalSelfReflectionsFromCloudMerge,
 } from "./selfReflectionStorage";
@@ -133,17 +137,56 @@ export async function pushSelfReflectionSupplementToCloud(
   }
 }
 
+export const SELF_REFLECTION_SYNC_COOLDOWN_MS = 30 * 60 * 1000;
+
 let inFlightSync: Promise<SelfReflectionCloudSyncStatus> | null = null;
+
+function selfReflectionSyncKey(uid: string): string {
+  return `tarot2026_self_reflection_synced_at_v1_${uid}`;
+}
+
+function readLastSelfReflectionSyncMs(uid: string): number {
+  try {
+    const raw = window.localStorage?.getItem(selfReflectionSyncKey(uid));
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeLastSelfReflectionSyncMs(uid: string, ts: number): void {
+  try {
+    window.localStorage?.setItem(selfReflectionSyncKey(uid), String(ts));
+  } catch {
+    // Ignore localStorage restrictions.
+  }
+}
 
 export async function syncSelfReflectionsWithCloud(
   dbOverride?: Firestore,
+  options?: { force?: boolean },
 ): Promise<SelfReflectionCloudSyncStatus> {
   if (inFlightSync) return inFlightSync;
 
-  const task = (async (): Promise<SelfReflectionCloudSyncStatus> => {
-    const uid = getAuthorizedUid();
-    if (!uid) return { status: "unavailable", message: "尚未登入授權帳號。" };
+  const uid = getAuthorizedUid();
+  if (!uid) return { status: "unavailable", message: "尚未登入授權帳號。" };
 
+  // OPT-03: 30-min localStorage cooldown to avoid full collection scan on every login/refresh
+  if (!dbOverride && !options?.force) {
+    const lastMs = readLastSelfReflectionSyncMs(uid);
+    const localItems = listSelfReflectionSupplements();
+    if (lastMs > 0 && Date.now() - lastMs < SELF_REFLECTION_SYNC_COOLDOWN_MS) {
+      return {
+        status: "synced",
+        pulled: 0,
+        pushed: 0,
+        total: localItems.length,
+      };
+    }
+  }
+
+  const task = (async (): Promise<SelfReflectionCloudSyncStatus> => {
     try {
       const db = dbOverride ?? getFirestoreDatabase();
       const colRef = collection(db, "users", uid, "selfReflectionSupplements");
@@ -169,6 +212,10 @@ export async function syncSelfReflectionsWithCloud(
         if (ok) pushed += 1;
       }
 
+      if (!dbOverride) {
+        writeLastSelfReflectionSyncMs(uid, Date.now());
+      }
+
       return {
         status: "synced",
         pulled: addedFromCloud,
@@ -178,6 +225,9 @@ export async function syncSelfReflectionsWithCloud(
     } catch (reason) {
       if (isPermissionDeniedError(reason)) {
         return { status: "rules_required" };
+      }
+      if (isQuotaExceededError(reason)) {
+        return { status: "unavailable", message: FIRESTORE_QUOTA_EXCEEDED_MESSAGE };
       }
       return {
         status: "unavailable",

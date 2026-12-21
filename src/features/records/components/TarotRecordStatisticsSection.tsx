@@ -109,9 +109,9 @@ export function TarotRecordStatisticsSection({ records }: { records: ParsedTarot
       const service = getTarotRecordService();
       const [allGroups, allRecords, cloudFetch, archiveSettingsResult] = await Promise.all([
         service.listGroups(),
-        service.listRecords({ forceRefresh: true }),
+        service.listRecords(),
         fetchCloudRngAuditSummary(),
-        fetchArchiveSettings({ force: true }).catch(() => ({
+        fetchArchiveSettings().catch(() => ({
           settings: createDefaultArchiveSettings(),
           cloudStatus: "unavailable" as const,
         })),

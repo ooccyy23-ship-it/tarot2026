@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getCountFromServer,
   getDocFromServer,
   getDocsFromCache,
   getDocsFromServer,
@@ -283,6 +284,26 @@ export class TarotRecordRepository {
       orderBy("observationDateTime", "desc"),
     ));
     return snapshot.docs.map((item) => toRecord(item.data(), item.id));
+  }
+
+  /** OPT-01: Incremental server fetch for records updated after `sinceIso` (single-field index). */
+  async listRecordsUpdatedSince(sinceIso: string): Promise<ParsedTarotRecord[]> {
+    const sinceDate = new Date(sinceIso);
+    if (Number.isNaN(sinceDate.getTime())) {
+      return this.listRecords();
+    }
+    const snapshot = await getDocsFromServer(query(
+      collection(this.database, RECORD_COLLECTION),
+      where("updatedAt", ">", Timestamp.fromDate(sinceDate)),
+      orderBy("updatedAt", "asc"),
+    ));
+    return snapshot.docs.map((item) => toRecord(item.data(), item.id));
+  }
+
+  /** OPT-01: Lightweight server count (~1 Read per 1,000 docs) to detect cross-device deletes. */
+  async countRecordsOnServer(): Promise<number> {
+    const snapshot = await getCountFromServer(collection(this.database, RECORD_COLLECTION));
+    return snapshot.data().count;
   }
 
   async listRecordsByGroup(groupId: string): Promise<ParsedTarotRecord[]> {
