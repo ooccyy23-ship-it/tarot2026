@@ -14055,3 +14055,292 @@ a.draw-mode-seg-btn {
   background: rgba(230, 198, 132, 0.12);
   color: #fde68a;
 }
+
+/* ==========================================================================
+   FIVE-CARD DRAW V5 — PLAN C CENTERED FOCUS ALTAR + 4-ELEMENT COMPASS
+   ========================================================================== */
+.five-c-module {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.five-c-stepbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+}
+
+.five-c-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.five-c-step.is-active {
+  color: #fef08a;
+  background: rgba(230, 198, 132, 0.16);
+  border-color: rgba(230, 198, 132, 0.52);
+  font-weight: 700;
+}
+
+.five-c-step.is-done {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(110, 231, 183, 0.4);
+}
+
+.five-c-step-arrow {
+  color: rgba(148, 163, 184, 0.45);
+  font-size: 0.78rem;
+}
+
+.five-c-altar {
+  max-width: 920px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+
+.five-c-altar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.five-c-top-right {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.five-c-dir-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.five-c-dir-pill:hover,
+.five-c-dir-pill.is-open {
+  border-color: rgba(230, 198, 132, 0.55);
+  color: #fde68a;
+  background: rgba(230, 198, 132, 0.12);
+}
+
+.five-c-dir-pill.is-set {
+  border-color: rgba(230, 198, 132, 0.55);
+  background: rgba(230, 198, 132, 0.16);
+  color: #fef08a;
+}
+
+.five-c-stage-box {
+  padding: 26px 24px;
+}
+
+.five-c-setup-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.five-c-setup-head h3 {
+  margin: 4px 0 0;
+  font-size: 1.24rem;
+  font-family: "Noto Serif TC", Georgia, serif;
+  color: #f8fafc;
+}
+
+.five-c-inputs-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  text-align: left;
+}
+
+.five-c-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.five-c-field span {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.five-c-field input,
+.five-c-field select {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(10, 16, 30, 0.9);
+  color: #f8fafc;
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+
+.five-c-field input:focus,
+.five-c-field select:focus {
+  outline: none;
+  border-color: rgba(230, 198, 132, 0.65);
+}
+
+.five-c-time-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.five-c-time-inline input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.five-c-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.five-c-main-cta {
+  min-width: 220px;
+}
+
+.five-c-sec-cta {
+  height: 44px;
+  padding: 0 18px;
+}
+
+.five-c-dir-drawer {
+  padding-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+/* State 2: 5-Sequence Progress Strip + 4-Element Compass Stage */
+.five-c-seq-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.five-c-seq-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: rgba(10, 16, 30, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  text-align: center;
+}
+
+.five-c-seq-pill span {
+  font-size: 0.68rem;
+  color: #94a3b8;
+}
+
+.five-c-seq-pill strong {
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+}
+
+.five-c-seq-pill small {
+  font-size: 0.68rem;
+  color: #64748b;
+}
+
+.five-c-seq-pill.is-now {
+  border-color: rgba(230, 198, 132, 0.65);
+  background: rgba(230, 198, 132, 0.14);
+  box-shadow: 0 0 14px rgba(230, 198, 132, 0.18);
+}
+
+.five-c-seq-pill.is-now strong,
+.five-c-seq-pill.is-now small {
+  color: #fde68a;
+}
+
+.five-c-seq-pill.is-done {
+  border-color: rgba(110, 231, 183, 0.5);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.five-c-seq-pill.is-done strong,
+.five-c-seq-pill.is-done small {
+  color: #6ee7b7;
+}
+
+.five-c-coin-stage {
+  padding: 22px 24px;
+}
+
+.five-c-blind-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+@media (max-width: 760px) {
+  .five-c-altar {
+    padding: 14px;
+  }
+
+  .five-c-inputs-row {
+    grid-template-columns: 1fr;
+  }
+
+  .five-c-seq-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .five-c-seq-pill {
+    padding: 6px 3px;
+  }
+
+  .five-c-seq-pill strong {
+    font-size: 0.8rem;
+  }
+}

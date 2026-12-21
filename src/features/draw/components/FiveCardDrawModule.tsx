@@ -1,18 +1,29 @@
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faLock } from "@fortawesome/free-solid-svg-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CoinFlipCard } from "../../../components/CoinFlipCard";
-import { DrawSettings } from "../../../components/DrawSettings";
+import { DrawFormulaDropdown } from "../../../components/DrawFormulaDropdown";
 import { FinalResults } from "../../../components/FinalResults";
-import { SequenceResults } from "../../../components/SequenceResults";
 import { StatusMessage } from "../../../components/StatusMessage";
+import { TarotElementIcon } from "../../../components/ui/TarotCardSuitMarker";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
 import { DEFAULT_DRAW_FORMULA_MODE, generateSequencesByMode, padTwoDigits } from "../../../logic/generateSequences";
 import { validateSequences } from "../../../logic/validateSequences";
-import { formatLocalDateKey, getSystemWeekday, getWeekdayFromDateKey, getWeekdayLabel, parseLocalDateKey } from "../../../logic/weekday";
-import type { DrawCard, DrawFormulaMode, DrawResult, ObservationQuestion, OrientationResult, SequenceResult, ValidationIssue, WeekdayKey } from "../../../types/tarot";
-
-
+import {
+  formatLocalDateKey,
+  getSystemWeekday,
+  getWeekdayFromDateKey,
+  getWeekdayLabel,
+  parseLocalDateKey,
+  weekdayOptions,
+} from "../../../logic/weekday";
+import type {
+  DrawCard,
+  DrawFormulaMode,
+  DrawResult,
+  ObservationQuestion,
+  OrientationResult,
+  SequenceResult,
+  ValidationIssue,
+  WeekdayKey,
+} from "../../../types/tarot";
 import { buildCopyText, buildDrawCards, buildDrawResult, formatTimeInput, parseTimeInput } from "../logic/drawFlow";
 import { CompletedDrawSummary } from "./CompletedDrawSummary";
 import { useOnlineStatus } from "../../../hooks/useOnlineStatus";
@@ -31,6 +42,7 @@ import { requestGeminiOpenObservationNote } from "../../records/logic/geminiOpen
 import { tarotRecordStorageErrorMessage } from "../../records/storage/tarotRecordError";
 import { loadGeminiApiKey, loadGeminiModel, saveGeminiApiKey } from "../../timeAnalysis/logic/geminiTimeAnalysis";
 import { ResearchDirectionSelector } from "../../records/components/ResearchDirectionSelector";
+import { RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE } from "../../answerCoverage/types/answerCoverage";
 import type {
   TarotResearchDirectionCode,
   TarotResearchDirectionCodingSource,
@@ -49,6 +61,35 @@ type Props = {
   draftQuestionGroupId?: string;
   draftQuestionGroupName?: string;
 };
+
+/** Art Deco corner accents + faint celestial orbit rings (matching SingleCardDrawModule) */
+function FiveAltarOrnamentLayer({ accent = "gold" }: { accent?: "gold" | "emerald" }) {
+  return (
+    <div className={`single-stage-ornaments is-${accent}`} aria-hidden="true">
+      <span className="single-stage-corner tl" />
+      <span className="single-stage-corner tr" />
+      <span className="single-stage-corner bl" />
+      <span className="single-stage-corner br" />
+      <svg className="single-stage-celestial-bg" viewBox="0 0 220 220" fill="none">
+        <circle cx="110" cy="110" r="92" stroke="#e5c158" strokeWidth="0.9" strokeDasharray="3 6" />
+        <circle
+          cx="110"
+          cy="110"
+          r="68"
+          stroke={accent === "emerald" ? "#34d399" : "#e5c158"}
+          strokeWidth="0.7"
+          opacity={accent === "emerald" ? "0.55" : "0.65"}
+        />
+        <line x1="110" y1="10" x2="110" y2="210" stroke="#e5c158" strokeWidth="0.5" opacity="0.35" />
+        <line x1="10" y1="110" x2="210" y2="110" stroke="#e5c158" strokeWidth="0.5" opacity="0.35" />
+        <path
+          d="M110 24L112 31L119 33L112 35L110 42L108 35L101 33L108 31Z"
+          fill={accent === "emerald" ? "#6ee7b7" : "#e5c158"}
+        />
+      </svg>
+    </div>
+  );
+}
 
 export function FiveCardDrawModule({
   fixedTime,
@@ -80,9 +121,7 @@ export function FiveCardDrawModule({
   const [observationDate, setObservationDate] = useState<Date | null>(null);
   const [completionSaving, setCompletionSaving] = useState(false);
   const [completionError, setCompletionError] = useState<string | null>(null);
-  const [settingsCollapsed, setSettingsCollapsed] = useState(false);
-  const [sequenceCollapsed, setSequenceCollapsed] = useState(false);
-  const [coinCollapsed, setCoinCollapsed] = useState(false);
+  const [directionDrawerOpen, setDirectionDrawerOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [operationStatus, setOperationStatus] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -102,12 +141,7 @@ export function FiveCardDrawModule({
   const completionAttempted = useRef(false);
   const pendingCompletion = useRef<DrawResult | null>(null);
   const timeInputRef = useRef<HTMLInputElement | null>(null);
-  const sequencePanelRef = useRef<HTMLDivElement | null>(null);
-  const coinPanelRef = useRef<HTMLElement | null>(null);
-  const finalResultsRef = useRef<HTMLDivElement | null>(null);
-  const coinButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const previousLockedCount = useRef(0);
-  const guideToCoins = useRef(false);
+  const flipStopRef = useRef<(index: number) => void>(() => {});
   const successTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -119,7 +153,14 @@ export function FiveCardDrawModule({
   const lockedCount = cards.filter((card) => card.orientationResult?.locked).length;
   const drawInProgress = Boolean(timeInput || sequenceResult || cards.length > 0 || activeFlipIndex !== null)
     && (!allCoinsCompleted || Boolean(onComplete && !completionSent.current));
-  const showDebugPanel = import.meta.env.DEV;
+  const isFairMode = formulaMode === "fair_datetime";
+
+  // 3-State Phase: 1 = Setup, 2 = Blind 5-Coin 4-Element Compass, 3 = Revealed
+  const phase: 1 | 2 | 3 = allCoinsCompleted
+    ? 3
+    : sequenceResult && validationIssues.length === 0 && cards.length === 5
+      ? 2
+      : 1;
 
   useEffect(() => {
     if (!isActive || recoveryResolved || completedResult) return;
@@ -175,7 +216,7 @@ export function FiveCardDrawModule({
     } catch (reason) {
       setDraftError(reason instanceof Error ? `未完成抽牌暫存失敗：${reason.message}` : "未完成抽牌暫存失敗。");
     }
-  }, [allCoinsCompleted, cards, draftContextId, draftQuestionGroupId, draftQuestionGroupName, embedded, isActive, lockedCount, observationDate, onComplete, primaryResearchDirection, recoveryResolved, researchDirectionCodingSource, secondaryResearchDirections, sequenceResult, timeInput, validationIssues, weekday]);
+  }, [allCoinsCompleted, cards, draftContextId, draftQuestionGroupId, draftQuestionGroupName, drawDateKey, embedded, formulaMode, isActive, lockedCount, observationDate, onComplete, primaryResearchDirection, recoveryResolved, researchDirectionCodingSource, secondaryResearchDirections, sequenceResult, timeInput, validationIssues, weekday]);
 
   useEffect(() => {
     if (allCoinsCompleted && !onComplete) clearDraftDraw(draftContextId);
@@ -219,43 +260,6 @@ export function FiveCardDrawModule({
     };
   }, [drawInProgress, isActive]);
 
-  useEffect(() => {
-    if (isActive && !embedded && !sequenceResult) {
-      window.requestAnimationFrame(() => timeInputRef.current?.focus());
-    }
-  }, [embedded, isActive, sequenceResult]);
-
-  useEffect(() => {
-    if (!guideToCoins.current || cards.length !== 5 || validationIssues.length > 0) return;
-    guideToCoins.current = false;
-    window.requestAnimationFrame(() => {
-      coinPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      window.setTimeout(() => coinButtonRefs.current[0]?.focus({ preventScroll: true }), 350);
-    });
-  }, [cards.length, validationIssues.length]);
-
-  useEffect(() => {
-    if (lockedCount <= previousLockedCount.current) {
-      previousLockedCount.current = lockedCount;
-      return;
-    }
-    previousLockedCount.current = lockedCount;
-    if (lockedCount < 5) {
-      showTemporarySuccess(`第 ${lockedCount} 張正逆位判定完成，已解鎖第 ${lockedCount + 1} 張。`);
-      window.requestAnimationFrame(() => {
-        const nextButton = coinButtonRefs.current[lockedCount];
-        nextButton?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-        window.setTimeout(() => nextButton?.focus({ preventScroll: true }), 250);
-      });
-      return;
-    }
-    setCoinCollapsed(true);
-    showTemporarySuccess("五張正逆位判定已完成，最終牌組結果已產生。");
-    window.requestAnimationFrame(() => {
-      finalResultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }, [lockedCount, showTemporarySuccess]);
-
   const persistCompletion = useCallback(async (result: DrawResult) => {
     if (!onComplete || completionSaving || completionSent.current) return;
     setCompletionError(null);
@@ -294,6 +298,36 @@ export function FiveCardDrawModule({
     void persistCompletion(result);
   }, [allCoinsCompleted, cards, onComplete, persistCompletion, questions, sequenceResult, timeInput, weekday]);
 
+  const handleStopFlip = useCallback((index: number) => {
+    const startedAt = flipStarts[index];
+    const targetCard = cards[index];
+    if (!startedAt || !targetCard) {
+      setActiveFlipIndex(null);
+      return;
+    }
+    const wasLocked = Boolean(targetCard.orientationResult?.locked);
+    const nextOrientation = finalizeCoinFlip(startedAt, targetCard.orientationResult as OrientationResult | null);
+    if (!wasLocked) {
+      const entry = recordRngAuditEvent({ mode: "five", position: index + 1, result: nextOrientation });
+      void import("../storage/rngAuditCloudSync").then((module) => module.queueAndSyncRngAuditEntry(entry));
+    }
+    setCards((currentCards) => currentCards.map((card, currentIndex) => {
+      if (currentIndex !== index || card.orientationResult?.locked) return card;
+      return { ...card, orientationResult: nextOrientation };
+    }));
+    setActiveFlipIndex(null);
+  }, [cards, flipStarts]);
+
+  flipStopRef.current = handleStopFlip;
+
+  // 900ms ceremonial 4-element diamond compass spin (matching SingleCardDrawModule)
+  useEffect(() => {
+    if (activeFlipIndex === null) return;
+    const idx = activeFlipIndex;
+    const timer = window.setTimeout(() => flipStopRef.current(idx), 900);
+    return () => window.clearTimeout(timer);
+  }, [activeFlipIndex]);
+
   if (completedResult) return <CompletedDrawSummary result={completedResult} questions={questions} />;
 
   const resetDrawState = () => {
@@ -310,46 +344,31 @@ export function FiveCardDrawModule({
     setOpenObservationSavedGroupId(null);
     setOpenObservationSavedCode(null);
     setOpenObservationError(null);
-    setSettingsCollapsed(false);
-    setSequenceCollapsed(false);
-    setCoinCollapsed(false);
     setSuccessMessage(null);
     setPrimaryResearchDirection(null);
     setSecondaryResearchDirections([]);
     setResearchDirectionCodingSource(null);
-    previousLockedCount.current = 0;
-    guideToCoins.current = false;
+    setDirectionDrawerOpen(false);
     completionSent.current = false;
     completionAttempted.current = false;
     pendingCompletion.current = null;
   };
 
-  const confirmRecalculateIfNeeded = (): boolean => {
-    if (sequenceResult || cards.length > 0 || activeFlipIndex !== null) {
-      return window.confirm("重新計算將清除目前的序號與正逆位操作，是否繼續？");
-    }
-    return true;
-  };
-
-  const handleCalculate = async () => {
-    if (activeFlipIndex !== null || completionSaving || operationStatus || !confirmRecalculateIfNeeded()) return;
-    const parsedTime = parseTimeInput(timeInput);
+  const runCalculation = async (targetDateKey: string, targetTime: string, targetWeekday: WeekdayKey) => {
+    if (activeFlipIndex !== null || completionSaving || operationStatus) return;
+    const parsedTime = parseTimeInput(targetTime);
     if (!parsedTime) {
-      setFormError("請輸入有效時間，格式需為 HH:MM，且小時 00～23、分鐘 00～59。");
-      resetDrawState();
+      setFormError("請輸入有效時間，格式需為 HH:MM（例如 09:55），且小時 00～23、分鐘 00～59。");
+      return;
+    }
+    if (formulaMode === "fair_datetime" && !parseLocalDateKey(targetDateKey)) {
+      setFormError("請選擇有效的抽牌日期。");
       return;
     }
     setOperationStatus("正在計算五序號…");
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-    if (formulaMode === "fair_datetime" && !parseLocalDateKey(drawDateKey)) {
-      setFormError("請選擇有效的抽牌日期。");
-      resetDrawState();
-      return;
-    }
-    const nextSequenceResult = generateSequencesByMode(formulaMode, parsedTime.hour, parsedTime.minute, drawDateKey);
+    const nextSequenceResult = generateSequencesByMode(formulaMode, parsedTime.hour, parsedTime.minute, targetDateKey);
     const nextValidationIssues = validateSequences(nextSequenceResult);
-    setOperationStatus(nextValidationIssues.length > 0 ? null : "正在產生牌卡…");
-    if (nextValidationIssues.length === 0) await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     setFormError(null);
     setSequenceResult(nextSequenceResult);
     setValidationIssues(nextValidationIssues);
@@ -358,21 +377,38 @@ export function FiveCardDrawModule({
     setCopyMessage(null);
     completionSent.current = false;
     const resolvedDate = formulaMode === "fair_datetime"
-      ? (parseLocalDateKey(drawDateKey) ?? new Date())
+      ? (parseLocalDateKey(targetDateKey) ?? new Date())
       : new Date();
     setObservationDate(nextValidationIssues.length > 0 ? null : resolvedDate);
-    setCards(nextValidationIssues.length > 0 ? [] : buildDrawCards(nextSequenceResult, weekday));
-    setSettingsCollapsed(nextValidationIssues.length === 0);
-    setSequenceCollapsed(nextValidationIssues.length === 0);
-    setCoinCollapsed(false);
-    previousLockedCount.current = 0;
-    if (nextValidationIssues.length === 0) {
-      guideToCoins.current = true;
-      showTemporarySuccess("五個序號計算完成，已前往正逆位抽牌。");
-    } else {
-      window.requestAnimationFrame(() => sequencePanelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
-    }
+    setCards(nextValidationIssues.length > 0 ? [] : buildDrawCards(nextSequenceResult, targetWeekday));
+    setDirectionDrawerOpen(false);
     setOperationStatus(null);
+  };
+
+  const handleInstantStartNow = () => {
+    if (activeFlipIndex !== null || completionSaving || operationStatus) return;
+    const now = new Date();
+    const nextDateKey = formatLocalDateKey(now);
+    const nextTime = `${padTwoDigits(now.getHours())}:${padTwoDigits(now.getMinutes())}`;
+    const nextWeekday = getSystemWeekday(now);
+    setDrawDateKey(nextDateKey);
+    setTimeInput(nextTime);
+    setWeekday(nextWeekday);
+    setFormError(null);
+    void runCalculation(nextDateKey, nextTime, nextWeekday);
+  };
+
+  const handleManualCalculate = () => {
+    void runCalculation(drawDateKey, timeInput, weekday);
+  };
+
+  const handleStartNextBlindFlip = () => {
+    if (activeFlipIndex !== null || allCoinsCompleted || cards.length !== 5) return;
+    const nextIndex = cards.findIndex((c) => !c.orientationResult?.locked);
+    if (nextIndex < 0) return;
+    setFlipStarts((current) => ({ ...current, [nextIndex]: new Date().toISOString() }));
+    setActiveFlipIndex(nextIndex);
+    setCopyMessage(null);
   };
 
   const handleFormulaModeChange = (mode: DrawFormulaMode) => {
@@ -402,34 +438,6 @@ export function FiveCardDrawModule({
     setCopyMessage(null);
   };
 
-  const handleWeekdayChange = (value: WeekdayKey) => {
-    setWeekday(value);
-    setCopyMessage(null);
-    if (sequenceResult && validationIssues.length === 0) {
-      setCards((currentCards) => buildDrawCards(sequenceResult, value, currentCards));
-    }
-  };
-
-  const handleStopFlip = (index: number) => {
-    const startedAt = flipStarts[index];
-    const targetCard = cards[index];
-    if (!startedAt || !targetCard) {
-      setActiveFlipIndex(null);
-      return;
-    }
-    const wasLocked = Boolean(targetCard.orientationResult?.locked);
-    const nextOrientation = finalizeCoinFlip(startedAt, targetCard.orientationResult as OrientationResult | null);
-    if (!wasLocked) {
-      const entry = recordRngAuditEvent({ mode: "five", position: index + 1, result: nextOrientation });
-      void import("../storage/rngAuditCloudSync").then((module) => module.queueAndSyncRngAuditEntry(entry));
-    }
-    setCards((currentCards) => currentCards.map((card, currentIndex) => {
-      if (currentIndex !== index || card.orientationResult?.locked) return card;
-      return { ...card, orientationResult: nextOrientation };
-    }));
-    setActiveFlipIndex(null);
-  };
-
   const handleRestart = () => {
     if (!window.confirm("重新開始將清除目前的抽牌設定、序號與正逆位結果，是否繼續？")) return;
     if (!embedded) {
@@ -456,25 +464,13 @@ export function FiveCardDrawModule({
     setPrimaryResearchDirection((draft.primaryResearchDirection as TarotResearchDirectionCode | null) ?? null);
     setSecondaryResearchDirections((draft.secondaryResearchDirections as TarotResearchDirectionCode[] | undefined) ?? []);
     setResearchDirectionCodingSource(draft.researchDirectionCodingSource ?? null);
-    setSettingsCollapsed(Boolean(draft.sequenceResult));
-    setSequenceCollapsed(Boolean(draft.sequenceResult));
-    setCoinCollapsed(false);
-    previousLockedCount.current = draft.cards.filter((card) => card.orientationResult?.locked).length;
     pendingCompletion.current = null;
     completionAttempted.current = false;
     completionSent.current = false;
     setRecoveryResult({ status: "none" });
     setRecoveryResolved(true);
     const restoredCount = draft.cards.filter((card) => card.orientationResult?.locked).length;
-    showTemporarySuccess(`已恢復上次未完成的抽牌進度。已恢復進度：${restoredCount} / 5`);
-    window.requestAnimationFrame(() => {
-      if (draft.sequenceResult && draft.cards.length > 0) {
-        coinPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-        window.setTimeout(() => coinButtonRefs.current[restoredCount]?.focus({ preventScroll: true }), 300);
-      } else {
-        timeInputRef.current?.focus();
-      }
-    });
+    showTemporarySuccess(`已恢復上次未完成的抽牌進度（${restoredCount} / 5）。`);
   };
 
   const handleDiscardDraft = () => {
@@ -489,7 +485,6 @@ export function FiveCardDrawModule({
     }
     resetDrawState();
     showTemporarySuccess("已清除未完成抽牌。");
-    window.requestAnimationFrame(() => timeInputRef.current?.focus());
   };
 
   const handleCopy = async (): Promise<boolean> => {
@@ -612,181 +607,326 @@ export function FiveCardDrawModule({
     }
   };
 
-
-
-  const step1Done = Boolean(sequenceResult);
-  const step2Done = Boolean(sequenceResult && validationIssues.length === 0);
-  const step3Done = allCoinsCompleted;
-  const activeStep = step3Done ? 4 : step2Done ? 3 : step1Done ? 2 : 1;
+  const currentBlindIndex = cards.findIndex((c) => !c.orientationResult?.locked);
+  const currentBlindCard = currentBlindIndex >= 0 ? cards[currentBlindIndex] : null;
+  const isFlipping = activeFlipIndex !== null;
+  const primaryDirShort = primaryResearchDirection
+    ? `${primaryResearchDirection} ${(RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[primaryResearchDirection] ?? "").replace(/^\d{2}\s+/, "")}`
+    : "";
 
   return (
-    <div className="draw-module">
-      <nav className="draw-step-ribbon" aria-label="五牌抽取進度">
-        <div className={`draw-step-pill${step1Done ? " is-done" : activeStep === 1 ? " is-current" : ""}`}>
-          <span className="draw-step-num">{step1Done ? "✓" : "1"}</span>
-          <div>
-            <strong>抽牌設定</strong>
-            <small>{step1Done ? `${formulaMode === "fair_datetime" ? `${drawDateKey.replace(/-/g, "/")} ` : ""}${timeInput}` : "選擇日期時間與公式"}</small>
-          </div>
-        </div>
-        <div className={`draw-step-pill${step2Done ? " is-done" : activeStep === 2 ? " is-current" : ""}`}>
-          <span className="draw-step-num">{step2Done ? "✓" : "2"}</span>
-          <div>
-            <strong>五序號計算</strong>
-            <small>{step2Done ? "5 組序號有效" : validationIssues.length > 0 ? "序號需重新計算" : "產生 5 組不重複序號"}</small>
-          </div>
-        </div>
-        <div className={`draw-step-pill${step3Done ? " is-done" : activeStep === 3 ? " is-current" : ""}`}>
-          <span className="draw-step-num">{step3Done ? "✓" : "3"}</span>
-          <div>
-            <strong>正逆位抽牌</strong>
-            <small>{step3Done ? "5 ／ 5 已鎖定" : cards.length > 0 ? `進度 ${lockedCount} ／ 5 張` : "盲抽鎖定五次硬幣"}</small>
-          </div>
-        </div>
-        <div className={`draw-step-pill${activeStep === 4 ? " is-current" : ""}`}>
-          <span className="draw-step-num">4</span>
-          <div>
-            <strong>最終牌組</strong>
-            <small>{step3Done ? "已揭示完整結果" : "待五張完成揭示"}</small>
-          </div>
-        </div>
+    <div className="draw-module five-c-module">
+      {/* Compact 3-Step Indicator Bar */}
+      <nav className="five-c-stepbar" aria-label="五牌抽取進度">
+        <span className={`five-c-step${phase === 1 ? " is-active" : " is-done"}`}>
+          {phase > 1 ? "✓" : "1."} 時間設定
+        </span>
+        <span className="five-c-step-arrow" aria-hidden="true">→</span>
+        <span className={`five-c-step${phase === 2 ? " is-active" : phase > 2 ? " is-done" : ""}`}>
+          {phase > 2 ? "✓" : "2."} 盲抽 5 枚硬幣{phase === 2 ? ` (${lockedCount}/5)` : ""}
+        </span>
+        <span className="five-c-step-arrow" aria-hidden="true">→</span>
+        <span className={`five-c-step${phase === 3 ? " is-active" : ""}`}>
+          3. 同步揭曉
+        </span>
       </nav>
 
-      {recoveryResult.status !== "none" ? <DrawDraftRecoveryPanel result={recoveryResult} onRestore={recoveryResult.status === "invalid" ? undefined : handleRestoreDraft} onDiscard={handleDiscardDraft} /> : null}
-      {embedded ? (
-        <section className="panel fixed-draw-settings">
-          <div className="section-heading"><p className="eyebrow">抽牌設定</p><h2>使用觀測基本資料</h2></div>
-          <div className="draw-context-summary">
-            <span>抽牌時間<strong>{timeInput}</strong></span>
-            <span>牌卡對照<strong>{getWeekdayLabel(weekday)}</strong></span>
-          </div>
-          {formError ? <StatusMessage tone="error" message={formError} /> : null}
-          <button className="primary-button" type="button" disabled={activeFlipIndex !== null || completionSaving || Boolean(operationStatus)} onClick={() => void handleCalculate()}>計算五個序號</button>
-          {activeFlipIndex !== null || completionSaving ? <small className="draw-disabled-reason">抽牌或保存進行中，暫時不能重新計算。</small> : null}
-        </section>
-      ) : (
-        <DrawSettings
-          formulaMode={formulaMode}
-          drawDateKey={drawDateKey}
-          timeInput={timeInput}
-          weekday={weekday}
-          systemWeekday={systemWeekday}
-          error={formError}
-          inputRef={timeInputRef}
-          collapsed={settingsCollapsed}
-          onToggleCollapsed={() => setSettingsCollapsed((value) => !value)}
-          disabled={activeFlipIndex !== null || completionSaving || Boolean(operationStatus)}
-          disabledReason="抽牌或保存進行中，暫時不能重新計算。"
-          onFormulaModeChange={handleFormulaModeChange}
-          onDrawDateChange={handleDrawDateChange}
-          onUseCurrentDateTime={handleUseCurrentDateTime}
-          onTimeInputChange={(value) => { setTimeInput(formatTimeInput(value)); setFormError(null); setCopyMessage(null); }}
-          onWeekdayChange={handleWeekdayChange}
-          onSubmit={() => void handleCalculate()}
+      {recoveryResult.status !== "none" ? (
+        <DrawDraftRecoveryPanel
+          result={recoveryResult}
+          onRestore={recoveryResult.status === "invalid" ? undefined : handleRestoreDraft}
+          onDiscard={handleDiscardDraft}
         />
-      )}
-      {!embedded ? (
-        <section className="panel" aria-label="抽牌前研究面向事前登記">
-          <ResearchDirectionSelector
-            primary={primaryResearchDirection}
-            secondary={secondaryResearchDirections}
-            codingSource={researchDirectionCodingSource}
-            locked={step1Done}
-            mode="pre_draw"
-            onChange={(next) => {
-              setPrimaryResearchDirection(next.primaryResearchDirection);
-              setSecondaryResearchDirections(next.secondaryResearchDirections);
-              setResearchDirectionCodingSource(next.researchDirectionCodingSource);
-            }}
-          />
-        </section>
       ) : null}
 
       {successMessage ? <StatusMessage tone="success" message={successMessage} /> : null}
       {operationStatus ? <StatusMessage tone="info" message={operationStatus} /> : null}
       {draftError ? <StatusMessage tone="error" message={draftError} onDismiss={() => setDraftError(null)} /> : null}
-      <div ref={sequencePanelRef}><SequenceResults sequenceResult={sequenceResult} validationIssues={validationIssues} collapsed={sequenceCollapsed} onToggleCollapsed={() => setSequenceCollapsed((value) => !value)} /></div>
 
-      {cards.length > 0 ? (
-        coinCollapsed ? (
-          <section className="draw-collapsed-strip" ref={coinPanelRef} aria-label="步驟 3 正逆位抽牌摘要">
-            <div className="draw-collapsed-left">
-              <span className="draw-check-orb" aria-hidden="true">✓</span>
-              <strong>步驟 3 正逆位抽牌</strong>
-              <span>已完成 {lockedCount}／5 張正逆位判定</span>
+      {/* ==================== STATE 1: COMPACT FOCUS SETUP ALTAR ==================== */}
+      {phase === 1 ? (
+        <section className="panel five-c-altar" aria-label="五牌抽取設定">
+          <div className="five-c-altar-top">
+            <span className="single-live-pill">
+              <i className="single-live-dot" aria-hidden="true" />
+              <span>
+                {isFairMode
+                  ? `Plan B 公平日期時間公式 · 115 年亂序表（${getWeekdayLabel(weekday)}）`
+                  : `舊版 Plan A 純時間公式 · 僅供歷史紀錄回推對照`}
+              </span>
+            </span>
+            <div className="five-c-top-right">
+              {!embedded ? (
+                <button
+                  type="button"
+                  className={`five-c-dir-pill${primaryResearchDirection ? " is-set" : ""}${directionDrawerOpen ? " is-open" : ""}`}
+                  aria-expanded={directionDrawerOpen}
+                  onClick={() => setDirectionDrawerOpen((open) => !open)}
+                >
+                  🎯 {primaryDirShort || "事前研究面向（選填）"}
+                </button>
+              ) : null}
+              {!embedded ? (
+                <DrawFormulaDropdown
+                  formulaMode={formulaMode}
+                  onChange={handleFormulaModeChange}
+                  disabled={Boolean(operationStatus)}
+                  variant="five"
+                />
+              ) : null}
             </div>
-            <button className="ghost-button compact-button" type="button" onClick={() => setCoinCollapsed(false)}>
-              展開查看
-            </button>
-          </section>
-        ) : (
-          <section className={`panel draw-panel coin-operation-panel ${allCoinsCompleted ? "is-complete" : ""}`} ref={coinPanelRef}>
-            <div className="section-heading draw-step-heading">
-              <div>
-                <p className="eyebrow">步驟 3</p>
-                <h2>正逆位抽牌（盲抽鎖定）</h2>
+          </div>
+
+          {!isFairMode ? (
+            <div className="draw-legacy-banner" role="status">
+              <span>目前處於舊版 Plan A 純時間公式（僅供歷史紀錄回推對照），部分分鐘可能產生無效或重複序號。</span>
+              <button
+                type="button"
+                className="ghost-button compact-button"
+                onClick={() => handleFormulaModeChange("fair_datetime")}
+              >
+                ↺ 切回 Plan B
+              </button>
+            </div>
+          ) : null}
+
+          <div className="single-stage-box is-clock five-c-stage-box">
+            <FiveAltarOrnamentLayer accent="gold" />
+            <div className="five-c-setup-body">
+              <div className="five-c-setup-head">
+                <p className="single-stage-kicker">FIVE-CARD BLIND DRAW</p>
+                <h3>選擇抽牌時間，一鍵啟動五牌盲抽</h3>
               </div>
-              <div className="draw-step-head-right">
-                <span className={`draw-progress-chip${allCoinsCompleted ? " is-complete" : ""}`}>
-                  已完成 {lockedCount} ／ 5 張
-                </span>
-                <button className="ghost-button compact-button" type="button" onClick={() => setCoinCollapsed(true)}>
-                  收合
+
+              {embedded ? (
+                <div className="draw-context-summary">
+                  <span>抽牌時間<strong>{timeInput}</strong></span>
+                  <span>牌卡對照<strong>{getWeekdayLabel(weekday)}</strong></span>
+                </div>
+              ) : (
+                <div className="five-c-inputs-row">
+                  {isFairMode ? (
+                    <label className="five-c-field">
+                      <span>抽牌日期</span>
+                      <input
+                        type="date"
+                        value={drawDateKey}
+                        onChange={(event) => handleDrawDateChange(event.target.value)}
+                      />
+                    </label>
+                  ) : null}
+                  <label className="five-c-field">
+                    <span>抽牌時間（HH:MM）</span>
+                    <div className="five-c-time-inline">
+                      <input
+                        ref={timeInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="09:55"
+                        value={timeInput}
+                        onChange={(event) => {
+                          setTimeInput(formatTimeInput(event.target.value));
+                          setFormError(null);
+                          setCopyMessage(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            handleManualCalculate();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="ghost-button compact-button"
+                        onClick={handleUseCurrentDateTime}
+                      >
+                        帶入當下
+                      </button>
+                    </div>
+                  </label>
+                  <label className="five-c-field">
+                    <span>對照表星期</span>
+                    <select
+                      value={weekday}
+                      onChange={(event) => {
+                        setWeekday(event.target.value as WeekdayKey);
+                        setCopyMessage(null);
+                      }}
+                    >
+                      {weekdayOptions.map((item) => (
+                        <option key={item.key} value={item.key}>
+                          {item.label}{item.key === systemWeekday ? "（今天）" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+
+              {formError ? <StatusMessage tone="error" message={formError} /> : null}
+              {validationIssues.length > 0 ? (
+                <StatusMessage tone="error" message={`序號無效：${validationIssues[0].reason}（請更換時間或切回 Plan B 公平公式）`} />
+              ) : null}
+
+              <div className="five-c-cta-row">
+                {!embedded ? (
+                  <button
+                    type="button"
+                    className="single-primary-cta five-c-main-cta"
+                    disabled={Boolean(operationStatus)}
+                    onClick={handleInstantStartNow}
+                  >
+                    ✦ 帶入當下並開始盲抽
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={embedded ? "single-primary-cta five-c-main-cta" : "single-sec-btn five-c-sec-cta"}
+                  disabled={Boolean(operationStatus) || (!embedded && !timeInput.trim())}
+                  onClick={handleManualCalculate}
+                >
+                  {embedded ? "✦ 計算五序號並開始盲抽" : "計算指定時間五序號"}
                 </button>
               </div>
             </div>
-            <p className="section-description">請依序點擊開始；每張完成後會自動解鎖下一張。</p>
-            {validationIssues.length > 0 ? <StatusMessage tone="error" message={validationIssues[0].reason} /> : null}
-            <div className="coin-grid">
-              {cards.map((card, index) => {
-                const previousCardLocked = index === 0 || cards[index - 1].orientationResult?.locked;
-                const canInteract = Boolean(previousCardLocked) && !card.orientationResult?.locked;
-                return (
-                  <div className="coin-step" key={card.sequenceKey}>
-                    <CoinFlipCard
-                      card={card}
-                      canInteract={canInteract}
-                      isFlipping={activeFlipIndex === index}
-                      revealResult={allCoinsCompleted}
-                      buttonRef={(element) => { coinButtonRefs.current[index] = element; }}
-                      disabledReason={index === 0 ? "等待有效序號" : `請先完成第 ${index} 張`}
-                      onStart={() => {
-                        setActiveFlipIndex(index);
-                        setFlipStarts((current) => ({ ...current, [index]: new Date().toISOString() }));
-                        setCopyMessage(null);
-                      }}
-                      onStop={() => handleStopFlip(index)}
-                    />
-                  </div>
-                );
-              })}
+          </div>
+
+          {!embedded && directionDrawerOpen ? (
+            <div className="five-c-dir-drawer">
+              <ResearchDirectionSelector
+                primary={primaryResearchDirection}
+                secondary={secondaryResearchDirections}
+                codingSource={researchDirectionCodingSource}
+                locked={false}
+                mode="pre_draw"
+                onChange={(next) => {
+                  setPrimaryResearchDirection(next.primaryResearchDirection);
+                  setSecondaryResearchDirections(next.secondaryResearchDirections);
+                  setResearchDirectionCodingSource(next.researchDirectionCodingSource);
+                }}
+              />
             </div>
-            {!allCoinsCompleted ? <StatusMessage tone="warning" message={`目前尚未完成五張正逆位判定，無法產生最終結果。（已完成 ${lockedCount}／5 張）`} /> : null}
-            {allCoinsCompleted ? (
-              <div className="orientation-summary" aria-live="polite">
-                <h3>正逆位結果</h3>
-                <div className="orientation-summary-list">
-                  {cards.map((card) => (
-                    <span
-                      className={card.orientationResult?.orientation === "upright" ? "is-upright" : "is-reversed"}
-                      key={card.sequenceKey}
-                    >
-                      {card.orientationResult?.orientation === "upright" ? "正位" : "逆位"}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <div className="coin-lock-note">
-              <FontAwesomeIcon className="coin-lock-icon" icon={faLock} aria-hidden="true" />
-              <span>完成五次抽牌後，將顯示正逆位結果與對應牌。</span>
-            </div>
-          </section>
-        )
+          ) : null}
+        </section>
       ) : null}
 
-      {allCoinsCompleted && observationDate ? (
-        <div ref={finalResultsRef}><FinalResults
+      {/* ==================== STATE 2: BLIND 5-COIN 4-ELEMENT COMPASS ALTAR ==================== */}
+      {phase === 2 && currentBlindCard && sequenceResult ? (
+        <section className="panel five-c-altar" aria-label="五牌盲抽四元素羅盤">
+          <div className="five-c-altar-top">
+            <span className="single-live-pill">
+              <i className="single-live-dot is-frozen" aria-hidden="true" />
+              <span>
+                已鎖定時間 {isFairMode ? `${drawDateKey.replace(/-/g, "/")} ` : ""}{timeInput} · {getWeekdayLabel(weekday)} · {isFairMode ? "Plan B" : "Plan A"}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="ghost-button compact-button"
+              disabled={isFlipping}
+              onClick={handleRestart}
+            >
+              ↺ 重新設定
+            </button>
+          </div>
+
+          {/* 5 Sequence Slot Pills */}
+          <div className="five-c-seq-strip" role="list" aria-label="五張序號盲抽進度">
+            {cards.map((c, idx) => {
+              const isLocked = Boolean(c.orientationResult?.locked);
+              const isCurrent = idx === currentBlindIndex;
+              return (
+                <div
+                  key={c.sequenceKey}
+                  role="listitem"
+                  className={`five-c-seq-pill${isLocked ? " is-done" : isCurrent ? " is-now" : ""}`}
+                >
+                  <span>第 {c.order} 牌</span>
+                  <strong>
+                    #{c.formattedSequence} {isLocked ? "✓" : isCurrent ? "●" : ""}
+                  </strong>
+                  <small>{isLocked ? "已鎖定" : isCurrent ? (isFlipping ? "旋轉中…" : "待擲幣") : "排隊中"}</small>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Exact Single-Draw Style 4-Element Rotating Compass Stage */}
+          <div className="single-stage-box is-coin five-c-coin-stage">
+            <FiveAltarOrnamentLayer accent="gold" />
+            <div className="single-stage-split">
+              <div className="single-tarot-card is-locked-blind">
+                <div className="single-tarot-card-inner">
+                  <span className="single-card-top-seq">
+                    CARD {currentBlindCard.order}/5 · #{currentBlindCard.formattedSequence}
+                  </span>
+                  <button
+                    type="button"
+                    className={`single-four-elements${isFlipping ? " is-flipping" : ""}`}
+                    disabled={isFlipping}
+                    onClick={handleStartNextBlindFlip}
+                    title="點擊四元素羅盤拋硬幣鎖定正逆位"
+                    aria-label={`點擊四元素羅盤鎖定第 ${currentBlindCard.order} 張牌正逆位`}
+                  >
+                    <svg className="single-elem-bg" viewBox="0 0 92 92" fill="none" aria-hidden="true">
+                      <path d="M46 14L78 46L46 78L14 46Z" stroke="#e5c158" strokeWidth="0.9" opacity="0.45" />
+                      <path d="M46 24V68M24 46H68" stroke="#e5c158" strokeWidth="0.7" strokeDasharray="2 3" opacity="0.38" />
+                      <path d="M46 38.5L48.1 43.9L53.5 46L48.1 48.1L46 53.5L43.9 48.1L38.5 46L43.9 43.9Z" fill="#f8e3a0" />
+                    </svg>
+                    <span className="single-elem-node is-fire" aria-hidden="true">
+                      <TarotElementIcon suit="wands" size={13} strokeWidth={2} />
+                    </span>
+                    <span className="single-elem-node is-air" aria-hidden="true">
+                      <TarotElementIcon suit="swords" size={13} strokeWidth={2} />
+                    </span>
+                    <span className="single-elem-node is-water" aria-hidden="true">
+                      <TarotElementIcon suit="cups" size={13} strokeWidth={2} />
+                    </span>
+                    <span className="single-elem-node is-earth" aria-hidden="true">
+                      <TarotElementIcon suit="pentacles" size={13} strokeWidth={2} />
+                    </span>
+                  </button>
+                  <span className="single-card-back-label">
+                    {isFlipping ? "FLIPPING..." : "BLIND DRAW"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="single-stage-info">
+                <div className="single-stage-kicker">
+                  ORIENTATION COIN TOSS · {lockedCount} / 5 LOCKED
+                </div>
+                <h3 className="single-stage-title">
+                  {isFlipping
+                    ? `第 ${currentBlindCard.order} 張正逆位判定中…`
+                    : `準備鎖定第 ${currentBlindCard.order} 張牌（序號 #${currentBlindCard.formattedSequence}）`}
+                </h3>
+                <p className="five-c-blind-hint">
+                  採盲抽延遲揭露機制：點擊左側四元素羅盤或下方按鈕以加密亂數鎖定正逆位，第 5 張鎖定完成後即一次揭曉全部五張牌面。
+                </p>
+                <div className="single-ornament-divider" aria-hidden="true">✦</div>
+                <div className="single-stage-actions">
+                  <button
+                    type="button"
+                    className="single-primary-cta"
+                    disabled={isFlipping}
+                    onClick={handleStartNextBlindFlip}
+                  >
+                    {isFlipping
+                      ? `第 ${currentBlindCard.order} 張擲幣旋轉中…`
+                      : `✦ 拋硬幣鎖定第 ${currentBlindCard.order} ／ 5 張`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* ==================== STATE 3: FULL 5-CARD REVEAL ==================== */}
+      {phase === 3 && observationDate ? (
+        <FinalResults
           drawTime={timeInput}
           observationDate={observationDate}
           weekday={weekday}
@@ -803,8 +943,9 @@ export function FiveCardDrawModule({
           openObservationSavedCode={openObservationSavedCode}
           openObservationError={openObservationError}
           onRestart={lockAfterComplete ? undefined : handleRestart}
-        /></div>
+        />
       ) : null}
+
       {completionSaving ? <StatusMessage tone="info" message="正在將鎖定結果寫入 Firestore…" /> : null}
       {savedAt ? <StatusMessage tone="success" message={`已儲存至雲端。儲存時間：${savedAt}`} /> : null}
       {completionError ? (
@@ -823,30 +964,6 @@ export function FiveCardDrawModule({
         </section>
       ) : null}
       {copyMessage ? <StatusMessage tone="error" message={copyMessage} /> : null}
-      {showDebugPanel && cards.length > 0 ? (
-        <section className="panel draw-debug-panel">
-          <div className="section-heading">
-            <p className="eyebrow">開發除錯</p>
-            <h2>硬幣結果檢查</h2>
-          </div>
-          <p className="section-description">這個區塊只會在本機開發模式顯示，用來確認停止時間與結果記錄。</p>
-          <div className="debug-grid">
-            {cards.map((card) => {
-              const orientationResult = card.orientationResult;
-              return (
-                <article className="debug-card" key={card.sequenceKey}>
-                  <strong>第{card.order}張牌｜序號 {card.formattedSequence}</strong>
-                  <span>開始時間：{orientationResult?.startedAt ?? "尚未開始"}</span>
-                  <span>停止時間：{orientationResult?.stoppedAt ?? "尚未停止"}</span>
-                  <span>耗時：{orientationResult ? `${orientationResult.durationMs} ms` : "未產生"}</span>
-                  <span>硬幣：{orientationResult ? (orientationResult.coinSide === "heads" ? "正面" : "反面") : "未產生"}</span>
-                  <span>正逆位：{orientationResult ? (orientationResult.orientation === "upright" ? "正位" : "逆位") : "未產生"}</span>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
     </div>
   );
 }
