@@ -14005,6 +14005,20 @@ a.draw-mode-seg-btn {
   border-top: 1px solid rgba(148, 174, 224, 0.14);
 }
 
+.records-slim-kpi.is-amber {
+  color: #fbbf24;
+}
+
+.records-slim-kpi.is-amber strong {
+  color: #fde68a;
+}
+
+.records-slim-divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(148, 163, 184, 0.25);
+}
+
 .records-slim-kpi-right {
   display: inline-flex;
   flex-wrap: wrap;
@@ -14012,17 +14026,23 @@ a.draw-mode-seg-btn {
   gap: 8px;
 }
 
+.records-slim-kpi-right .records-count-chip,
 .records-slim-expand-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 30px;
-  padding: 0 11px;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 0.8rem;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.records-slim-expand-pill {
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  border: 1px solid rgba(148, 163, 184, 0.3);
   background: rgba(15, 23, 42, 0.85);
   color: #cbd5e1;
-  font-size: 0.74rem;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;

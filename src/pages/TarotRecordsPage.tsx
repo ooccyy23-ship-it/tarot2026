@@ -25,6 +25,7 @@ import {
   type TarotRecordSortDirection,
 } from "../features/records/logic/tarotRecordNavigation";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
+import { getTaipeiDateKey } from "../features/records/logic/tarotRecordDailyStatistics";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import { getTarotRecordService } from "../features/records/storage/tarotRecordService";
 import {
@@ -384,6 +385,17 @@ export function TarotRecordsPage() {
   const paginated = useMemo(() => paginateTarotRecordGroups(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
   const groupedPageRecords = paginated.groups;
   const recentRecord = useMemo(() => sortTarotRecordsNewest(records)[0], [records]);
+  const todayStats = useMemo(() => {
+    const todayKey = getTaipeiDateKey(new Date());
+    const todayRecords = rawRecords.filter((rec) => rec.observationDate === todayKey);
+    const groupCount = new Set(todayRecords.map((rec) => rec.groupId)).size;
+    return {
+      dateKey: todayKey,
+      shortDate: todayKey.slice(5).replace("-", "/"),
+      groupCount,
+      cardCount: todayRecords.length,
+    };
+  }, [rawRecords]);
   const filteredSummary = useMemo(() => summarizeFilteredRecords(filteredRecords), [filteredRecords]);
 
   const activeFilters = useMemo(() => {
@@ -769,12 +781,13 @@ export function TarotRecordsPage() {
       {/* Slim 1-Line KPI Strip */}
       <section className="panel records-slim-kpi-strip" aria-label="抽牌資料摘要">
         <div className="records-slim-kpi-items">
-          <span className="records-slim-kpi is-gold">
-            ✦ 牌卡紀錄 <strong>{records.length}</strong>
+          <span className={`records-slim-kpi ${todayStats.groupCount >= 5 ? "is-amber" : "is-gold"}`}>
+            ✦ 今日（{todayStats.shortDate}）觀測題數共 <strong>{todayStats.groupCount}</strong> 組
+            {todayStats.cardCount > 0 ? (
+              <em className="records-slim-latest-card">· {todayStats.cardCount} 張牌</em>
+            ) : null}
           </span>
-          <span className="records-slim-kpi is-cyan">
-            ◈ 觀測單位 <strong>{groupOptions.length}</strong>
-          </span>
+          <span className="records-slim-divider" aria-hidden="true" />
           <span className="records-slim-kpi is-violet">
             ◷ 最近一筆{" "}
             <strong>{recentRecord ? formatDateForDisplay(recentRecord.observationDate) : "尚無資料"}</strong>
