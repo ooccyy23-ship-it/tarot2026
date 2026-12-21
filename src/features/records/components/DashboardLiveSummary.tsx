@@ -35,6 +35,7 @@ export default function DashboardLiveSummary() {
   const [archiveSettings, setArchiveSettings] = useState<ArchiveSettings>(() => getCachedArchiveSettings());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showAllTimeTarot, setShowAllTimeTarot] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -304,7 +305,7 @@ export default function DashboardLiveSummary() {
             </a>
           </div>
           <div className="dashboard-time-grid">
-            {activeTimeTarotList.slice(0, 4).map((record) => {
+            {(showAllTimeTarot ? activeTimeTarotList : activeTimeTarotList.slice(0, 3)).map((record) => {
               const progressList = record.windows.map((w) => ({
                 win: w,
                 prog: calculateWindowProgress(w),
@@ -379,6 +380,20 @@ export default function DashboardLiveSummary() {
               );
             })}
           </div>
+          {activeTimeTarotList.length > 3 ? (
+            <div className="dashboard-time-expand-row">
+              <button
+                type="button"
+                className="dashboard-time-expand-btn"
+                aria-expanded={showAllTimeTarot}
+                onClick={() => setShowAllTimeTarot((prev) => !prev)}
+              >
+                {showAllTimeTarot
+                  ? "收合至前 3 組 ▴"
+                  : `展開其餘 ${activeTimeTarotList.length - 3} 組進行中時間塔羅 ▾`}
+              </button>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
