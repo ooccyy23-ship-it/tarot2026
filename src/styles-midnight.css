@@ -14129,21 +14129,29 @@ a.draw-mode-seg-btn {
   gap: 8px;
 }
 
-.five-c-dir-pill {
+.five-c-dir-pill,
+.five-c-top-right .draw-formula-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 12px;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 13px;
   border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.five-c-dir-pill {
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: rgba(15, 23, 42, 0.85);
   color: #cbd5e1;
-  font-size: 0.76rem;
-  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  white-space: nowrap;
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
 
@@ -14183,10 +14191,11 @@ a.draw-mode-seg-btn {
 
 .five-c-inputs-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start;
   gap: 12px;
   width: 100%;
-  max-width: 720px;
+  max-width: 760px;
   text-align: left;
 }
 
@@ -14194,18 +14203,21 @@ a.draw-mode-seg-btn {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .five-c-field span {
   font-size: 0.74rem;
   font-weight: 600;
   color: #94a3b8;
+  line-height: 1.2;
 }
 
 .five-c-field input,
 .five-c-field select {
   width: 100%;
   height: 40px;
+  min-height: 40px;
   padding: 0 12px;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -14213,6 +14225,7 @@ a.draw-mode-seg-btn {
   color: #f8fafc;
   font-size: 0.9rem;
   font-family: inherit;
+  box-sizing: border-box;
 }
 
 .five-c-field input:focus,
@@ -14225,11 +14238,21 @@ a.draw-mode-seg-btn {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
 }
 
 .five-c-time-inline input {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.five-c-time-inline button {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 10px;
 }
 
 .five-c-cta-row {
