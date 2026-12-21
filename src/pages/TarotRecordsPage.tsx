@@ -8,11 +8,13 @@ import { tarotCardNames } from "../data/tarotCardCatalog";
 import {
   DEFAULT_TAROT_RECORD_FILTERS,
   filterTarotRecords,
+  makeTarotGroupCompositeKey,
   paginateTarotRecordGroups,
   sortTarotRecords,
   sortTarotRecordsNewest,
   type TarotRecordGroupPageSize,
 } from "../features/records/logic/tarotRecordCollection";
+import { deleteTimeAnalysis } from "../features/timeAnalysis/storage/timeAnalysisService";
 import {
   buildRecordDetailHash,
   buildRecordsHash,
@@ -285,12 +287,13 @@ export function TarotRecordsPage() {
       }));
   }, [baseFilteredRecords]);
   const acSlotEvaluatorMap = useMemo(() => buildAcSlotEvaluatorMap(acAssessments), [acAssessments]);
-  const fullGroupRecordsByGroupId = useMemo(() => {
+  const fullGroupRecordsByGroupKey = useMemo(() => {
     const map = new Map<string, ParsedTarotRecord[]>();
     records.forEach((record) => {
-      const list = map.get(record.groupId) ?? [];
+      const key = makeTarotGroupCompositeKey(record);
+      const list = map.get(key) ?? [];
       list.push(record);
-      map.set(record.groupId, list);
+      map.set(key, list);
     });
     return map;
   }, [records]);
@@ -326,12 +329,13 @@ export function TarotRecordsPage() {
           record.recordType !== "open_observation" && parseQuestionRoleTag(record.questionText).roleTag === selectedRoleTag)
       : baseFilteredRecords;
     if (acStatusFilter) {
-      const matchingGroupIds = new Set<string>();
+      const matchingGroupKeys = new Set<string>();
       const seenGroups = new Set<string>();
       for (const rec of list) {
-        if (seenGroups.has(rec.groupId)) continue;
-        seenGroups.add(rec.groupId);
-        const fullGroup = fullGroupRecordsByGroupId.get(rec.groupId) ?? [rec];
+        const key = makeTarotGroupCompositeKey(rec);
+        if (seenGroups.has(key)) continue;
+        seenGroups.add(key);
+        const fullGroup = fullGroupRecordsByGroupKey.get(key) ?? [rec];
         const st = summarizeGroupAcStatus(fullGroup, acSlotEvaluatorMap);
         const isMatched = (() => {
           switch (acStatusFilter) {
@@ -350,13 +354,13 @@ export function TarotRecordsPage() {
           }
         })();
         if (isMatched) {
-          matchingGroupIds.add(rec.groupId);
+          matchingGroupKeys.add(key);
         }
       }
-      list = list.filter((rec) => matchingGroupIds.has(rec.groupId));
+      list = list.filter((rec) => matchingGroupKeys.has(makeTarotGroupCompositeKey(rec)));
     }
     return list;
-  }, [acSlotEvaluatorMap, acStatusFilter, baseFilteredRecords, fullGroupRecordsByGroupId, selectedRoleTag]);
+  }, [acSlotEvaluatorMap, acStatusFilter, baseFilteredRecords, fullGroupRecordsByGroupKey, selectedRoleTag]);
   const paginated = useMemo(() => paginateTarotRecordGroups(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
   const groupedPageRecords = paginated.groups;
   const recentRecord = useMemo(() => sortTarotRecordsNewest(records)[0], [records]);
@@ -612,8 +616,13 @@ export function TarotRecordsPage() {
     setError("");
     try {
       const deleted = await getTarotRecordService().deleteGroup(record.groupId);
+      try {
+        await deleteTimeAnalysis(record.groupId, false);
+      } catch {
+        // Ignore if this group had no linked time analysis card.
+      }
       setRawRecords((current) => current.filter((item) => item.groupId !== record.groupId));
-      setNotice(`已刪除${isOpenObservation ? "無題觀測" : "題組"}及 ${deleted} 筆牌卡紀錄。`);
+      setNotice(`已刪除${isOpenObservation ? "無題觀測" : "題組"}及 ${deleted} 筆牌卡紀錄（若有對應時間分析卡亦已同步移除）。`);
     } catch (reason) {
       setError(tarotRecordStorageErrorMessage(reason));
     } finally {
@@ -946,7 +955,7 @@ export function TarotRecordsPage() {
         ) : (
           <div className="records-observation-list">
             {groupedPageRecords.length > 0 ? (() => {
-              const allExpanded = groupedPageRecords.every(({ groupId }) => expandedGroupIds.has(groupId));
+              const allExpanded = groupedPageRecords.every(({ groupKey }) => expandedGroupIds.has(groupKey));
               return (
                 <div className="records-list-collapse-bar">
                   <button
@@ -956,13 +965,13 @@ export function TarotRecordsPage() {
                       if (allExpanded) {
                         setExpandedGroupIds((current) => {
                           const next = new Set(current);
-                          groupedPageRecords.forEach(({ groupId }) => next.delete(groupId));
+                          groupedPageRecords.forEach(({ groupKey }) => next.delete(groupKey));
                           return next;
                         });
                       } else {
                         setExpandedGroupIds((current) => {
                           const next = new Set(current);
-                          groupedPageRecords.forEach(({ groupId }) => next.add(groupId));
+                          groupedPageRecords.forEach(({ groupKey }) => next.add(groupKey));
                           return next;
                         });
                       }
@@ -973,15 +982,15 @@ export function TarotRecordsPage() {
                 </div>
               );
             })() : null}
-            {groupedPageRecords.map(({ groupId, records: groupRecords }) => {
+            {groupedPageRecords.map(({ groupKey, groupId, records: groupRecords }) => {
               const summary = groupRecords[0];
               const isOpenObservation = summary.recordType === "open_observation";
               const isArchivedReadOnly = isReadOnlyEra || Boolean(summary.archiveSetId);
               const observationTitle = isOpenObservation ? summary.observationCode ?? "無題觀測" : summary.groupTitle;
               const detailHash = buildRecordDetailHash(groupId, buildRecordsHash(filters, containedCardNames));
-              const fullGroupForAc = fullGroupRecordsByGroupId.get(groupId) ?? groupRecords;
+              const fullGroupForAc = fullGroupRecordsByGroupKey.get(groupKey) ?? groupRecords;
               const acStatus = summarizeGroupAcStatus(fullGroupForAc, acSlotEvaluatorMap);
-              const isExpanded = expandedGroupIds.has(groupId);
+              const isExpanded = expandedGroupIds.has(groupKey);
               const isCollapsed = !isExpanded;
               const primaryDir = !isOpenObservation
                 ? ((summary.primaryResearchDirection as RntcResearchDirectionCode | null | undefined)
@@ -1000,7 +1009,7 @@ export function TarotRecordsPage() {
               return (
                 <article
                   className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}${isCollapsed ? " is-collapsed" : ""}`}
-                  key={groupId}
+                  key={groupKey}
                 >
                   <header className="records-observation-card-header">
                     <div className="records-observation-identity">
@@ -1090,38 +1099,38 @@ export function TarotRecordsPage() {
                       <div className="records-copy-seg" role="group" aria-label="快速複製牌面">
                         <span className="records-copy-seg-label">複製</span>
                         <button
-                          className={`records-copy-seg-btn${copiedKey === `${groupId}:full` ? " is-copied" : ""}`}
+                          className={`records-copy-seg-btn${copiedKey === `${groupKey}:full` ? " is-copied" : ""}`}
                           type="button"
                           title="複製完整題組與正逆位（偉特用）"
-                          onClick={() => void copyGroupText(groupId, fullGroupForAc, true)}
+                          onClick={() => void copyGroupText(groupKey, fullGroupForAc, true)}
                         >
-                          {copiedKey === `${groupId}:full` ? "✓ 已複製" : "偉特"}
+                          {copiedKey === `${groupKey}:full` ? "✓ 已複製" : "偉特"}
                         </button>
                         <button
-                          className={`records-copy-seg-btn${copiedKey === `${groupId}:thoth` ? " is-copied" : ""}`}
+                          className={`records-copy-seg-btn${copiedKey === `${groupKey}:thoth` ? " is-copied" : ""}`}
                           type="button"
                           title="複製純題組與牌名，去除正逆位（托特用）"
-                          onClick={() => void copyGroupText(groupId, fullGroupForAc, false)}
+                          onClick={() => void copyGroupText(groupKey, fullGroupForAc, false)}
                         >
-                          {copiedKey === `${groupId}:thoth` ? "✓ 已複製" : "托特"}
+                          {copiedKey === `${groupKey}:thoth` ? "✓ 已複製" : "托特"}
                         </button>
                       </div>
                       <div className="records-copy-seg" role="group" aria-label="AC 模板與匯入">
                         <span className="records-copy-seg-label">AC</span>
                         <button
-                          className={`records-copy-seg-btn${copiedKey === `${groupId}:ac` ? " is-copied" : ""}`}
+                          className={`records-copy-seg-btn${copiedKey === `${groupKey}:ac` ? " is-copied" : ""}`}
                           type="button"
                           title="直接複製本組 AC Draft 0.1 JSON 模板"
-                          onClick={() => void copyGroupAcTemplate(groupId, fullGroupForAc)}
+                          onClick={() => void copyGroupAcTemplate(groupKey, fullGroupForAc)}
                         >
-                          {copiedKey === `${groupId}:ac` ? "✓ 已複製" : "模板"}
+                          {copiedKey === `${groupKey}:ac` ? "✓ 已複製" : "模板"}
                         </button>
                         <button
-                          className={`records-copy-seg-btn${activeAcImportGroupId === groupId ? " is-active" : ""}`}
+                          className={`records-copy-seg-btn${activeAcImportGroupId === groupKey ? " is-active" : ""}`}
                           type="button"
-                          aria-expanded={activeAcImportGroupId === groupId}
+                          aria-expanded={activeAcImportGroupId === groupKey}
                           title="於列表原地展開本組 AC JSON 批次匯入抽屜"
-                          onClick={() => setActiveAcImportGroupId((current) => (current === groupId ? "" : groupId))}
+                          onClick={() => setActiveAcImportGroupId((current) => (current === groupKey ? "" : groupKey))}
                         >
                           匯入
                         </button>
@@ -1144,7 +1153,7 @@ export function TarotRecordsPage() {
                         aria-expanded={isExpanded}
                         title={isExpanded ? "收合牌卡內容" : "展開牌卡內容"}
                         aria-label={isExpanded ? "收合牌卡內容" : "展開牌卡內容"}
-                        onClick={() => toggleGroupExpand(groupId)}
+                        onClick={() => toggleGroupExpand(groupKey)}
                       >
                         <svg className="records-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="m6 9 6 6 6-6" />
@@ -1169,7 +1178,7 @@ export function TarotRecordsPage() {
                     </div>
                   </header>
 
-                  {activeAcImportGroupId === groupId ? (
+                  {activeAcImportGroupId === groupKey ? (
                     <div className="records-inline-ac-import">
                       <GroupAnswerCoverageJsonModal
                         open={true}
@@ -1194,7 +1203,11 @@ export function TarotRecordsPage() {
                     {groupRecords.map((record) => {
                       const editing = editingId === record.id && editFields;
                       return (
-                        <div className={`records-card-row${isOpenObservation ? " is-open-observation" : ""}`} role="listitem" key={record.id}>
+                        <div
+                          className={`records-card-row${isOpenObservation ? " is-open-observation" : ""}`}
+                          role="listitem"
+                          key={`${record.archiveSetId ?? "live"}::${record.id}`}
+                        >
                           <div className="records-card-position">
                             <span>位置</span>
                             <strong>{String(record.position ?? record.questionOrder).padStart(2, "0")}</strong>

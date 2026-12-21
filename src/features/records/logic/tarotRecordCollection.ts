@@ -62,20 +62,35 @@ export function sortTarotRecords(
 export type TarotRecordGroupPageSize = 5 | 10 | 20;
 
 export type GroupedTarotRecords = {
+  groupKey: string;
   groupId: string;
+  archiveSetId?: string;
   records: ParsedTarotRecord[];
 };
 
+export function makeTarotGroupCompositeKey(
+  record: Pick<ParsedTarotRecord, "groupId" | "archiveSetId">,
+): string {
+  return `${record.archiveSetId ?? "live"}::${record.groupId}`;
+}
+
 export function groupTarotRecords(records: ParsedTarotRecord[]): GroupedTarotRecords[] {
-  const groups = new Map<string, ParsedTarotRecord[]>();
+  const groups = new Map<string, { groupId: string; archiveSetId?: string; records: ParsedTarotRecord[] }>();
   records.forEach((record) => {
-    const group = groups.get(record.groupId) ?? [];
-    group.push(record);
-    groups.set(record.groupId, group);
+    const key = makeTarotGroupCompositeKey(record);
+    const entry = groups.get(key) ?? {
+      groupId: record.groupId,
+      archiveSetId: record.archiveSetId,
+      records: [],
+    };
+    entry.records.push(record);
+    groups.set(key, entry);
   });
-  return [...groups.entries()].map(([groupId, groupRecords]) => ({
-    groupId,
-    records: [...groupRecords].sort((left, right) =>
+  return [...groups.entries()].map(([groupKey, entry]) => ({
+    groupKey,
+    groupId: entry.groupId,
+    archiveSetId: entry.archiveSetId,
+    records: [...entry.records].sort((left, right) =>
       (left.position ?? left.questionOrder) - (right.position ?? right.questionOrder)),
   }));
 }

@@ -355,6 +355,7 @@ export async function deleteTimeAnalysis(
 ): Promise<void> {
   removeFromLocalCache(groupId);
   invalidateTimeCloudCache();
+  updateCachedDueCount(loadLocalCache());
   const uid = getAuthorizedUid();
   if (uid) {
     try {
