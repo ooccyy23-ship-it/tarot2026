@@ -13925,3 +13925,82 @@ a.draw-mode-seg-btn {
   border-color: rgba(230, 198, 132, 0.65);
   background: rgba(230, 198, 132, 0.14);
 }
+
+/* ==========================================================================
+   RECORDS DATABASE V5 — SLIM 1-LINE KPI STRIP & COMPACT FILTER DRAWER
+   ========================================================================== */
+.records-slim-kpi-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 11px 16px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.records-slim-kpi-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.records-slim-kpi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+}
+
+.records-slim-kpi strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+}
+
+.records-slim-kpi.is-gold {
+  color: #e6c684;
+}
+
+.records-slim-kpi.is-gold strong {
+  color: #fef08a;
+}
+
+.records-slim-kpi.is-cyan {
+  color: #7dd3fc;
+}
+
+.records-slim-kpi.is-cyan strong {
+  color: #bae6fd;
+}
+
+.records-slim-kpi.is-violet {
+  color: #c4b5fd;
+}
+
+.records-slim-kpi.is-violet strong {
+  color: #ede9fe;
+}
+
+.records-slim-latest-card {
+  font-style: normal;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  margin-left: 2px;
+}
+
+.records-table-panel-compact {
+  padding-top: 14px;
+}
+
+.records-role-in-drawer {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 174, 224, 0.14);
+}

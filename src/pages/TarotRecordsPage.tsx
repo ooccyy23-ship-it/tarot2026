@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
-import { StatCard } from "../components/ui/StatCard";
 import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { JsonExportDropdown } from "../features/records/components/JsonExportDropdown";
 import { tarotCardNames } from "../data/tarotCardCatalog";
@@ -64,6 +63,7 @@ import { GroupAnswerCoverageJsonModal } from "../features/answerCoverage/compone
 import {
   makeAnswerCoverageSlotKey,
   RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
+  RNTC_RESEARCH_DIRECTIONS,
   type RntcResearchDirectionCode,
 } from "../features/answerCoverage/types/answerCoverage";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
@@ -119,6 +119,7 @@ export function TarotRecordsPage() {
   const [editingId, setEditingId] = useState("");
   const [editFields, setEditFields] = useState<TarotRecordEditableFields | null>(null);
   const [selectedRoleTag, setSelectedRoleTag] = useState("");
+  const [primaryDirectionFilter, setPrimaryDirectionFilter] = useState<RntcResearchDirectionCode | "unassigned" | "">("");
   const [acStatusFilter, setAcStatusFilter] = useState<
     | ""
     | "dual_complete"
@@ -359,8 +360,27 @@ export function TarotRecordsPage() {
       }
       list = list.filter((rec) => matchingGroupKeys.has(makeTarotGroupCompositeKey(rec)));
     }
+    if (primaryDirectionFilter) {
+      const matchingDirKeys = new Set<string>();
+      const seenGroups = new Set<string>();
+      for (const rec of list) {
+        const key = makeTarotGroupCompositeKey(rec);
+        if (seenGroups.has(key)) continue;
+        seenGroups.add(key);
+        const fullGroup = fullGroupRecordsByGroupKey.get(key) ?? [rec];
+        const head = fullGroup[0] ?? rec;
+        if (head.recordType === "open_observation") continue;
+        const primaryDir = (head.primaryResearchDirection as RntcResearchDirectionCode | null | undefined)
+          ?? acPrimaryDirectionByGroupId.get(head.groupId)
+          ?? null;
+        if (primaryDirectionFilter === "unassigned" ? !primaryDir : primaryDir === primaryDirectionFilter) {
+          matchingDirKeys.add(key);
+        }
+      }
+      list = list.filter((rec) => matchingDirKeys.has(makeTarotGroupCompositeKey(rec)));
+    }
     return list;
-  }, [acSlotEvaluatorMap, acStatusFilter, baseFilteredRecords, fullGroupRecordsByGroupKey, selectedRoleTag]);
+  }, [acPrimaryDirectionByGroupId, acSlotEvaluatorMap, acStatusFilter, baseFilteredRecords, fullGroupRecordsByGroupKey, primaryDirectionFilter, selectedRoleTag]);
   const paginated = useMemo(() => paginateTarotRecordGroups(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
   const groupedPageRecords = paginated.groups;
   const recentRecord = useMemo(() => sortTarotRecordsNewest(records)[0], [records]);
@@ -383,6 +403,8 @@ export function TarotRecordsPage() {
 
   const advancedFilterCount = useMemo(() => {
     let count = 0;
+    if (filters.recordType) count += 1;
+    if (selectedRoleTag) count += 1;
     if (filters.importSource) count += 1;
     if (filters.dateFrom) count += 1;
     if (filters.dateTo) count += 1;
@@ -392,7 +414,7 @@ export function TarotRecordsPage() {
     if (filters.arcanaType) count += 1;
     if (filters.suit) count += 1;
     return count;
-  }, [filters]);
+  }, [filters, selectedRoleTag]);
 
   const updateFilter = <K extends keyof TarotRecordFilters>(key: K, value: TarotRecordFilters[K]) => {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -404,6 +426,7 @@ export function TarotRecordsPage() {
     setFilters(DEFAULT_TAROT_RECORD_FILTERS);
     setSearchInput("");
     setSelectedRoleTag("");
+    setPrimaryDirectionFilter("");
     setAcStatusFilter("");
     setPage(1);
   };
@@ -743,52 +766,33 @@ export function TarotRecordsPage() {
         />
       ) : null}
 
-      <section className="ui-stat-grid records-kpi-grid" aria-label="抽牌資料摘要">
-        <StatCard
-          label="牌卡紀錄"
-          value={records.length}
-          hint={archive.selectionSummary.isMerged ? archive.selectionSummary.fullTitle : (archive.selectionSummary.pillLabel || "已儲存的單張牌")}
-          tone="gold"
-          icon="✦"
-        />
-        <StatCard
-          label="觀測單位"
-          value={groupOptions.length}
-          hint="每筆正式觀測包含 5 張牌"
-          tone="cyan"
-          icon="◈"
-        />
-        <StatCard
-          label="最近一筆"
-          value={recentRecord ? formatDateForDisplay(recentRecord.observationDate) : "尚無資料"}
-          hint={recentRecord ? (
-            <>
-              {recentRecord.observationTime} · <em>{recentRecord.cardName}{recentRecord.orientationLabel}</em>
-            </>
-          ) : "等待本期第一筆抽牌"}
-          tone="violet"
-          icon="◷"
-        />
-      </section>
-
-      <section className="panel records-table-panel" aria-labelledby="records-table-title">
-        <div className="section-heading records-table-heading">
-          <div>
-            <p className="eyebrow">Records</p>
-            <h2 id="records-table-title">
-              {archive.selectionSummary.isMerged
-                ? `多紀元合併紀錄｜${archive.selectionSummary.pillLabel}`
-                : archive.selectionSummary.isHistoricalOnly
-                  ? `歷史封存紀錄｜${archive.selectionSummary.pillLabel}`
-                  : "已儲存紀錄"}
-            </h2>
-          </div>
-          <span className="records-count-chip">
-            <strong>{filteredSummary.appearances} 張牌</strong>
-            <i aria-hidden="true">·</i>
-            <span>{filteredSummary.groups} 筆觀測</span>
+      {/* Slim 1-Line KPI Strip */}
+      <section className="panel records-slim-kpi-strip" aria-label="抽牌資料摘要">
+        <div className="records-slim-kpi-items">
+          <span className="records-slim-kpi is-gold">
+            ✦ 牌卡紀錄 <strong>{records.length}</strong>
+          </span>
+          <span className="records-slim-kpi is-cyan">
+            ◈ 觀測單位 <strong>{groupOptions.length}</strong>
+          </span>
+          <span className="records-slim-kpi is-violet">
+            ◷ 最近一筆{" "}
+            <strong>{recentRecord ? formatDateForDisplay(recentRecord.observationDate) : "尚無資料"}</strong>
+            {recentRecord ? (
+              <em className="records-slim-latest-card">
+                {recentRecord.observationTime} · {recentRecord.cardName}{recentRecord.orientationLabel}
+              </em>
+            ) : null}
           </span>
         </div>
+        <span className="records-count-chip" aria-live="polite">
+          <strong>{filteredSummary.appearances} 張牌</strong>
+          <i aria-hidden="true">·</i>
+          <span>{filteredSummary.groups} 筆觀測</span>
+        </span>
+      </section>
+
+      <section className="panel records-table-panel records-table-panel-compact" aria-label="已儲存紀錄列表">
         {containedCardNames.length ? (
           <div className="records-pair-filter-summary">
             <div><span>共同出現條件</span><strong>{containedCardNames.join(" × ")}</strong></div>
@@ -811,13 +815,20 @@ export function TarotRecordsPage() {
             </label>
             <select
               className="records-inline-select"
-              aria-label="資料類型"
-              value={filters.recordType}
-              onChange={(event) => updateFilter("recordType", event.target.value as TarotRecordType | "")}
+              aria-label="十二大研究面向（主要面向）"
+              value={primaryDirectionFilter}
+              onChange={(event) => {
+                setPrimaryDirectionFilter(event.target.value as RntcResearchDirectionCode | "unassigned" | "");
+                setPage(1);
+              }}
             >
-              <option value="">全部類型</option>
-              <option value="questioned">題組觀測</option>
-              <option value="open_observation">無題觀測</option>
+              <option value="">全部主要面向</option>
+              {RNTC_RESEARCH_DIRECTIONS.map((dir) => (
+                <option key={dir.code} value={dir.code}>
+                  {dir.code} {dir.label.replace(/^\d{2}\s+/, "")}
+                </option>
+              ))}
+              <option value="unassigned">○ 未分類面向</option>
             </select>
             <select
               className="records-inline-select"
@@ -866,6 +877,14 @@ export function TarotRecordsPage() {
 
           {filtersOpen ? (
             <div className="records-advanced-drawer">
+              <label>
+                <span>資料類型</span>
+                <select value={filters.recordType} onChange={(event) => updateFilter("recordType", event.target.value as TarotRecordType | "")}>
+                  <option value="">全部類型</option>
+                  <option value="questioned">題組觀測</option>
+                  <option value="open_observation">無題觀測</option>
+                </select>
+              </label>
               <label><span>資料來源</span><select value={filters.importSource ?? ""} onChange={(event) => updateFilter("importSource", event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label>
               <label><span>開始日期</span><input type="date" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} /></label>
               <label><span>結束日期</span><input type="date" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} /></label>
@@ -874,6 +893,31 @@ export function TarotRecordsPage() {
               <label><span>正逆位</span><select value={filters.orientation} onChange={(event) => updateFilter("orientation", event.target.value as TarotOrientation | "")}><option value="">全部方向</option><option value="upright">正位</option><option value="reversed">逆位</option></select></label>
               <label><span>牌類</span><select value={filters.arcanaType} onChange={(event) => updateFilter("arcanaType", event.target.value as TarotArcanaType | "")}><option value="">全部牌類</option><option value="major">大阿爾克那</option><option value="minor">小阿爾克那</option></select></label>
               <label><span>牌組</span><select value={filters.suit} onChange={(event) => updateFilter("suit", event.target.value as TarotSuit | "")}><option value="">全部牌組</option><option value="cups">聖杯</option><option value="swords">寶劍</option><option value="wands">權杖</option><option value="pentacles">星幣</option></select></label>
+
+              {availableRoleTags.length > 0 ? (
+                <div className="records-role-filter-bar records-role-in-drawer" role="group" aria-label="依題目角色標籤篩選">
+                  <span className="records-role-filter-label">角色標籤</span>
+                  <button
+                    type="button"
+                    className={`records-role-filter-pill${selectedRoleTag === "" ? " is-active" : ""}`}
+                    onClick={() => { setSelectedRoleTag(""); setPage(1); }}
+                  >
+                    全部
+                  </button>
+                  {availableRoleTags.map((item) => (
+                    <button
+                      type="button"
+                      key={item.tag}
+                      className={`records-role-filter-pill is-${item.tone}${selectedRoleTag === item.tag ? " is-active" : ""}`}
+                      onClick={() => { setSelectedRoleTag((current) => current === item.tag ? "" : item.tag); setPage(1); }}
+                    >
+                      <span>{item.subtitle ? `${item.tag} ${item.subtitle}` : item.tag}</span>
+                      <em>{item.count}</em>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               <div className="records-advanced-drawer-foot">
                 <button className="ghost-button compact-button" type="button" onClick={() => setFiltersOpen(false)}>收合進階篩選</button>
                 <button className="secondary-button compact-button" type="button" onClick={clearFilters}>清除全部篩選</button>
@@ -881,33 +925,17 @@ export function TarotRecordsPage() {
             </div>
           ) : null}
 
-          {availableRoleTags.length > 0 ? (
-            <div className="records-role-filter-bar" role="group" aria-label="依題目角色標籤篩選">
-              <span className="records-role-filter-label">角色標籤</span>
-              <button
-                type="button"
-                className={`records-role-filter-pill${selectedRoleTag === "" ? " is-active" : ""}`}
-                onClick={() => { setSelectedRoleTag(""); setPage(1); }}
-              >
-                全部
-              </button>
-              {availableRoleTags.map((item) => (
-                <button
-                  type="button"
-                  key={item.tag}
-                  className={`records-role-filter-pill is-${item.tone}${selectedRoleTag === item.tag ? " is-active" : ""}`}
-                  onClick={() => { setSelectedRoleTag((current) => current === item.tag ? "" : item.tag); setPage(1); }}
-                >
-                  <span>{item.subtitle ? `${item.tag} ${item.subtitle}` : item.tag}</span>
-                  <em>{item.count}</em>
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {activeFilters.length || selectedRoleTag ? (
+          {activeFilters.length || selectedRoleTag || primaryDirectionFilter ? (
             <div className="records-active-filters" aria-label="目前篩選條件">
               <strong>目前篩選</strong>
+              {primaryDirectionFilter ? (
+                <button type="button" onClick={() => { setPrimaryDirectionFilter(""); setPage(1); }} aria-label="移除主要面向篩選">
+                  主要面向：{primaryDirectionFilter === "unassigned"
+                    ? "未分類"
+                    : `${primaryDirectionFilter} ${(RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[primaryDirectionFilter] ?? "").replace(/^\d{2}\s+/, "")}`}
+                  <span aria-hidden="true">×</span>
+                </button>
+              ) : null}
               {selectedRoleTag ? (
                 <button type="button" onClick={() => { setSelectedRoleTag(""); setPage(1); }} aria-label={`移除角色標籤 ${selectedRoleTag} 篩選`}>
                   角色：{selectedRoleTag}<span aria-hidden="true">×</span>
