@@ -205,10 +205,18 @@ export function TarotRecordDetailPage() {
             <button
               className="detail-tool-btn"
               type="button"
-              title="直接將本組牌面帶入托特卡巴拉生命之樹繪圖"
+              title="直接將本組牌面帶入托特卡巴拉生命之樹（大樹模式）"
               onClick={openInTreeOfLife}
             >
-              🌳 生命之樹
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 5, verticalAlign: "-2px" }}>
+                <circle cx="12" cy="4" r="2.2" />
+                <circle cx="5.5" cy="9.5" r="2" />
+                <circle cx="18.5" cy="9.5" r="2" />
+                <circle cx="12" cy="13.5" r="2.2" />
+                <circle cx="12" cy="20" r="2" />
+                <path d="M10.2 5.3L7.1 8.1M13.8 5.3L16.9 8.1M7.3 10.6L10.2 12.4M16.7 10.6L13.8 12.4M12 6.2v5.1M12 15.7V18" />
+              </svg>
+              生命之樹
             </button>
             <button
               className={`detail-tool-btn${acJsonOpen ? " is-active" : ""}`}

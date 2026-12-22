@@ -80,12 +80,14 @@ export function TreeOfLifePage() {
       const parsed = parseTreeOfLifeInput(prefill);
       if (parsed.cards.length > 0) {
         setInputExpanded(false);
+        setTreeExpanded(true);
         const firstCard = parsed.cards[0];
         if (firstCard.kind === "major" && firstCard.path) {
           setInspectTarget({ type: "path", num: firstCard.path.pathNumber });
         } else if (firstCard.sephirahId) {
           setInspectTarget({ type: "sephirah", id: firstCard.sephirahId });
         }
+        window.scrollTo({ top: 0, behavior: "auto" });
       }
     } catch {
       // Ignore sessionStorage restrictions.
