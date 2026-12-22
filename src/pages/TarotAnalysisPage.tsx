@@ -44,9 +44,9 @@ export function TarotAnalysisPage() {
       <PageHeader
         eyebrow="Tarot Analytics"
         title="統計分析"
-        description="統計所選紀元的抽牌資料，觀察牌卡頻率與時間變化；可於下方篩選列自由勾選單期或多紀元合併分析。"
+        description="觀察所選紀元的牌卡頻率、RNTC 校準與時間趨勢。"
+        actions={<AnalyticsSubNav active="overview" />}
       />
-      <AnalyticsSubNav active="overview" />
 
       {analysis.error ? <p className="status-message error" role="alert">{analysis.error}</p> : null}
 

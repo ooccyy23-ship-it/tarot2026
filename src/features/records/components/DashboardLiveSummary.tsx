@@ -323,7 +323,7 @@ export default function DashboardLiveSummary() {
               return (
                 <a
                   key={record.groupId}
-                  href="#/time-analysis"
+                  href={`#/time-analysis?focus=${encodeURIComponent(record.groupId)}`}
                   className={`dashboard-time-card${dueSlot ? " is-due" : ""}`}
                 >
                   <div className="dashboard-time-card-top">

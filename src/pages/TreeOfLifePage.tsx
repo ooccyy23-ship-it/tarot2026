@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import treeOfLifeBgUrl from "../assets/tree-of-life-bg.jpg";
 import {
   PATH_KNOWLEDGE_BY_NUM,
@@ -70,6 +70,27 @@ export function TreeOfLifePage() {
   const [treeExpanded, setTreeExpanded] = useState(false);
   const [inspectTarget, setInspectTarget] = useState<InspectTarget>({ type: "sephirah", id: 6 });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const prefill = window.sessionStorage?.getItem("tarot2026:tree-of-life-prefill:v1");
+      if (!prefill || !prefill.trim()) return;
+      window.sessionStorage.removeItem("tarot2026:tree-of-life-prefill:v1");
+      setRawInput(prefill);
+      const parsed = parseTreeOfLifeInput(prefill);
+      if (parsed.cards.length > 0) {
+        setInputExpanded(false);
+        const firstCard = parsed.cards[0];
+        if (firstCard.kind === "major" && firstCard.path) {
+          setInspectTarget({ type: "path", num: firstCard.path.pathNumber });
+        } else if (firstCard.sephirahId) {
+          setInspectTarget({ type: "sephirah", id: firstCard.sephirahId });
+        }
+      }
+    } catch {
+      // Ignore sessionStorage restrictions.
+    }
+  }, []);
 
   const analysis = useMemo(
     () => (rawInput.trim() ? parseTreeOfLifeInput(rawInput) : null),

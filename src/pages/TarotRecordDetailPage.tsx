@@ -75,6 +75,17 @@ export function TarotRecordDetailPage() {
     copyResetTimer.current = window.setTimeout(() => setCopiedMode(""), 1600);
   };
 
+  const openInTreeOfLife = () => {
+    if (records.length === 0) return;
+    const text = formatTarotGroupCopyText(records, { includeOrientation: false });
+    try {
+      window.sessionStorage?.setItem("tarot2026:tree-of-life-prefill:v1", text);
+    } catch {
+      // Ignore storage errors.
+    }
+    window.location.hash = "/tree-of-life";
+  };
+
   useEffect(() => {
     let active = true;
     void getTarotRecordService()
@@ -191,6 +202,14 @@ export function TarotRecordDetailPage() {
                 {copiedMode === "plain" ? "✓ 已複製" : "托特"}
               </button>
             </div>
+            <button
+              className="detail-tool-btn"
+              type="button"
+              title="直接將本組牌面帶入托特卡巴拉生命之樹繪圖"
+              onClick={openInTreeOfLife}
+            >
+              🌳 生命之樹
+            </button>
             <button
               className={`detail-tool-btn${acJsonOpen ? " is-active" : ""}`}
               type="button"

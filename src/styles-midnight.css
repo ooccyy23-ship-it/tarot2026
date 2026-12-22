@@ -14367,3 +14367,105 @@ a.draw-mode-seg-btn {
     font-size: 0.8rem;
   }
 }
+
+/* ==========================================================================
+   SYSTEM POLISH PACK (#2-#9): GANTT MONTHS, TREE ICON, OFFLINE BAR, ANALYTICS
+   ========================================================================== */
+.time-gantt-month-tag {
+  position: absolute;
+  top: -15px;
+  transform: translateX(-50%);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: rgba(230, 198, 132, 0.72);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.time-gantt-month-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  border-left: 1px dashed rgba(230, 198, 132, 0.22);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.time-gantt-hover-preview {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(230, 198, 132, 0.12);
+  border: 1px solid rgba(230, 198, 132, 0.36);
+  color: #f8fafc;
+  font-size: 0.76rem;
+}
+
+.time-gantt-hover-preview strong {
+  color: #fde68a;
+}
+
+.time-gantt-hover-preview b {
+  color: #7dd3fc;
+}
+
+.time-gantt-hover-preview em {
+  font-style: normal;
+  color: #94a3b8;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.records-icon-btn.is-tree {
+  color: #6ee7b7;
+  border-color: rgba(110, 231, 183, 0.32);
+  background: rgba(16, 185, 129, 0.1);
+  font-size: 0.85rem;
+}
+
+.records-icon-btn.is-tree:hover {
+  border-color: rgba(110, 231, 183, 0.65);
+  background: rgba(16, 185, 129, 0.2);
+}
+
+.records-analysis-page .page-header-actions .analytics-subnav {
+  margin: 0;
+}
+
+.network-slim-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  margin: 0 auto 10px;
+  max-width: 1180px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.network-slim-bar.is-offline {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+
+.network-slim-bar.is-online {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(110, 231, 183, 0.42);
+  color: #6ee7b7;
+}
+
+.network-slim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}

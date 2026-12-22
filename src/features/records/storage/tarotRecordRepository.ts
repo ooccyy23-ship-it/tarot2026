@@ -17,6 +17,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { getTarotCardMetadata } from "../../../data/tarotCardCatalog";
+import { getAllCachedImportedArchiveRecords } from "../../archive/storage/archiveService";
 import { resolveUniqueGroupId } from "../logic/tarotRecordCollection";
 import { createTarotRecordCompatibilityFingerprint } from "../logic/tarotRecordFingerprint";
 import type {
@@ -132,8 +133,16 @@ export class TarotRecordRepository {
 
   async saveGroup(group: ParsedTarotGroup): Promise<ParsedTarotGroup> {
     validateGroup(group);
+    const archivedGroupIds = new Set<string>();
+    const cachedArchives = getAllCachedImportedArchiveRecords();
+    for (const records of Object.values(cachedArchives)) {
+      for (const item of records) {
+        if (item.groupId) archivedGroupIds.add(item.groupId);
+      }
+    }
     const resolvedGroupId = await resolveUniqueGroupId(group.groupId, async (candidate) => (
-      (await getDocFromServer(this.groupRef(candidate))).exists()
+      archivedGroupIds.has(candidate)
+      || (await getDocFromServer(this.groupRef(candidate))).exists()
     ));
     const batch = writeBatch(this.database);
     const timestamp = serverTimestamp();

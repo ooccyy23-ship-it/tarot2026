@@ -14,6 +14,7 @@ import {
   type TarotRecordGroupPageSize,
 } from "../features/records/logic/tarotRecordCollection";
 import { deleteTimeAnalysis } from "../features/timeAnalysis/storage/timeAnalysisService";
+import { extractTimeAnalysesFromTarotRecords } from "../features/timeAnalysis/logic/parseTimeAnalysis";
 import {
   buildRecordDetailHash,
   buildRecordsHash,
@@ -120,6 +121,7 @@ export function TarotRecordsPage() {
   const [editingId, setEditingId] = useState("");
   const [editFields, setEditFields] = useState<TarotRecordEditableFields | null>(null);
   const [selectedRoleTag, setSelectedRoleTag] = useState("");
+  const [onlyTimeTarot, setOnlyTimeTarot] = useState(false);
   const [primaryDirectionFilter, setPrimaryDirectionFilter] = useState<RntcResearchDirectionCode | "unassigned" | "">("");
   const [acStatusFilter, setAcStatusFilter] = useState<
     | ""
@@ -174,6 +176,17 @@ export function TarotRecordsPage() {
       return;
     }
     flashCopiedKey(`${groupId}:ac`);
+  };
+
+  const openGroupInTreeOfLife = (groupRecords: ParsedTarotRecord[]) => {
+    if (groupRecords.length === 0) return;
+    const text = formatTarotGroupCopyText(groupRecords, { includeOrientation: false });
+    try {
+      window.sessionStorage?.setItem("tarot2026:tree-of-life-prefill:v1", text);
+    } catch {
+      // Ignore storage restrictions.
+    }
+    window.location.hash = "/tree-of-life";
   };
 
   const toggleGroupExpand = (groupId: string) => {
@@ -325,11 +338,32 @@ export function TarotRecordsPage() {
     };
   }, [acAssessments, records]);
 
+  const timeTarotGroupIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of extractTimeAnalysesFromTarotRecords(records)) {
+      ids.add(item.groupId);
+    }
+    try {
+      const cached = JSON.parse(window.localStorage?.getItem("tarot2026:time-analyses-cache:v1") ?? "[]");
+      if (Array.isArray(cached)) {
+        for (const item of cached) {
+          if (item && typeof item.groupId === "string") ids.add(item.groupId);
+        }
+      }
+    } catch {
+      // Ignore cache read issues.
+    }
+    return ids;
+  }, [records]);
+
   const filteredRecords = useMemo(() => {
     let list = selectedRoleTag
       ? baseFilteredRecords.filter((record) =>
           record.recordType !== "open_observation" && parseQuestionRoleTag(record.questionText).roleTag === selectedRoleTag)
       : baseFilteredRecords;
+    if (onlyTimeTarot) {
+      list = list.filter((record) => timeTarotGroupIds.has(record.groupId));
+    }
     if (acStatusFilter) {
       const matchingGroupKeys = new Set<string>();
       const seenGroups = new Set<string>();
@@ -381,7 +415,7 @@ export function TarotRecordsPage() {
       list = list.filter((rec) => matchingDirKeys.has(makeTarotGroupCompositeKey(rec)));
     }
     return list;
-  }, [acPrimaryDirectionByGroupId, acSlotEvaluatorMap, acStatusFilter, baseFilteredRecords, fullGroupRecordsByGroupKey, primaryDirectionFilter, selectedRoleTag]);
+  }, [acPrimaryDirectionByGroupId, acSlotEvaluatorMap, acStatusFilter, baseFilteredRecords, fullGroupRecordsByGroupKey, onlyTimeTarot, primaryDirectionFilter, selectedRoleTag, timeTarotGroupIds]);
   const paginated = useMemo(() => paginateTarotRecordGroups(filteredRecords, page, pageSize), [filteredRecords, page, pageSize]);
   const groupedPageRecords = paginated.groups;
   const recentRecord = useMemo(() => sortTarotRecordsNewest(records)[0], [records]);
@@ -415,7 +449,7 @@ export function TarotRecordsPage() {
 
   const advancedFilterCount = useMemo(() => {
     let count = 0;
-    if (filters.recordType) count += 1;
+    if (filters.recordType || onlyTimeTarot) count += 1;
     if (selectedRoleTag) count += 1;
     if (filters.importSource) count += 1;
     if (filters.dateFrom) count += 1;
@@ -426,7 +460,7 @@ export function TarotRecordsPage() {
     if (filters.arcanaType) count += 1;
     if (filters.suit) count += 1;
     return count;
-  }, [filters, selectedRoleTag]);
+  }, [filters, onlyTimeTarot, selectedRoleTag]);
 
   const updateFilter = <K extends keyof TarotRecordFilters>(key: K, value: TarotRecordFilters[K]) => {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -438,6 +472,7 @@ export function TarotRecordsPage() {
     setFilters(DEFAULT_TAROT_RECORD_FILTERS);
     setSearchInput("");
     setSelectedRoleTag("");
+    setOnlyTimeTarot(false);
     setPrimaryDirectionFilter("");
     setAcStatusFilter("");
     setPage(1);
@@ -920,10 +955,23 @@ export function TarotRecordsPage() {
             <div className="records-advanced-drawer">
               <label>
                 <span>資料類型</span>
-                <select value={filters.recordType} onChange={(event) => updateFilter("recordType", event.target.value as TarotRecordType | "")}>
+                <select
+                  value={onlyTimeTarot ? "time_tarot" : filters.recordType}
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    if (val === "time_tarot") {
+                      setOnlyTimeTarot(true);
+                      updateFilter("recordType", "");
+                    } else {
+                      setOnlyTimeTarot(false);
+                      updateFilter("recordType", val as TarotRecordType | "");
+                    }
+                  }}
+                >
                   <option value="">全部類型</option>
                   <option value="questioned">題組觀測</option>
                   <option value="open_observation">無題觀測</option>
+                  <option value="time_tarot">◷ 時間塔羅（T 模型）</option>
                 </select>
               </label>
               <label><span>資料來源</span><select value={filters.importSource ?? ""} onChange={(event) => updateFilter("importSource", event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label>
@@ -959,9 +1007,14 @@ export function TarotRecordsPage() {
             </div>
           ) : null}
 
-          {activeFilters.length || selectedRoleTag || primaryDirectionFilter ? (
+          {activeFilters.length || selectedRoleTag || primaryDirectionFilter || onlyTimeTarot ? (
             <div className="records-active-filters" aria-label="目前篩選條件">
               <strong>目前篩選</strong>
+              {onlyTimeTarot ? (
+                <button type="button" onClick={() => { setOnlyTimeTarot(false); setPage(1); }} aria-label="移除時間塔羅篩選">
+                  類型：時間塔羅（T 模型）<span aria-hidden="true">×</span>
+                </button>
+              ) : null}
               {primaryDirectionFilter ? (
                 <button type="button" onClick={() => { setPrimaryDirectionFilter(""); setPage(1); }} aria-label="移除主要面向篩選">
                   主要面向：{primaryDirectionFilter === "unassigned"
@@ -1169,6 +1222,15 @@ export function TarotRecordsPage() {
                           匯入
                         </button>
                       </div>
+                      <button
+                        className="records-icon-btn is-tree"
+                        type="button"
+                        title="直接帶入托特卡巴拉生命之樹繪圖"
+                        aria-label="帶入生命之樹繪圖"
+                        onClick={() => openGroupInTreeOfLife(fullGroupForAc)}
+                      >
+                        <span aria-hidden="true">🌳</span>
+                      </button>
                       <a
                         className="records-icon-btn is-detail"
                         href={detailHash}

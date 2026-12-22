@@ -105,6 +105,14 @@ export function TimeAnalysisPage() {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [closureNoteDrafts, setClosureNoteDrafts] = useState<Record<string, string>>({});
   const [savingClosureGroupId, setSavingClosureGroupId] = useState("");
+  const [hoveredGanttInfo, setHoveredGanttInfo] = useState<{
+    title: string;
+    order: number;
+    dateSpan: string;
+    card: string;
+    statusLabel: string;
+    outcomeCode: string;
+  } | null>(null);
 
   // Gemini Settings state
   const [geminiSettingsOpen, setGeminiSettingsOpen] = useState(false);
@@ -136,6 +144,21 @@ export function TimeAnalysisPage() {
     if (!loading) {
       syncDueTimeAnalysisCountFromItems(items);
     }
+  }, [items, loading]);
+
+  // Auto-expand and scroll to ?focus=GRP-... when navigated from Home Dashboard
+  useEffect(() => {
+    if (loading || items.length === 0) return;
+    const hash = window.location.hash;
+    const queryIdx = hash.indexOf("?");
+    if (queryIdx < 0) return;
+    const focusId = new URLSearchParams(hash.slice(queryIdx + 1)).get("focus")?.trim();
+    if (!focusId || !items.some((item) => item.groupId === focusId)) return;
+    setViewMode("list");
+    setExpandedIds((prev) => ({ ...prev, [focusId]: true }));
+    window.requestAnimationFrame(() => {
+      document.getElementById(`time-strip-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
   }, [items, loading]);
 
   const eraCounts = useMemo(() => {
@@ -218,6 +241,32 @@ export function TimeAnalysisPage() {
       ticks.push({ label, pct: (i / 4) * 100 });
     }
 
+    // Generate month boundary gridlines (1st of each month inside range)
+    const monthLines: Array<{ label: string; pct: number }> = [];
+    const startDateObj = new Date(minMs);
+    let curYear = startDateObj.getUTCFullYear();
+    let curMonth = startDateObj.getUTCMonth() + 1; // next month's 1st
+    if (curMonth > 11) {
+      curYear += 1;
+      curMonth = 0;
+    }
+    let guard = 0;
+    while (guard < 36) {
+      guard += 1;
+      const boundaryMs = Date.UTC(curYear, curMonth, 1);
+      if (boundaryMs >= maxMs) break;
+      const pct = ((boundaryMs - minMs) / totalMs) * 100;
+      if (pct > 3 && pct < 97) {
+        const label = curMonth === 0 ? `${curYear}/1月` : `${curMonth + 1}月`;
+        monthLines.push({ label, pct });
+      }
+      curMonth += 1;
+      if (curMonth > 11) {
+        curYear += 1;
+        curMonth = 0;
+      }
+    }
+
     return {
       datedRecords,
       todayKey,
@@ -225,6 +274,7 @@ export function TimeAnalysisPage() {
       minMs,
       totalMs,
       ticks,
+      monthLines,
       toPct,
     };
   }, [filteredItems]);
@@ -639,7 +689,19 @@ export function TimeAnalysisPage() {
           ) : (
             <>
               <div className="time-gantt-legend-row">
-                <span className="time-gantt-hint">點擊任一時間條即可切換並展開該題組填寫結果</span>
+                <span className="time-gantt-hint">
+                  {hoveredGanttInfo ? (
+                    <span className="time-gantt-hover-preview">
+                      <strong>W{hoveredGanttInfo.order}</strong>
+                      <span>{hoveredGanttInfo.dateSpan}</span>
+                      <b>{hoveredGanttInfo.card}</b>
+                      <span>{hoveredGanttInfo.outcomeCode ? `結果 ${hoveredGanttInfo.outcomeCode}` : hoveredGanttInfo.statusLabel}</span>
+                      <em>· {hoveredGanttInfo.title}</em>
+                    </span>
+                  ) : (
+                    "將滑鼠移至時間條可預覽牌面，點擊任一列即可切換並展開該題組填寫結果"
+                  )}
+                </span>
                 <div className="time-gantt-legend">
                   <span><i className="is-due" />待檢核</span>
                   <span><i className="is-active" />進行中</span>
@@ -660,6 +722,15 @@ export function TimeAnalysisPage() {
                         className={idx === 0 ? "is-first" : idx === ganttTimeline.ticks.length - 1 ? "is-last" : ""}
                       >
                         {tick.label}
+                      </span>
+                    ))}
+                    {ganttTimeline.monthLines.map((m, idx) => (
+                      <span
+                        key={`m-${idx}`}
+                        style={{ left: `${m.pct}%` }}
+                        className="time-gantt-month-tag"
+                      >
+                        {m.label}
                       </span>
                     ))}
                   </div>
@@ -692,6 +763,14 @@ export function TimeAnalysisPage() {
                         <strong title={record.title}>{record.title}</strong>
                       </div>
                       <div className="time-gantt-track">
+                        {ganttTimeline.monthLines.map((m, idx) => (
+                          <span
+                            key={`ml-${idx}`}
+                            className="time-gantt-month-line"
+                            style={{ left: `${m.pct}%` }}
+                            aria-hidden="true"
+                          />
+                        ))}
                         <span
                           className="time-gantt-today-line"
                           style={{ left: `${ganttTimeline.todayPct}%` }}
@@ -703,12 +782,28 @@ export function TimeAnalysisPage() {
                           const leftPct = ganttTimeline.toPct(win.startDate);
                           const rightPct = ganttTimeline.toPct(win.endDate);
                           const widthPct = Math.max(2.2, rightPct - leftPct);
+                          const statusLabel = prog.status === "due"
+                            ? "已期滿待填"
+                            : prog.status === "active"
+                              ? `進行中（剩 ${prog.remainingDays} 天）`
+                              : prog.status === "closed"
+                                ? "已結案"
+                                : "尚未開始";
                           return (
                             <span
                               key={`${record.groupId}-gb-${win.order}`}
                               className={`time-gantt-bar is-${prog.status}`}
                               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                               title={`窗口 ${win.order}（${formatShortDate(win.startDate)}–${formatShortDate(win.endDate)}）· ${win.normalizedCardName}${win.orientationLabel}${win.outcomeCode ? ` · 結果 ${win.outcomeCode}` : ""}`}
+                              onMouseEnter={() => setHoveredGanttInfo({
+                                title: record.title,
+                                order: win.order,
+                                dateSpan: `${formatShortDate(win.startDate)}–${formatShortDate(win.endDate)}`,
+                                card: `${win.normalizedCardName}${win.orientationLabel}`,
+                                statusLabel,
+                                outcomeCode: win.outcomeCode || "",
+                              })}
+                              onMouseLeave={() => setHoveredGanttInfo(null)}
                             >
                               {widthPct > 8 ? `W${win.order}${win.outcomeCode ? ` ${win.outcomeCode}` : ""}` : ""}
                             </span>
@@ -741,6 +836,7 @@ export function TimeAnalysisPage() {
 
             return (
               <article
+                id={`time-strip-${record.groupId}`}
                 className={`panel time-strip-card is-status-${recStatus}${isExpanded ? " is-expanded" : ""}`}
                 key={record.groupId}
               >

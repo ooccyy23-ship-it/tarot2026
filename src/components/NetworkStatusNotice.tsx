@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
-import { StatusMessage } from "./StatusMessage";
 
 export function NetworkStatusNotice() {
   const online = useOnlineStatus();
@@ -15,12 +14,25 @@ export function NetworkStatusNotice() {
     }
     if (!experiencedOffline.current) return;
     setRestored(true);
-    const timer = window.setTimeout(() => setRestored(false), 3000);
+    const timer = window.setTimeout(() => setRestored(false), 3200);
     return () => window.clearTimeout(timer);
   }, [online]);
 
   if (!online) {
-    return <StatusMessage tone="error" message="目前網路已中斷，尚未儲存的資料會保留在本機，恢復連線後請重新儲存。" />;
+    return (
+      <div className="network-slim-bar is-offline" role="status" aria-live="polite">
+        <span className="network-slim-dot" aria-hidden="true" />
+        <span>目前離線 · 顯示本機快取資料，恢復連線後即可同步至雲端</span>
+      </div>
+    );
   }
-  return restored ? <StatusMessage tone="success" message="網路已恢復。" /> : null;
+  if (restored) {
+    return (
+      <div className="network-slim-bar is-online" role="status" aria-live="polite">
+        <span className="network-slim-dot" aria-hidden="true" />
+        <span>✓ 網路已恢復連線</span>
+      </div>
+    );
+  }
+  return null;
 }
