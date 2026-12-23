@@ -370,7 +370,9 @@ describe.runIf(HAS_LOCAL_SNAPSHOT)("真實資料新版 Dry Run、端對端測試
         filters: { ...DEFAULT_AC_DASHBOARD_FILTERS, evaluator: "chatgpt", versionMode },
       });
       expect(report.summary.nTotal).toBe(376);
-      expect(report.summary.nEval).toBe(376);
+      // Phase 4A：376 - 23 unresolved parallel AC slots = 353（排除未決平行分歧槽位出有效分母）
+      expect(report.summary.nEval).toBe(353);
+      expect(report.versionGovernance.unresolvedDuplicateInitialSlots).toHaveLength(23);
       expect(report.byResearchDirection.find((row) => row.key === "UNCLASSIFIED")).toBeUndefined();
       expect(report.versionGovernance.acHistoryDocCount).toBe(509);
       expect(report.versionGovernance.effectiveEvaluatorSlotCount).toBe(376);

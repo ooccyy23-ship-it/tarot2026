@@ -29,5 +29,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: fileURLToPath(new URL("./src/test/setup.ts", import.meta.url)),
+    exclude: ["_cleanup_backup/**", "node_modules/**", "dist/**"],
   },
 });

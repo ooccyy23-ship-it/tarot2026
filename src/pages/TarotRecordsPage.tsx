@@ -13,8 +13,9 @@ import {
   sortTarotRecordsNewest,
   type TarotRecordGroupPageSize,
 } from "../features/records/logic/tarotRecordCollection";
-import { deleteTimeAnalysis } from "../features/timeAnalysis/storage/timeAnalysisService";
+import { deleteTimeAnalysis, listCachedTimeAnalysisGroupIds } from "../features/timeAnalysis/storage/timeAnalysisService";
 import { extractTimeAnalysesFromTarotRecords } from "../features/timeAnalysis/logic/parseTimeAnalysis";
+import { openGroupInTreeOfLife, TreeOfLifeIcon } from "../features/treeOfLife/components/TreeOfLifeShortcut";
 import {
   buildRecordDetailHash,
   buildRecordsHash,
@@ -107,6 +108,8 @@ export function TarotRecordsPage() {
   const [exportingBackup, setExportingBackup] = useState(false);
   const [exportingSelectedJson, setExportingSelectedJson] = useState(false);
   const [syncingCloud, setSyncingCloud] = useState(false);
+  const [lastSyncAtMs, setLastSyncAtMs] = useState<number | null>(() => getTarotRecordService().getLastRecordsSyncAtMs());
+  const [, setSyncClockTick] = useState(0);
   const [backupReminderState, setBackupReminderState] = useState(() => loadBackupReminderState());
   const [archiveManagerOpen, setArchiveManagerOpen] = useState(false);
   const [busyRecordId, setBusyRecordId] = useState("");
@@ -145,6 +148,15 @@ export function TarotRecordsPage() {
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
   }, []);
 
+  // Refresh relative "last synced" text lightly every 60s
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setLastSyncAtMs(getTarotRecordService().getLastRecordsSyncAtMs());
+      setSyncClockTick((tick) => tick + 1);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const flashCopiedKey = (key: string) => {
     setCopiedKey(key);
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
@@ -176,17 +188,6 @@ export function TarotRecordsPage() {
       return;
     }
     flashCopiedKey(`${groupId}:ac`);
-  };
-
-  const openGroupInTreeOfLife = (groupRecords: ParsedTarotRecord[]) => {
-    if (groupRecords.length === 0) return;
-    const text = formatTarotGroupCopyText(groupRecords, { includeOrientation: false });
-    try {
-      window.sessionStorage?.setItem("tarot2026:tree-of-life-prefill:v1", text);
-    } catch {
-      // Ignore storage restrictions.
-    }
-    window.location.hash = "/tree-of-life";
   };
 
   const toggleGroupExpand = (groupId: string) => {
@@ -343,15 +344,8 @@ export function TarotRecordsPage() {
     for (const item of extractTimeAnalysesFromTarotRecords(records)) {
       ids.add(item.groupId);
     }
-    try {
-      const cached = JSON.parse(window.localStorage?.getItem("tarot2026:time-analyses-cache:v1") ?? "[]");
-      if (Array.isArray(cached)) {
-        for (const item of cached) {
-          if (item && typeof item.groupId === "string") ids.add(item.groupId);
-        }
-      }
-    } catch {
-      // Ignore cache read issues.
+    for (const groupId of listCachedTimeAnalysisGroupIds()) {
+      ids.add(groupId);
     }
     return ids;
   }, [records]);
@@ -496,10 +490,12 @@ export function TarotRecordsPage() {
         import("../features/selfReflection/storage/selfReflectionCloudSync").then((m) =>
           m.syncSelfReflectionsWithCloud(undefined, { force: true }),
         ),
-        listTimeAnalyses(undefined, { force: true }),
       ]);
+      // SYS-03: Pass freshRecords directly to listTimeAnalyses to avoid stale-record race condition
+      await listTimeAnalyses(freshRecords, { force: true });
       setRawRecords(freshRecords);
       setAcAssessments(listAnswerCoverageAssessments());
+      setLastSyncAtMs(getTarotRecordService().getLastRecordsSyncAtMs() ?? Date.now());
       if (acSync.status === "unavailable") {
         setError(acSync.message);
       } else {
@@ -519,7 +515,7 @@ export function TarotRecordsPage() {
     try {
       const service = getTarotRecordService();
       const [allGroups, allRecords, cloudFetch, archiveSettingsResult] = await Promise.all([
-        service.listGroups(),
+        service.listGroups({ forceRefresh: true }),
         service.listRecords(),
         fetchCloudRngAuditSummary(),
         fetchArchiveSettings().catch(() => ({
@@ -742,9 +738,20 @@ export function TarotRecordsPage() {
               type="button"
               disabled={syncingCloud}
               onClick={() => void handleManualCloudSync()}
-              title="手動向雲端強制拉取跨裝置最新牌卡、AC 評估與時間分析"
+              title={
+                lastSyncAtMs
+                  ? `上次雲端同步：${new Date(lastSyncAtMs).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" })}（點擊強制拉取跨裝置最新資料）`
+                  : "手動向雲端強制拉取跨裝置最新牌卡、AC 評估與時間分析"
+              }
             >
-              {syncingCloud ? "同步中…" : "↻ 同步雲端"}
+              {syncingCloud
+                ? "同步中…"
+                : (() => {
+                    if (!lastSyncAtMs) return "↻ 同步雲端";
+                    const diffMin = Math.floor((Date.now() - lastSyncAtMs) / 60_000);
+                    const rel = diffMin < 1 ? "剛剛" : diffMin < 60 ? `${diffMin}分前` : new Date(lastSyncAtMs).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
+                    return `↻ 同步雲端 · ${rel}`;
+                  })()}
             </button>
             <button
               className="secondary-button records-header-compact-btn"
@@ -1229,14 +1236,7 @@ export function TarotRecordsPage() {
                         aria-label="帶入生命之樹繪圖"
                         onClick={() => openGroupInTreeOfLife(fullGroupForAc)}
                       >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <circle cx="12" cy="4" r="2.2" />
-                          <circle cx="5.5" cy="9.5" r="2" />
-                          <circle cx="18.5" cy="9.5" r="2" />
-                          <circle cx="12" cy="13.5" r="2.2" />
-                          <circle cx="12" cy="20" r="2" />
-                          <path d="M10.2 5.3L7.1 8.1M13.8 5.3L16.9 8.1M7.3 10.6L10.2 12.4M16.7 10.6L13.8 12.4M12 6.2v5.1M12 15.7V18" />
-                        </svg>
+                        <TreeOfLifeIcon size={15} />
                       </button>
                       <a
                         className="records-icon-btn is-detail"

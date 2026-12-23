@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { getCardSuitKey, TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
@@ -121,6 +121,7 @@ export function TimeAnalysisPage() {
   const [busyGroupId, setBusyGroupId] = useState("");
   const [pasteTargetGroupId, setPasteTargetGroupId] = useState("");
   const [pasteReplyText, setPasteReplyText] = useState("");
+  const consumedFocusRef = useRef("");
 
   useEffect(() => {
     let active = true;
@@ -146,20 +147,37 @@ export function TimeAnalysisPage() {
     }
   }, [items, loading]);
 
-  // Auto-expand and scroll to ?focus=GRP-... when navigated from Home Dashboard
+  // Auto-expand and scroll to ?focus=GRP-... once when navigated from Home Dashboard
   useEffect(() => {
     if (loading || items.length === 0) return;
     const hash = window.location.hash;
     const queryIdx = hash.indexOf("?");
     if (queryIdx < 0) return;
     const focusId = new URLSearchParams(hash.slice(queryIdx + 1)).get("focus")?.trim();
-    if (!focusId || !items.some((item) => item.groupId === focusId)) return;
+    if (!focusId || consumedFocusRef.current === focusId) return;
+    const targetRecord = items.find((item) => item.groupId === focusId);
+    if (!targetRecord) return;
+    consumedFocusRef.current = focusId;
+    if (eraFilter !== "all" && classifyTimeEra(targetRecord.observationDate) !== eraFilter) {
+      setEraFilter("all");
+    }
+    if (statusFilter !== "all" && classifyRecordStatus(targetRecord) !== statusFilter) {
+      setStatusFilter("all");
+    }
+    if (keyword.trim()) {
+      setKeyword("");
+    }
     setViewMode("list");
     setExpandedIds((prev) => ({ ...prev, [focusId]: true }));
+    try {
+      window.history.replaceState(null, "", "#/time-analysis");
+    } catch {
+      // Ignore history replaceState restrictions.
+    }
     window.requestAnimationFrame(() => {
       document.getElementById(`time-strip-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
-  }, [items, loading]);
+  }, [eraFilter, items, keyword, loading, statusFilter]);
 
   const eraCounts = useMemo(() => {
     const counts = { all: items.length, current: 0, phase2: 0, phase1: 0 };

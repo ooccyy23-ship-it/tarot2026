@@ -17,6 +17,65 @@ import { buildAcBranchGraph } from "../logic/answerCoverageMetrics";
 const AC_STORAGE_KEY = "tarot2026:answer-coverage-assessments:v1";
 const AC_PENDING_QUEUE_STORAGE_KEY = "tarot2026:answer-coverage-pending-queue:v1";
 export const AC_ASSESSMENTS_CHANGED_EVENT = "tarot:ac-assessments-changed";
+export const AC_PENDING_QUEUE_CHANGED_EVENT = "tarot:ac-pending-queue-changed";
+export const STORAGE_QUOTA_WARNING_EVENT = "tarot:storage-quota-warning";
+
+// SYS-01: Module-level memory cache keyed by raw JSON string (zero stale reads, zero repeat JSON.parse/sort)
+let cachedRawJson: string | null = null;
+let cachedSortedAssessments: AnswerCoverageAssessment[] | null = null;
+let storageListenerBound = false;
+
+export function invalidateAnswerCoverageMemoryCache(): void {
+  cachedRawJson = null;
+  cachedSortedAssessments = null;
+}
+
+function isQuotaExceededError(reason: unknown): boolean {
+  if (!reason || typeof reason !== "object") return false;
+  const err = reason as { name?: unknown; code?: unknown };
+  return err.name === "QuotaExceededError"
+    || err.name === "NS_ERROR_DOM_QUOTA_REACHED"
+    || err.code === 22
+    || err.code === 1014;
+}
+
+function dispatchQuotaWarning(context: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(STORAGE_QUOTA_WARNING_EVENT, {
+    detail: {
+      context,
+      message: `瀏覽器本機儲存空間已滿（${context}），請儘快於「抽牌資料庫 → 匯出完整 JSON 備份」保存資料並清理瀏覽器暫存。`,
+    },
+  }));
+}
+
+function ensureStorageListener(): void {
+  if (storageListenerBound || typeof window === "undefined") return;
+  storageListenerBound = true;
+  window.addEventListener("storage", (event) => {
+    if (event.key === AC_STORAGE_KEY || event.key === null) {
+      invalidateAnswerCoverageMemoryCache();
+      window.dispatchEvent(new CustomEvent(AC_ASSESSMENTS_CHANGED_EVENT));
+    }
+    if (event.key === AC_PENDING_QUEUE_STORAGE_KEY || event.key === null) {
+      window.dispatchEvent(new CustomEvent(AC_PENDING_QUEUE_CHANGED_EVENT));
+    }
+  });
+}
+
+function writePendingQueue(entries: PendingAnswerCoverageEntry[]): void {
+  if (!canUseLocalStorage()) return;
+  try {
+    window.localStorage.setItem(AC_PENDING_QUEUE_STORAGE_KEY, JSON.stringify(entries));
+  } catch (reason) {
+    if (isQuotaExceededError(reason)) {
+      dispatchQuotaWarning("AC 離線佇列");
+      return;
+    }
+    throw reason;
+  }
+  window.dispatchEvent(new CustomEvent(AC_PENDING_QUEUE_CHANGED_EVENT));
+}
 
 export type PendingAnswerCoverageEntry = {
   queuedAt: string;
@@ -47,10 +106,105 @@ export function enqueuePendingAnswerCoverage(assessment: AnswerCoverageAssessmen
   if (!canUseLocalStorage()) return;
   const current = listPendingAnswerCoverageQueue();
   if (current.some((entry) => entry.assessment.assessmentId === assessment.assessmentId)) return;
-  window.localStorage.setItem(
-    AC_PENDING_QUEUE_STORAGE_KEY,
-    JSON.stringify([...current, { queuedAt: new Date().toISOString(), reason, assessment }]),
-  );
+  writePendingQueue([...current, { queuedAt: new Date().toISOString(), reason, assessment }]);
+}
+
+export function removePendingAnswerCoverageById(assessmentId: string): void {
+  if (!canUseLocalStorage()) return;
+  const current = listPendingAnswerCoverageQueue();
+  const next = current.filter((entry) => entry.assessment.assessmentId !== assessmentId);
+  if (next.length !== current.length) {
+    writePendingQueue(next);
+  }
+}
+
+export type FlushPendingQueueSummary = {
+  total: number;
+  committed: number;
+  skipped: number;
+  blocked: number;
+  unavailable: number;
+};
+
+export async function flushPendingAnswerCoverageQueue(
+  dbOverride?: Firestore,
+): Promise<FlushPendingQueueSummary> {
+  const queue = listPendingAnswerCoverageQueue();
+  const summary: FlushPendingQueueSummary = {
+    total: queue.length,
+    committed: 0,
+    skipped: 0,
+    blocked: 0,
+    unavailable: 0,
+  };
+  if (queue.length === 0) return summary;
+
+  const cloudMod = await import("./answerCoverageCloudSync");
+  const remaining: PendingAnswerCoverageEntry[] = [];
+  const committedItems: AnswerCoverageAssessment[] = [];
+
+  for (const entry of queue) {
+    const candidate = entry.assessment;
+    let head;
+    try {
+      head = await cloudMod.fetchAcSlotHead(
+        candidate.archiveSetId ?? null,
+        candidate.recordId,
+        candidate.evaluator,
+        dbOverride,
+      );
+    } catch (reason) {
+      summary.unavailable += 1;
+      remaining.push({
+        ...entry,
+        reason: reason instanceof Error ? reason.message : "無法連線雲端讀取槽位版本頭。",
+      });
+      continue;
+    }
+
+    try {
+      const txResult = await cloudMod.commitAnswerCoverageTransactional({
+        assessment: candidate,
+        linkInput: {
+          mode: "create_or_revise",
+          expectedHeadSeq: head?.versionSeq ?? 0,
+          expectedTipIds: head?.activeTipIds ?? [],
+        },
+        dbOverride,
+      });
+      if (txResult.status === "committed") {
+        summary.committed += 1;
+        committedItems.push(txResult.assessment);
+      } else if (txResult.status === "exact_resend_skipped") {
+        summary.skipped += 1;
+        committedItems.push(txResult.assessment);
+      } else if (txResult.status === "unavailable") {
+        summary.unavailable += 1;
+        remaining.push({ ...entry, reason: txResult.message });
+      } else {
+        summary.blocked += 1;
+        remaining.push({ ...entry, reason: txResult.message });
+      }
+    } catch (reason) {
+      summary.blocked += 1;
+      remaining.push({
+        ...entry,
+        reason: reason instanceof Error ? reason.message : "雲端交易補送失敗。",
+      });
+    }
+  }
+
+  writePendingQueue(remaining);
+
+  if (committedItems.length > 0) {
+    const currentLocal = readRawList();
+    const byId = new Map<string, AnswerCoverageAssessment>();
+    for (const item of currentLocal) byId.set(item.assessmentId, item);
+    for (const item of committedItems) byId.set(item.assessmentId, item);
+    writeRawList([...byId.values()]);
+  }
+
+  return summary;
 }
 
 export type AppendAssessmentOutcome =
@@ -76,7 +230,21 @@ function readRawList(): AnswerCoverageAssessment[] {
 
 function writeRawList(items: AnswerCoverageAssessment[]): void {
   if (!canUseLocalStorage()) return;
-  window.localStorage.setItem(AC_STORAGE_KEY, JSON.stringify(items));
+  ensureStorageListener();
+  const serialized = JSON.stringify(items);
+  try {
+    window.localStorage.setItem(AC_STORAGE_KEY, serialized);
+  } catch (reason) {
+    if (isQuotaExceededError(reason)) {
+      dispatchQuotaWarning("AC 評估本機快取");
+      return;
+    }
+    throw reason;
+  }
+  cachedRawJson = serialized;
+  cachedSortedAssessments = [...items].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.revisionNumber - b.revisionNumber,
+  );
   window.dispatchEvent(new CustomEvent(AC_ASSESSMENTS_CHANGED_EVENT));
 }
 
@@ -87,13 +255,38 @@ function generateAssessmentId(): string {
 }
 
 export function listAnswerCoverageAssessments(): AnswerCoverageAssessment[] {
-  return readRawList()
-    .map((item) => ({
-      ...item,
-      limitationReasonCodes: [...item.limitationReasonCodes],
-      secondaryResearchDirections: [...(item.secondaryResearchDirections ?? [])],
-    }))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.revisionNumber - b.revisionNumber);
+  if (!canUseLocalStorage()) return [];
+  ensureStorageListener();
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(AC_STORAGE_KEY);
+  } catch {
+    return [];
+  }
+  if (!raw) {
+    cachedRawJson = null;
+    cachedSortedAssessments = [];
+    return [];
+  }
+  if (raw !== cachedRawJson || cachedSortedAssessments === null) {
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? (parsed as AnswerCoverageAssessment[]) : [];
+      cachedRawJson = raw;
+      cachedSortedAssessments = [...list].sort(
+        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.revisionNumber - b.revisionNumber,
+      );
+    } catch {
+      cachedRawJson = null;
+      cachedSortedAssessments = [];
+      return [];
+    }
+  }
+  return cachedSortedAssessments.map((item) => ({
+    ...item,
+    limitationReasonCodes: [...item.limitationReasonCodes],
+    secondaryResearchDirections: [...(item.secondaryResearchDirections ?? [])],
+  }));
 }
 
 export function listAssessmentsForRecord(
@@ -449,6 +642,7 @@ export function replaceLocalAnswerCoverageFromCloudMerge(merged: AnswerCoverageA
 
 /** 僅供單元測試重置本機 AC 儲存，生產 UI 不暴露刪除功能以維持 Append-Only 治理 */
 export function resetLocalAnswerCoverageForTests(): void {
+  invalidateAnswerCoverageMemoryCache();
   if (!canUseLocalStorage()) return;
   window.localStorage.removeItem(AC_STORAGE_KEY);
   window.localStorage.removeItem(AC_PENDING_QUEUE_STORAGE_KEY);

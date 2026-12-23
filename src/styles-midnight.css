@@ -14469,3 +14469,41 @@ a.draw-mode-seg-btn {
   border-radius: 50%;
   background: currentColor;
 }
+
+.network-slim-bar.is-pending {
+  background: rgba(230, 198, 132, 0.14);
+  border: 1px solid rgba(230, 198, 132, 0.44);
+  color: #fef08a;
+}
+
+.network-slim-action-btn,
+.network-slim-dismiss-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.network-slim-action-btn {
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  background: rgba(230, 198, 132, 0.24);
+  color: #fffbeb;
+}
+
+.network-slim-action-btn:hover:not(:disabled) {
+  background: rgba(230, 198, 132, 0.36);
+}
+
+.network-slim-dismiss-btn {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+}
+
+.detail-tree-icon {
+  margin-right: 5px;
+  vertical-align: -2px;
+}

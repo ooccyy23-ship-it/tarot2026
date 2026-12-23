@@ -27,6 +27,7 @@ import {
   computeTreeOfLifeLayout,
   TREE_STAGE_VIEWBOX,
 } from "../features/treeOfLife/logic/treeOfLifeLayoutEngine";
+import { TREE_OF_LIFE_PREFILL_KEY } from "../features/treeOfLife/components/TreeOfLifeShortcut";
 
 const SAMPLE_GROUP_TEXT = `【題組】愛情與人生幸福的價值整合研究
 日期時間：2026/12/14 18:41｜編號：GRP-20261214-1841
@@ -73,9 +74,9 @@ export function TreeOfLifePage() {
 
   useEffect(() => {
     try {
-      const prefill = window.sessionStorage?.getItem("tarot2026:tree-of-life-prefill:v1");
+      const prefill = window.sessionStorage?.getItem(TREE_OF_LIFE_PREFILL_KEY);
       if (!prefill || !prefill.trim()) return;
-      window.sessionStorage.removeItem("tarot2026:tree-of-life-prefill:v1");
+      window.sessionStorage.removeItem(TREE_OF_LIFE_PREFILL_KEY);
       setRawInput(prefill);
       const parsed = parseTreeOfLifeInput(prefill);
       if (parsed.cards.length > 0) {

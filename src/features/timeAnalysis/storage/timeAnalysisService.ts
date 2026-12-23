@@ -42,6 +42,10 @@ export function getCachedDueTimeAnalysisCount(): number {
   return calculateTimeAnalysisOverview(loadLocalCache()).dueWindows;
 }
 
+export function listCachedTimeAnalysisGroupIds(): string[] {
+  return loadLocalCache().map((item) => item.groupId);
+}
+
 export type TimeAnalysisLoadResult = {
   items: TimeAnalysisRecord[];
   cloudStatus: "synced" | "rules_required" | "unavailable";

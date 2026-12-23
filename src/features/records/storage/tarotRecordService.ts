@@ -101,8 +101,11 @@ function recordsSignature(records: ParsedTarotRecord[]): string {
 
 export class TarotRecordService {
   private cachedRecords: ParsedTarotRecord[] | null = null;
+  private cachedGroups: TarotRecordGroupSummary[] | null = null;
+  private cachedGroupsAtMs = 0;
   private cachedUid: string | null = null;
   private inFlightRecords: Promise<ParsedTarotRecord[]> | null = null;
+  private inFlightGroups: Promise<TarotRecordGroupSummary[]> | null = null;
   private backgroundSyncStarted = false;
   private readonly listeners = new Set<(records: ParsedTarotRecord[]) => void>();
 
@@ -151,6 +154,8 @@ export class TarotRecordService {
   async saveGroup(group: ParsedTarotGroup): Promise<ParsedTarotGroup> {
     const uid = this.assertAuthorized();
     const saved = await this.repository.saveGroup(group);
+    this.cachedGroups = null;
+    this.cachedGroupsAtMs = 0;
     if (this.cachedRecords) {
       this.cachedRecords = mergeRecordsById(this.cachedRecords, saved.records);
       this.touchSyncMeta(uid, this.cachedRecords, false);
@@ -250,6 +255,10 @@ export class TarotRecordService {
     const request = this.repository.listRecords()
       .then((records) => {
         this.cachedRecords = records;
+        if (options?.forceRefresh) {
+          this.cachedGroups = null;
+          this.cachedGroupsAtMs = 0;
+        }
         this.backgroundSyncStarted = true;
         this.touchSyncMeta(uid, records, true);
         if (options?.forceRefresh) {
@@ -273,9 +282,35 @@ export class TarotRecordService {
     return this.repository.listRecordsByGroup(groupId);
   }
 
-  listGroups(): Promise<TarotRecordGroupSummary[]> {
+  getLastRecordsSyncAtMs(): number | null {
+    const uid = this.auth.currentUser?.uid ?? this.cachedUid;
+    if (!uid) return null;
+    const meta = readRecordsSyncMeta(uid);
+    return meta && meta.lastSyncedAtMs > 0 ? meta.lastSyncedAtMs : null;
+  }
+
+  listGroups(options?: { forceRefresh?: boolean }): Promise<TarotRecordGroupSummary[]> {
     this.assertAuthorized();
-    return this.repository.listGroups();
+    const withinTtl = !options?.forceRefresh
+      && this.cachedGroups !== null
+      && Date.now() - this.cachedGroupsAtMs < RECORDS_SYNC_COOLDOWN_MS;
+    if (withinTtl && this.cachedGroups) {
+      return Promise.resolve(this.cachedGroups);
+    }
+    if (!options?.forceRefresh && this.inFlightGroups) {
+      return this.inFlightGroups;
+    }
+    const req = this.repository.listGroups()
+      .then((groups) => {
+        this.cachedGroups = groups;
+        this.cachedGroupsAtMs = Date.now();
+        return groups;
+      })
+      .finally(() => {
+        this.inFlightGroups = null;
+      });
+    this.inFlightGroups = req;
+    return req;
   }
 
   async updateRecord(recordId: string, fields: TarotRecordEditableFields): Promise<ParsedTarotRecord> {
@@ -339,6 +374,8 @@ export class TarotRecordService {
   async deleteGroup(groupId: string): Promise<number> {
     const uid = this.assertAuthorized();
     const deleted = await this.repository.deleteGroup(groupId);
+    this.cachedGroups = null;
+    this.cachedGroupsAtMs = 0;
     if (this.cachedRecords) {
       this.cachedRecords = this.cachedRecords.filter((item) => item.groupId !== groupId);
       this.touchSyncMeta(uid, this.cachedRecords, false);

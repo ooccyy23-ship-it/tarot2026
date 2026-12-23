@@ -381,25 +381,6 @@ export async function commitAcAdoptionDecisionTransactional(input: {
   });
 }
 
-export async function pushAnswerCoverageAssessmentToCloud(
-  assessment: AnswerCoverageAssessment,
-  dbOverride?: Firestore,
-): Promise<boolean> {
-  const uid = getAuthorizedUid();
-  if (!uid) return false;
-  try {
-    const db = dbOverride ?? getFirestoreDatabase();
-    const docRef = doc(db, "users", uid, "answerCoverageAssessments", assessment.assessmentId);
-    await setDoc(docRef, stripUndefinedDeep(assessment));
-    return true;
-  } catch (reason) {
-    if (!isPermissionDeniedError(reason)) {
-      console.warn("AC 雲端寫入暫時失敗（已保留於本機待下次同步）：", reason);
-    }
-    return false;
-  }
-}
-
 export const AC_SYNC_COOLDOWN_MS = 30 * 60 * 1000;
 const AC_CLOCK_SKEW_BUFFER_MS = 60 * 1000;
 
