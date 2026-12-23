@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import "./TreeOfLifePage.css";
 import treeOfLifeBgUrl from "../assets/tree-of-life-bg.jpg";
 import {
   PATH_KNOWLEDGE_BY_NUM,

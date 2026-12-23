@@ -13,21 +13,112 @@ import {
   validateAnswerCoverageDraft,
 } from "../logic/answerCoverageValidation";
 import { buildAcBranchGraph } from "../logic/answerCoverageMetrics";
+import {
+  clearAssessmentsInIdbForTests,
+  isIndexedDbAvailable,
+  readAllAssessmentsFromIdb,
+  replaceAllAssessmentsInIdb,
+} from "./answerCoverageIndexedDb";
 
 const AC_STORAGE_KEY = "tarot2026:answer-coverage-assessments:v1";
+const AC_IDB_MIGRATED_KEY = "tarot2026:ac-idb-migrated:v1";
 const AC_PENDING_QUEUE_STORAGE_KEY = "tarot2026:answer-coverage-pending-queue:v1";
+const AC_BROADCAST_CHANNEL_NAME = "tarot2026_ac_sync";
 export const AC_ASSESSMENTS_CHANGED_EVENT = "tarot:ac-assessments-changed";
 export const AC_PENDING_QUEUE_CHANGED_EVENT = "tarot:ac-pending-queue-changed";
 export const STORAGE_QUOTA_WARNING_EVENT = "tarot:storage-quota-warning";
 
-// SYS-01: Module-level memory cache keyed by raw JSON string (zero stale reads, zero repeat JSON.parse/sort)
+// SYS-01 + SYS-06: Module-level memory cache + IndexedDB Write-Through + BroadcastChannel sync
 let cachedRawJson: string | null = null;
 let cachedSortedAssessments: AnswerCoverageAssessment[] | null = null;
+let idbHydrated = false;
 let storageListenerBound = false;
+let broadcastChannel: BroadcastChannel | null = null;
 
 export function invalidateAnswerCoverageMemoryCache(): void {
   cachedRawJson = null;
   cachedSortedAssessments = null;
+}
+
+export function isAnswerCoverageIdbActive(): boolean {
+  return idbHydrated;
+}
+
+function sortAssessments(items: ReadonlyArray<AnswerCoverageAssessment>): AnswerCoverageAssessment[] {
+  return [...items].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.revisionNumber - b.revisionNumber,
+  );
+}
+
+function ensureBroadcastChannel(): void {
+  if (broadcastChannel || typeof BroadcastChannel === "undefined") return;
+  try {
+    broadcastChannel = new BroadcastChannel(AC_BROADCAST_CHANNEL_NAME);
+    broadcastChannel.onmessage = (event) => {
+      if (event.data?.type === "ac_updated") {
+        void hydrateAnswerCoverageStore();
+      }
+    };
+  } catch {
+    broadcastChannel = null;
+  }
+}
+
+function notifyOtherTabsAcUpdated(): void {
+  ensureBroadcastChannel();
+  try {
+    broadcastChannel?.postMessage({ type: "ac_updated" });
+  } catch {
+    // Ignore BroadcastChannel errors.
+  }
+}
+
+/**
+ * SYS-06: 應用啟動預熱 IndexedDB 並自動平滑遷移既有 localStorage 資料（無損聯集合併）。
+ * 若環境不支援 IndexedDB（無痕模式／jsdom），無縫降級回 localStorage + 記憶體快取。
+ */
+export async function hydrateAnswerCoverageStore(): Promise<AnswerCoverageAssessment[]> {
+  ensureStorageListener();
+  ensureBroadcastChannel();
+  const localItems = readRawList();
+
+  if (!isIndexedDbAvailable()) {
+    idbHydrated = false;
+    cachedSortedAssessments = sortAssessments(localItems);
+    return listAnswerCoverageAssessments();
+  }
+
+  const idbItems = await readAllAssessmentsFromIdb();
+  if (idbItems === null) {
+    idbHydrated = false;
+    cachedSortedAssessments = sortAssessments(localItems);
+    return listAnswerCoverageAssessments();
+  }
+
+  // Lossless union merge by assessmentId (protects against any pre-migration local writes)
+  const byId = new Map<string, AnswerCoverageAssessment>();
+  for (const item of localItems) byId.set(item.assessmentId, item);
+  for (const item of idbItems) byId.set(item.assessmentId, item);
+  const merged = sortAssessments([...byId.values()]);
+
+  const alreadyMigrated = canUseLocalStorage() && window.localStorage.getItem(AC_IDB_MIGRATED_KEY) === "1";
+  if ((!alreadyMigrated && merged.length > 0) || merged.length > idbItems.length) {
+    const wrote = await replaceAllAssessmentsInIdb(merged);
+    if (wrote && canUseLocalStorage()) {
+      try {
+        window.localStorage.setItem(AC_IDB_MIGRATED_KEY, "1");
+      } catch {
+        // Ignore quota error for tiny migration flag.
+      }
+    }
+  }
+
+  idbHydrated = true;
+  cachedSortedAssessments = merged;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(AC_ASSESSMENTS_CHANGED_EVENT));
+  }
+  return listAnswerCoverageAssessments();
 }
 
 function isQuotaExceededError(reason: unknown): boolean {
@@ -229,23 +320,41 @@ function readRawList(): AnswerCoverageAssessment[] {
 }
 
 function writeRawList(items: AnswerCoverageAssessment[]): void {
-  if (!canUseLocalStorage()) return;
   ensureStorageListener();
-  const serialized = JSON.stringify(items);
-  try {
-    window.localStorage.setItem(AC_STORAGE_KEY, serialized);
-  } catch (reason) {
-    if (isQuotaExceededError(reason)) {
-      dispatchQuotaWarning("AC 評估本機快取");
-      return;
-    }
-    throw reason;
+  ensureBroadcastChannel();
+  const sorted = sortAssessments(items);
+  cachedSortedAssessments = sorted;
+
+  // SYS-06: Write-Through to IndexedDB when available (no 5 MB limit)
+  if (isIndexedDbAvailable()) {
+    void replaceAllAssessmentsInIdb(sorted).then((ok) => {
+      if (ok) {
+        idbHydrated = true;
+        notifyOtherTabsAcUpdated();
+      }
+    });
   }
-  cachedRawJson = serialized;
-  cachedSortedAssessments = [...items].sort(
-    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.revisionNumber - b.revisionNumber,
-  );
-  window.dispatchEvent(new CustomEvent(AC_ASSESSMENTS_CHANGED_EVENT));
+
+  if (canUseLocalStorage()) {
+    const serialized = JSON.stringify(sorted);
+    try {
+      window.localStorage.setItem(AC_STORAGE_KEY, serialized);
+      cachedRawJson = serialized;
+    } catch (reason) {
+      if (isQuotaExceededError(reason)) {
+        // If IndexedDB is active, data is already safely persisted in IDB; only warn if fallback-only
+        if (!idbHydrated) {
+          dispatchQuotaWarning("AC 評估本機快取");
+        }
+      } else {
+        throw reason;
+      }
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(AC_ASSESSMENTS_CHANGED_EVENT));
+  }
 }
 
 function generateAssessmentId(): string {
@@ -255,8 +364,18 @@ function generateAssessmentId(): string {
 }
 
 export function listAnswerCoverageAssessments(): AnswerCoverageAssessment[] {
-  if (!canUseLocalStorage()) return [];
   ensureStorageListener();
+
+  // SYS-06: When IndexedDB is hydrated, memory cache is authoritative (O(1), synchronous)
+  if (idbHydrated && cachedSortedAssessments !== null) {
+    return cachedSortedAssessments.map((item) => ({
+      ...item,
+      limitationReasonCodes: [...item.limitationReasonCodes],
+      secondaryResearchDirections: [...(item.secondaryResearchDirections ?? [])],
+    }));
+  }
+
+  if (!canUseLocalStorage()) return [];
   let raw: string | null = null;
   try {
     raw = window.localStorage.getItem(AC_STORAGE_KEY);
@@ -273,9 +392,7 @@ export function listAnswerCoverageAssessments(): AnswerCoverageAssessment[] {
       const parsed = JSON.parse(raw);
       const list = Array.isArray(parsed) ? (parsed as AnswerCoverageAssessment[]) : [];
       cachedRawJson = raw;
-      cachedSortedAssessments = [...list].sort(
-        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.revisionNumber - b.revisionNumber,
-      );
+      cachedSortedAssessments = sortAssessments(list);
     } catch {
       cachedRawJson = null;
       cachedSortedAssessments = [];
@@ -642,8 +759,11 @@ export function replaceLocalAnswerCoverageFromCloudMerge(merged: AnswerCoverageA
 
 /** 僅供單元測試重置本機 AC 儲存，生產 UI 不暴露刪除功能以維持 Append-Only 治理 */
 export function resetLocalAnswerCoverageForTests(): void {
+  idbHydrated = false;
   invalidateAnswerCoverageMemoryCache();
+  void clearAssessmentsInIdbForTests();
   if (!canUseLocalStorage()) return;
   window.localStorage.removeItem(AC_STORAGE_KEY);
+  window.localStorage.removeItem(AC_IDB_MIGRATED_KEY);
   window.localStorage.removeItem(AC_PENDING_QUEUE_STORAGE_KEY);
 }

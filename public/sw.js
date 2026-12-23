@@ -1,4 +1,4 @@
-const CACHE_NAME = "tarot2026-static-v1";
+const CACHE_NAME = "tarot2026-static-__SW_BUILD_VERSION__";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -11,9 +11,14 @@ const CORE_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting()),
+      .then((cache) => cache.addAll(CORE_ASSETS)),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {

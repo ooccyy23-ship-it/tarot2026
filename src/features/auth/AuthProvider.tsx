@@ -58,6 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    // SYS-06: Hydrate AC IndexedDB store early on app boot
+    void import("../answerCoverage/storage/answerCoverageStorage")
+      .then((module) => module.hydrateAnswerCoverageStore())
+      .catch(() => undefined);
+
     try {
       const auth = getFirebaseAuth();
       authRef.current = auth;
@@ -67,7 +72,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(nextUser);
           setInitializing(false);
           if (nextUser && isAllowedUid(nextUser.uid, getAllowedUid())) {
-            void import("../answerCoverage/storage/answerCoverageCloudSync")
+            void import("../answerCoverage/storage/answerCoverageStorage")
+              .then((storageMod) => storageMod.hydrateAnswerCoverageStore())
+              .then(() => import("../answerCoverage/storage/answerCoverageCloudSync"))
               .then((module) => module.syncAnswerCoverageWithCloud())
               .catch(() => undefined);
             void import("../selfReflection/storage/selfReflectionCloudSync")

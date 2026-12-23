@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import "./TimeAnalysisPage.css";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { getCardSuitKey, TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";

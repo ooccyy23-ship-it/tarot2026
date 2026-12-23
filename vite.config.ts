@@ -1,12 +1,29 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import path from "node:path";
 
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
+/** SYS-08: Stamp dist/sw.js with a fresh build version on every production build */
+function swVersionPlugin(): Plugin {
+  return {
+    name: "tarot2026-sw-version-stamp",
+    apply: "build",
+    closeBundle() {
+      const swPath = path.resolve(projectRoot, "dist", "sw.js");
+      if (!fs.existsSync(swPath)) return;
+      const content = fs.readFileSync(swPath, "utf8");
+      const version = Date.now().toString(36);
+      fs.writeFileSync(swPath, content.replace(/__SW_BUILD_VERSION__/g, version), "utf8");
+    },
+  };
+}
+
 export default defineConfig({
   root: projectRoot,
-  plugins: [react()],
+  plugins: [react(), swVersionPlugin()],
 
   // GitHub Pages Repository 名稱
   base: "/tarot2026/",

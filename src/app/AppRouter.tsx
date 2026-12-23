@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { DashboardPage } from "../pages/DashboardPage";
 import { AppLayout } from "./AppLayout";
 import { NetworkStatusNotice } from "../components/NetworkStatusNotice";
+import { SwUpdatePrompt } from "../components/SwUpdatePrompt";
 
 const DrawToolPage = lazy(() => import("../App"));
 const TarotAnalysisPage = lazy(() => import("../pages/TarotAnalysisPage").then((module) => ({ default: module.TarotAnalysisPage })));
@@ -105,6 +106,7 @@ export function AppRouter() {
 
   return (
     <AppLayout currentRoute={route}>
+      <SwUpdatePrompt />
       <NetworkStatusNotice />
       <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
     </AppLayout>

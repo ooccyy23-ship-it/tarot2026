@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import "./TarotCooccurrencePage.css";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { AnalyticsSubNav } from "../components/ui/AnalyticsSubNav";
