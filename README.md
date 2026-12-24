@@ -111,12 +111,13 @@ src/
   app/
   pages/
   features/
-    answerCoverage/
+    answerCoverage/   # 含模組化 JSON 解析／匯出／預覽（answerCoverageJsonParser/Export/ImportPreview）
     archive/
     auth/
-    draw/
-    records/
-    timeAnalysis/
+    draw/             # 含共用祭壇與四元素羅盤元件（DrawAltarVisuals、SingleDrawHistoryRail、FiveCardSetupAltar）
+    records/          # 含篩選工具列與 React.memo 題組卡片（RecordsFilterBar、RecordGroupCard）
+    timeAnalysis/     # 含甘特時間軸與 React.memo 時間條卡片（TimeAnalysisGanttPanel、TimeAnalysisStripCard）
+    treeOfLife/
     trends/
   components/
   data/

@@ -1,10 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./TimeAnalysisPage.css";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
-import { getCardSuitKey, TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
-import { buildRecordDetailHash } from "../features/records/logic/tarotRecordNavigation";
-import { getTaipeiDateKey } from "../features/records/logic/tarotRecordDailyStatistics";
 import { tarotRecordStorageErrorMessage } from "../features/records/storage/tarotRecordError";
 import {
   applyGeminiTimeAnalysisResponse,
@@ -18,76 +15,28 @@ import {
 } from "../features/timeAnalysis/logic/geminiTimeAnalysis";
 import {
   calculateTimeAnalysisOverview,
-  calculateWindowProgress,
   formatTimeAnalysisClosureReviewText,
   isOutcomeDateWithinWindow,
   isTimeAnalysisClosed,
 } from "../features/timeAnalysis/logic/timeAnalysisCalculations";
+import {
+  classifyRecordStatus,
+  classifyTimeEra,
+  statusSortRank,
+  type TimeAnalysisEraFilter as EraFilter,
+  type TimeAnalysisStatusFilter as StatusFilter,
+} from "../features/timeAnalysis/logic/timeAnalysisViewHelpers";
 import {
   deleteTimeAnalysis,
   listTimeAnalyses,
   persistTimeAnalysisMetadata,
   syncDueTimeAnalysisCountFromItems,
 } from "../features/timeAnalysis/storage/timeAnalysisService";
-import {
-  TIME_CLOSURE_TAG_OPTIONS,
-  TIME_OUTCOME_LABELS,
-  TIME_SPREAD_TYPE_LABELS,
-  TIME_SYMBOL_TAG_LABELS,
-  type TimeAnalysisRecord,
-  type TimeOutcomeCode,
-} from "../features/timeAnalysis/types/timeAnalysis";
+import { TimeAnalysisGanttPanel } from "../features/timeAnalysis/components/TimeAnalysisGanttPanel";
+import { TimeAnalysisStripCard } from "../features/timeAnalysis/components/TimeAnalysisStripCard";
+import type { TimeAnalysisRecord, TimeOutcomeCode } from "../features/timeAnalysis/types/timeAnalysis";
 
-type EraFilter = "all" | "current" | "phase2" | "phase1";
-type StatusFilter = "all" | "due" | "active" | "closed" | "conditional";
 type ViewMode = "list" | "gantt";
-type RecordVisualStatus = "due" | "active" | "closed" | "conditional";
-
-const CIRCLED = ["①", "②", "③", "④", "⑤"];
-
-const SOURCE_LABELS: Record<TimeAnalysisRecord["analysisSource"], string> = {
-  system: "系統構念",
-  gemini_api: "Gemini API",
-  gemini_paste: "Gemini 貼回",
-  manual: "手動編修",
-};
-
-function formatShortDate(dateKey: string | undefined): string {
-  return dateKey ? dateKey.replace(/-/g, "/") : "";
-}
-
-function classifyTimeEra(observationDate: string): Exclude<EraFilter, "all"> {
-  if (observationDate >= "2026-12-01") return "current";
-  if (observationDate >= "2026-07-01") return "phase2";
-  return "phase1";
-}
-
-function eraLabelZh(era: Exclude<EraFilter, "all">): string {
-  if (era === "current") return "本期";
-  if (era === "phase2") return "第二期";
-  return "第一期";
-}
-
-function classifyRecordStatus(record: TimeAnalysisRecord): RecordVisualStatus {
-  if (isTimeAnalysisClosed(record)) return "closed";
-  if (record.windows.every((w) => !w.startDate || !w.endDate)) return "conditional";
-  if (record.windows.some((w) => calculateWindowProgress(w).status === "due")) return "due";
-  return "active";
-}
-
-function statusSortRank(status: RecordVisualStatus): number {
-  if (status === "due") return 0;
-  if (status === "active") return 1;
-  if (status === "conditional") return 2;
-  return 3;
-}
-
-function parseUtcDayMs(dateKey: string): number {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  return Date.UTC(y, (m || 1) - 1, d || 1);
-}
-
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function TimeAnalysisPage() {
   const [items, setItems] = useState<TimeAnalysisRecord[]>([]);
@@ -106,14 +55,6 @@ export function TimeAnalysisPage() {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [closureNoteDrafts, setClosureNoteDrafts] = useState<Record<string, string>>({});
   const [savingClosureGroupId, setSavingClosureGroupId] = useState("");
-  const [hoveredGanttInfo, setHoveredGanttInfo] = useState<{
-    title: string;
-    order: number;
-    dateSpan: string;
-    card: string;
-    statusLabel: string;
-    outcomeCode: string;
-  } | null>(null);
 
   // Gemini Settings state
   const [geminiSettingsOpen, setGeminiSettingsOpen] = useState(false);
@@ -227,75 +168,6 @@ export function TimeAnalysisPage() {
       counts[classifyRecordStatus(item)] += 1;
     }
     return counts;
-  }, [filteredItems]);
-
-  // Gantt Timeline Range Computation
-  const ganttTimeline = useMemo(() => {
-    const todayKey = getTaipeiDateKey(new Date());
-    const datedRecords = filteredItems.filter((r) => r.windows.some((w) => w.startDate && w.endDate));
-    if (datedRecords.length === 0) return null;
-
-    let minMs = parseUtcDayMs(todayKey);
-    let maxMs = parseUtcDayMs(todayKey);
-    for (const rec of datedRecords) {
-      for (const w of rec.windows) {
-        if (w.startDate) minMs = Math.min(minMs, parseUtcDayMs(w.startDate));
-        if (w.endDate) maxMs = Math.max(maxMs, parseUtcDayMs(w.endDate));
-      }
-    }
-    // Add 3-day visual padding on both ends
-    minMs -= 3 * MS_PER_DAY;
-    maxMs += 3 * MS_PER_DAY;
-    const totalMs = Math.max(7 * MS_PER_DAY, maxMs - minMs);
-
-    const toPct = (dateKey: string) =>
-      Math.max(0, Math.min(100, ((parseUtcDayMs(dateKey) - minMs) / totalMs) * 100));
-
-    // Generate 5 evenly spaced date ticks along the header
-    const ticks: Array<{ label: string; pct: number }> = [];
-    for (let i = 0; i <= 4; i += 1) {
-      const ms = minMs + (totalMs * i) / 4;
-      const d = new Date(ms);
-      const label = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
-      ticks.push({ label, pct: (i / 4) * 100 });
-    }
-
-    // Generate month boundary gridlines (1st of each month inside range)
-    const monthLines: Array<{ label: string; pct: number }> = [];
-    const startDateObj = new Date(minMs);
-    let curYear = startDateObj.getUTCFullYear();
-    let curMonth = startDateObj.getUTCMonth() + 1; // next month's 1st
-    if (curMonth > 11) {
-      curYear += 1;
-      curMonth = 0;
-    }
-    let guard = 0;
-    while (guard < 36) {
-      guard += 1;
-      const boundaryMs = Date.UTC(curYear, curMonth, 1);
-      if (boundaryMs >= maxMs) break;
-      const pct = ((boundaryMs - minMs) / totalMs) * 100;
-      if (pct > 3 && pct < 97) {
-        const label = curMonth === 0 ? `${curYear}/1月` : `${curMonth + 1}月`;
-        monthLines.push({ label, pct });
-      }
-      curMonth += 1;
-      if (curMonth > 11) {
-        curYear += 1;
-        curMonth = 0;
-      }
-    }
-
-    return {
-      datedRecords,
-      todayKey,
-      todayPct: toPct(todayKey),
-      minMs,
-      totalMs,
-      ticks,
-      monthLines,
-      toPct,
-    };
   }, [filteredItems]);
 
   const handleSaveGeminiSettings = () => {
@@ -490,9 +362,18 @@ export function TimeAnalysisPage() {
     }
   };
 
-  const toggleExpand = (groupId: string) => {
+  const toggleExpand = useCallback((groupId: string) => {
     setExpandedIds((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
-  };
+  }, []);
+
+  const handleTogglePasteBox = useCallback((groupId: string) => {
+    setPasteTargetGroupId((current) => (current === groupId ? "" : groupId));
+    setPasteReplyText("");
+  }, []);
+
+  const handleClosureNoteChange = useCallback((groupId: string, value: string) => {
+    setClosureNoteDrafts((prev) => ({ ...prev, [groupId]: value }));
+  }, []);
 
   const allExpanded = filteredItems.length > 0 && filteredItems.every((r) => Boolean(expandedIds[r.groupId]));
   const toggleExpandAll = () => {
@@ -701,524 +582,35 @@ export function TimeAnalysisPage() {
           />
         </section>
       ) : viewMode === "gantt" ? (
-        /* ==================== GANTT TIMELINE VIEW ==================== */
-        <section className="panel time-gantt-panel" aria-label="跨題組甘特時間軸檢視">
-          {!ganttTimeline ? (
-            <p className="muted-copy">目前篩選結果皆為無日曆窗口之條件型觀測，請切換回「▤ 條列檢視」檢視。</p>
-          ) : (
-            <>
-              <div className="time-gantt-legend-row">
-                <span className="time-gantt-hint">
-                  {hoveredGanttInfo ? (
-                    <span className="time-gantt-hover-preview">
-                      <strong>W{hoveredGanttInfo.order}</strong>
-                      <span>{hoveredGanttInfo.dateSpan}</span>
-                      <b>{hoveredGanttInfo.card}</b>
-                      <span>{hoveredGanttInfo.outcomeCode ? `結果 ${hoveredGanttInfo.outcomeCode}` : hoveredGanttInfo.statusLabel}</span>
-                      <em>· {hoveredGanttInfo.title}</em>
-                    </span>
-                  ) : (
-                    "將滑鼠移至時間條可預覽牌面，點擊任一列即可切換並展開該題組填寫結果"
-                  )}
-                </span>
-                <div className="time-gantt-legend">
-                  <span><i className="is-due" />待檢核</span>
-                  <span><i className="is-active" />進行中</span>
-                  <span><i className="is-closed" />已結案</span>
-                  <span><i className="is-upcoming" />未開始</span>
-                  <span><i className="is-today" />今日（{formatShortDate(ganttTimeline.todayKey)}）</span>
-                </div>
-              </div>
-
-              <div className="time-gantt-scroll">
-                <div className="time-gantt-header">
-                  <div className="time-gantt-col-title">題組（按待檢核 → 進行中 → 已結案）</div>
-                  <div className="time-gantt-axis">
-                    {ganttTimeline.ticks.map((tick, idx) => (
-                      <span
-                        key={idx}
-                        style={{ left: `${tick.pct}%` }}
-                        className={idx === 0 ? "is-first" : idx === ganttTimeline.ticks.length - 1 ? "is-last" : ""}
-                      >
-                        {tick.label}
-                      </span>
-                    ))}
-                    {ganttTimeline.monthLines.map((m, idx) => (
-                      <span
-                        key={`m-${idx}`}
-                        style={{ left: `${m.pct}%` }}
-                        className="time-gantt-month-tag"
-                      >
-                        {m.label}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {ganttTimeline.datedRecords.map((record) => {
-                  const era = classifyTimeEra(record.observationDate);
-                  const st = classifyRecordStatus(record);
-                  return (
-                    <div
-                      key={`gantt-${record.groupId}`}
-                      className="time-gantt-row"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openFromGantt(record.groupId)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          openFromGantt(record.groupId);
-                        }
-                      }}
-                    >
-                      <div className="time-gantt-row-label">
-                        <div className="time-strip-badges">
-                          <span className={`time-era-pill is-${era}`}>{eraLabelZh(era)}</span>
-                          <span className={`time-status-pill is-${st}`}>
-                            {st === "due" ? "⚠ 待檢核" : st === "active" ? "● 進行中" : "✓ 已結案"}
-                          </span>
-                        </div>
-                        <strong title={record.title}>{record.title}</strong>
-                      </div>
-                      <div className="time-gantt-track">
-                        {ganttTimeline.monthLines.map((m, idx) => (
-                          <span
-                            key={`ml-${idx}`}
-                            className="time-gantt-month-line"
-                            style={{ left: `${m.pct}%` }}
-                            aria-hidden="true"
-                          />
-                        ))}
-                        <span
-                          className="time-gantt-today-line"
-                          style={{ left: `${ganttTimeline.todayPct}%` }}
-                          title={`今日 ${formatShortDate(ganttTimeline.todayKey)}`}
-                        />
-                        {record.windows.map((win) => {
-                          if (!win.startDate || !win.endDate) return null;
-                          const prog = calculateWindowProgress(win);
-                          const leftPct = ganttTimeline.toPct(win.startDate);
-                          const rightPct = ganttTimeline.toPct(win.endDate);
-                          const widthPct = Math.max(2.2, rightPct - leftPct);
-                          const statusLabel = prog.status === "due"
-                            ? "已期滿待填"
-                            : prog.status === "active"
-                              ? `進行中（剩 ${prog.remainingDays} 天）`
-                              : prog.status === "closed"
-                                ? "已結案"
-                                : "尚未開始";
-                          return (
-                            <span
-                              key={`${record.groupId}-gb-${win.order}`}
-                              className={`time-gantt-bar is-${prog.status}`}
-                              style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                              title={`窗口 ${win.order}（${formatShortDate(win.startDate)}–${formatShortDate(win.endDate)}）· ${win.normalizedCardName}${win.orientationLabel}${win.outcomeCode ? ` · 結果 ${win.outcomeCode}` : ""}`}
-                              onMouseEnter={() => setHoveredGanttInfo({
-                                title: record.title,
-                                order: win.order,
-                                dateSpan: `${formatShortDate(win.startDate)}–${formatShortDate(win.endDate)}`,
-                                card: `${win.normalizedCardName}${win.orientationLabel}`,
-                                statusLabel,
-                                outcomeCode: win.outcomeCode || "",
-                              })}
-                              onMouseLeave={() => setHoveredGanttInfo(null)}
-                            >
-                              {widthPct > 8 ? `W${win.order}${win.outcomeCode ? ` ${win.outcomeCode}` : ""}` : ""}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
+        <TimeAnalysisGanttPanel records={filteredItems} onOpenRecord={openFromGantt} />
       ) : (
-        /* ==================== PLAN A: COLLAPSIBLE VISUAL TIME STRIPS ==================== */
         <div className="time-plan-a-list">
           {filteredItems.map((record) => {
-            const era = classifyTimeEra(record.observationDate);
-            const recStatus = classifyRecordStatus(record);
-            const datedWindows = record.windows.filter((w) => w.startDate && w.endDate);
-            const firstStart = datedWindows[0]?.startDate;
-            const lastEnd = datedWindows[datedWindows.length - 1]?.endDate;
-            const isBusy = busyGroupId === record.groupId;
             const isPasteOpen = pasteTargetGroupId === record.groupId;
-            const isClosed = isTimeAnalysisClosed(record);
-            const isLocked = isClosed && record.closureLocked !== false;
-            const isExpanded = Boolean(expandedIds[record.groupId]);
-            const noteValue = closureNoteDrafts[record.groupId] ?? record.closureNote ?? "";
-            const isSavingNote = savingClosureGroupId === record.groupId;
-
             return (
-              <article
-                id={`time-strip-${record.groupId}`}
-                className={`panel time-strip-card is-status-${recStatus}${isExpanded ? " is-expanded" : ""}`}
+              <TimeAnalysisStripCard
                 key={record.groupId}
-              >
-                {/* Compact 1-Row Visual Strip Header (Always Visible) */}
-                <div
-                  className="time-strip-head"
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={isExpanded}
-                  onClick={() => toggleExpand(record.groupId)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      toggleExpand(record.groupId);
-                    }
-                  }}
-                >
-                  <div className="time-strip-main">
-                    <div className="time-strip-badges">
-                      <span className={`time-era-pill is-${era}`}>{eraLabelZh(era)}</span>
-                      <span className={`time-status-pill is-${recStatus}`}>
-                        {recStatus === "due"
-                          ? "⚠ 待檢核"
-                          : recStatus === "active"
-                            ? "● 進行中"
-                            : recStatus === "closed"
-                              ? `✓ 已結案 ${record.windows.length}/${record.windows.length}`
-                              : "條件型"}
-                      </span>
-                      {isLocked ? <span className="time-lock-pill">🔒 已鎖定</span> : null}
-                      <span className="time-strip-date-meta">
-                        {firstStart && lastEnd
-                          ? `${formatShortDate(firstStart)} – ${formatShortDate(lastEnd)}`
-                          : `${formatShortDate(record.observationDate)} 抽牌`}
-                      </span>
-                    </div>
-                    <h3 className="time-strip-title">{record.title}</h3>
-                    {record.closureNote?.trim() ? (
-                      <p className="time-closed-note-preview">📝 結案說明：{record.closureNote.trim()}</p>
-                    ) : null}
-                  </div>
-
-                  {/* Middle: Mini Segmented Window Bar */}
-                  <div
-                    className={`time-mini-segs cols-${Math.min(5, Math.max(1, record.windows.length))}`}
-                    aria-label="各窗口狀態速覽"
-                  >
-                    {record.windows.map((w) => {
-                      const prog = calculateWindowProgress(w);
-                      return (
-                        <div
-                          key={`${record.groupId}-ms-${w.order}`}
-                          className={`time-mini-seg is-${prog.status}`}
-                          title={`窗口 ${w.order}：${w.normalizedCardName}${w.orientationLabel}`}
-                        >
-                          <span>W{w.order}</span>
-                          <b className={w.outcomeCode ? `is-code-${w.outcomeCode.toLowerCase()}` : ""}>
-                            {w.outcomeCode
-                              ? w.outcomeCode
-                              : prog.status === "due"
-                                ? "待填"
-                                : prog.status === "active"
-                                  ? "進行"
-                                  : "—"}
-                          </b>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Right: Quick Action Buttons */}
-                  <div
-                    className="time-strip-actions"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    {isClosed ? (
-                      <button
-                        type="button"
-                        className="secondary-button compact-button"
-                        onClick={() => void handleCopyClosureReview(record)}
-                      >
-                        📋 複製覆盤
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={recStatus === "due" && !isExpanded ? "primary-button compact-button" : "ghost-button compact-button"}
-                      onClick={() => toggleExpand(record.groupId)}
-                    >
-                      {isExpanded ? "▴ 收合" : recStatus === "due" ? "填寫結果 ▾" : "▾ 展開"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Expanded Detail Body */}
-                {isExpanded ? (
-                  <div className="time-strip-detail">
-                    <div className="time-detail-topbar">
-                      <div className="time-card-badges">
-                        <span className="record-type-badge open">{TIME_SPREAD_TYPE_LABELS[record.spreadType]}</span>
-                        <span className="import-source-badge is-manual-text">{SOURCE_LABELS[record.analysisSource]}</span>
-                        <a className="time-card-group-link" href={buildRecordDetailHash(record.groupId, "#/records")}>
-                          {record.groupId}
-                        </a>
-                        <span className="time-card-timestamp">
-                          抽牌：{formatShortDate(record.observationDate)} {record.observationTime} · {record.ruleVersion}
-                        </span>
-                      </div>
-
-                      <div className="time-card-actions">
-                        {!isClosed ? (
-                          <>
-                            <button
-                              className="primary-button compact-button"
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleRunGeminiApi(record)}
-                            >
-                              {isBusy ? "Gemini 分析中…" : "✦ Gemini 生成分析"}
-                            </button>
-                            <button
-                              className="secondary-button compact-button"
-                              type="button"
-                              onClick={() => void handleCopyPrompt(record)}
-                            >
-                              複製指令
-                            </button>
-                            <button
-                              className="ghost-button compact-button"
-                              type="button"
-                              onClick={() => {
-                                setPasteTargetGroupId(isPasteOpen ? "" : record.groupId);
-                                setPasteReplyText("");
-                              }}
-                            >
-                              {isPasteOpen ? "關閉貼回" : "貼回 Gemini 回覆"}
-                            </button>
-                          </>
-                        ) : null}
-                        {!isLocked ? (
-                          <button
-                            className="danger-button compact-button"
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleDeleteCard(record)}
-                          >
-                            刪除
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {isPasteOpen ? (
-                      <div className="time-gemini-paste-box">
-                        <label>
-                          <span>將 Gemini 回覆（JSON 或純文字總結）貼在這裡，自動導入至各窗口資訊卡：</span>
-                          <textarea
-                            rows={5}
-                            value={pasteReplyText}
-                            placeholder="貼上 Gemini 回傳的 JSON 或文字分析…"
-                            onChange={(event) => setPasteReplyText(event.target.value)}
-                          />
-                        </label>
-                        <div>
-                          <button
-                            className="primary-button compact-button"
-                            type="button"
-                            disabled={!pasteReplyText.trim() || isBusy}
-                            onClick={() => void handleApplyPastedGemini(record)}
-                          >
-                            導入分析內容
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {record.overallSummary ? (
-                      <div className="time-overall-summary">
-                        <strong>整組客觀總結</strong>
-                        <p>{record.overallSummary}</p>
-                      </div>
-                    ) : null}
-
-                    <div className={`time-window-grid cols-${Math.min(5, Math.max(1, record.windows.length))}`}>
-                      {record.windows.map((item) => {
-                        const progress = calculateWindowProgress(item);
-                        return (
-                          <section
-                            className={`time-window-subcard is-${progress.status}`}
-                            key={`${record.groupId}-${item.order}`}
-                          >
-                            <div className="time-window-top">
-                              <strong>
-                                {CIRCLED[item.order - 1] ?? `${item.order}.`}{" "}
-                                {item.startDate && item.endDate
-                                  ? `${formatShortDate(item.startDate)} – ${formatShortDate(item.endDate)}`
-                                  : "條件牌位"}
-                              </strong>
-                              <span className={`time-window-status is-${progress.status}`}>
-                                {progress.status === "active"
-                                  ? `進行中 · 剩 ${progress.remainingDays} 天`
-                                  : progress.status === "upcoming"
-                                    ? "尚未開始"
-                                    : progress.status === "due"
-                                      ? "已期滿・待結案"
-                                      : progress.status === "closed"
-                                        ? "已結案"
-                                        : "條件型"}
-                              </span>
-                            </div>
-
-                            {item.startDate && item.endDate ? (
-                              <div className="time-window-progress" aria-label={`窗口進度 ${progress.progressPercent}%`}>
-                                <i style={{ width: `${progress.progressPercent}%` }} />
-                              </div>
-                            ) : null}
-
-                            <div className="time-window-card-title">
-                              <span className="time-window-card-name">
-                                <TarotCardSuitMarker cardName={item.normalizedCardName} />
-                                <strong className={getCardSuitKey(item.normalizedCardName) === "major" ? "is-major-name" : ""}>
-                                  {item.normalizedCardName}
-                                </strong>
-                              </span>
-                              <span className={`records-orientation-badge is-${item.orientation}`}>
-                                {item.orientationLabel}
-                              </span>
-                            </div>
-
-                            <p className="time-window-question">{item.questionText}</p>
-
-                            <div className="time-window-tags">
-                              {item.symbolTags.map((tag) => (
-                                <span key={tag}>{TIME_SYMBOL_TAG_LABELS[tag]}</span>
-                              ))}
-                            </div>
-
-                            <div className="time-window-notes">
-                              <p><b>象徵主題：</b>{item.symbolicTheme}</p>
-                              <p><b>正逆位平衡：</b>{item.balanceReminder}</p>
-                              <p className="is-caution"><b>不可推論：</b>{item.nonInference}</p>
-                            </div>
-
-                            <div className="time-window-outcome">
-                              <label>
-                                <span>期滿結果</span>
-                                <select
-                                  value={item.outcomeCode}
-                                  disabled={isLocked}
-                                  onChange={(event) => void handleUpdateWindowOutcome(record, item.order, {
-                                    outcomeCode: event.target.value as TimeOutcomeCode,
-                                  })}
-                                >
-                                  <option value="">未結案</option>
-                                  {(Object.entries(TIME_OUTCOME_LABELS) as Array<[Exclude<TimeOutcomeCode, "">, string]>).map(([code, label]) => (
-                                    <option key={code} value={code}>{label}</option>
-                                  ))}
-                                </select>
-                              </label>
-                              {item.outcomeCode && item.outcomeCode !== "N" && item.outcomeCode !== "U" ? (
-                                <label>
-                                  <span>事件日期</span>
-                                  <input
-                                    type="date"
-                                    value={item.outcomeDate ?? ""}
-                                    min={item.startDate}
-                                    max={item.endDate}
-                                    disabled={isLocked}
-                                    onChange={(event) => void handleUpdateWindowOutcome(record, item.order, {
-                                      outcomeDate: event.target.value,
-                                    })}
-                                  />
-                                </label>
-                              ) : null}
-                            </div>
-                          </section>
-                        );
-                      })}
-                    </div>
-
-                    {isClosed ? (
-                      <section className="time-closure-note-box" aria-label="結案說明與現實覆盤紀錄">
-                        <div className="time-closure-head">
-                          <h4>✦ 結案說明與現實覆盤紀錄（同步雲端・納入研究匯出）</h4>
-                          <div className="time-closure-head-actions">
-                            <button
-                              type="button"
-                              className="ghost-button compact-button"
-                              onClick={() => void handleToggleClosureLock(record)}
-                            >
-                              {isLocked ? "🔓 解鎖修改窗口結果" : "🔒 重新鎖定窗口結果"}
-                            </button>
-                            <button
-                              type="button"
-                              className="primary-button compact-button"
-                              disabled={isSavingNote}
-                              onClick={() => void handleSaveClosureNote(record)}
-                            >
-                              {isSavingNote ? "儲存中…" : "💾 儲存結案說明"}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="time-closure-tags">
-                          <span className="time-closure-tags-label">快速標記（可複選）：</span>
-                          {TIME_CLOSURE_TAG_OPTIONS.map((tag) => {
-                            const selected = (record.closureTags ?? []).includes(tag);
-                            return (
-                              <button
-                                key={tag}
-                                type="button"
-                                className={`time-closure-tag${selected ? " is-selected" : ""}`}
-                                onClick={() => void handleToggleClosureTag(record, tag)}
-                              >
-                                {selected ? `✓ ${tag}` : `○ ${tag}`}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <textarea
-                          className="time-closure-textarea"
-                          rows={3}
-                          value={noteValue}
-                          placeholder="填寫本次時間窗口的實際觀察與結案總結（例如：實際期間內是否發生事件、與牌面象徵之對照、後續處理決定）……"
-                          onChange={(event) => setClosureNoteDrafts((prev) => ({
-                            ...prev,
-                            [record.groupId]: event.target.value,
-                          }))}
-                        />
-
-                        <div className="time-closure-foot">
-                          <small>
-                            {record.closedAt ? `結案時間：${record.closedAt.slice(0, 16).replace("T", " ").replace(/-/g, "/")}` : "已全數完成期滿結果登記"}
-                            {" · 已自動納入「統計分析 → RNTC 現實校準儀表板」"}
-                          </small>
-                          <button
-                            type="button"
-                            className="ghost-button compact-button"
-                            onClick={() => void handleCopyClosureReview(record)}
-                          >
-                            📋 複製結案覆盤
-                          </button>
-                        </div>
-                      </section>
-                    ) : null}
-
-                    {record.reserveCards.length > 0 ? (
-                      <footer className="time-reserve-strip">
-                        <div>
-                          <span className="time-reserve-badge">備用牌（未納入 T 模型窗口分析）</span>
-                          {record.reserveCards.map((card) => (
-                            <span className="time-reserve-item" key={card.order}>
-                              {card.order}. <TarotCardSuitMarker cardName={card.normalizedCardName} /> {card.normalizedCardName} {card.orientationLabel}
-                            </span>
-                          ))}
-                        </div>
-                        <small>已納入全站 5 牌資料庫統計，依 T-v1.0 隔離於窗口分析外</small>
-                      </footer>
-                    ) : null}
-                  </div>
-                ) : null}
-              </article>
+                record={record}
+                isExpanded={Boolean(expandedIds[record.groupId])}
+                isBusy={busyGroupId === record.groupId}
+                isPasteOpen={isPasteOpen}
+                pasteReplyText={isPasteOpen ? pasteReplyText : ""}
+                noteValue={closureNoteDrafts[record.groupId] ?? record.closureNote ?? ""}
+                isSavingNote={savingClosureGroupId === record.groupId}
+                onToggleExpand={toggleExpand}
+                onRunGeminiApi={(rec) => void handleRunGeminiApi(rec)}
+                onCopyPrompt={(rec) => void handleCopyPrompt(rec)}
+                onTogglePasteBox={handleTogglePasteBox}
+                onPasteReplyChange={setPasteReplyText}
+                onApplyPastedGemini={(rec) => void handleApplyPastedGemini(rec)}
+                onDeleteCard={(rec) => void handleDeleteCard(rec)}
+                onUpdateWindowOutcome={(rec, order, updates) => void handleUpdateWindowOutcome(rec, order, updates)}
+                onToggleClosureLock={(rec) => void handleToggleClosureLock(rec)}
+                onSaveClosureNote={(rec) => void handleSaveClosureNote(rec)}
+                onToggleClosureTag={(rec, tag) => void handleToggleClosureTag(rec, tag)}
+                onClosureNoteChange={handleClosureNoteChange}
+                onCopyClosureReview={(rec) => void handleCopyClosureReview(rec)}
+              />
             );
           })}
         </div>

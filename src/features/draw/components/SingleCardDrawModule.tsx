@@ -5,7 +5,6 @@ import { StatusMessage } from "../../../components/StatusMessage";
 import {
   getCardSuitKey,
   SUIT_VISUAL_INFO,
-  TarotCardSuitMarker,
   TarotElementIcon,
 } from "../../../components/ui/TarotCardSuitMarker";
 import { getTarotCardEnglishDisplay } from "../../../data/tarotCardCatalog";
@@ -21,12 +20,13 @@ import {
   calculateFairSingleSequence,
   calculateSingleSequenceByMode,
   formatTimeWithSeconds,
-  formatTimeWithSecondsInput,
   getSingleSequenceIssue,
   parseTimeWithSecondsInput,
   type SingleSessionHistoryItem,
 } from "../logic/singleDraw";
 import { DrawDraftRecoveryPanel } from "./DrawDraftRecoveryPanel";
+import { DrawStageOrnamentLayer, FourElementCompassCard } from "./DrawAltarVisuals";
+import { SingleDrawHistoryRail, SingleDrawVerifyDrawer } from "./SingleDrawHistoryRail";
 import {
   clearDraftDraw,
   loadDraftDraw,
@@ -65,36 +65,6 @@ function captureCurrentClock(now = new Date()): LiveClockSnapshot {
     formattedTime: formatTimeWithSeconds(hour, minute, second),
     weekday: getSystemWeekday(now),
   };
-}
-
-function StageOrnamentLayer({ accent = "gold" }: { accent?: "gold" | "emerald" }) {
-  return (
-    <div className="single-stage-ornament-layer" aria-hidden="true">
-      <span className="single-stage-corner tl" />
-      <span className="single-stage-corner tr" />
-      <span className="single-stage-corner bl" />
-      <span className="single-stage-corner br" />
-      <svg className="single-stage-celestial-bg" viewBox="0 0 220 220" fill="none">
-        <circle cx="110" cy="110" r="92" stroke="#e5c158" strokeWidth="0.9" strokeDasharray="3 6" />
-        <circle
-          cx="110"
-          cy="110"
-          r="68"
-          stroke={accent === "emerald" ? "#34d399" : "#e5c158"}
-          strokeWidth="0.7"
-          opacity={accent === "emerald" ? "0.55" : "0.65"}
-        />
-        <circle cx="110" cy="110" r="44" stroke="#e5c158" strokeWidth="0.6" strokeDasharray="2 5" opacity="0.5" />
-        <path d="M110 8V28M110 192V212M8 110H28M192 110H212" stroke="#e5c158" strokeWidth="0.8" opacity="0.6" />
-        <path d="M110 14L112 19L117 21L112 23L110 28L108 23L103 21L108 19Z" fill="#f8e3a0" />
-        <path d="M36 44L37.4 47.4L40.8 48.8L37.4 50.2L36 53.6L34.6 50.2L31.2 48.8L34.6 47.4Z" fill="#e5c158" />
-        <path
-          d="M178 164L179.4 167.4L182.8 168.8L179.4 170.2L178 173.6L176.6 170.2L173.2 168.8L176.6 167.4Z"
-          fill={accent === "emerald" ? "#6ee7b7" : "#e5c158"}
-        />
-      </svg>
-    </div>
-  );
 }
 
 export function SingleCardDrawModule({
@@ -696,7 +666,7 @@ export function SingleCardDrawModule({
           {/* Step 1: Awaiting Lock */}
           {activeStep === 1 ? (
             <div className="single-stage-box is-clock">
-              <StageOrnamentLayer accent="gold" />
+              <DrawStageOrnamentLayer accent="gold" />
               <div className="single-stage-split">
                 <div className="single-tarot-card" aria-hidden="true">
                   <div className="single-tarot-card-inner">
@@ -758,42 +728,13 @@ export function SingleCardDrawModule({
           {/* Step 2: Blind Card with 4-Element Compass + Coin Toss */}
           {activeStep === 2 && card && sequenceResult ? (
             <div className="single-stage-box is-coin">
-              <StageOrnamentLayer accent="gold" />
+              <DrawStageOrnamentLayer accent="gold" />
               <div className="single-stage-split">
-                <div className="single-tarot-card is-locked-blind">
-                  <div className="single-tarot-card-inner">
-                    <span className="single-card-top-seq">SEQ #{card.formattedSequence}</span>
-                    <button
-                      type="button"
-                      className={`single-four-elements${isFlipping ? " is-flipping" : ""}`}
-                      disabled={isFlipping}
-                      onClick={handleStartCoinFlip}
-                      title="點擊以加密亂數判定正逆位"
-                      aria-label="點擊四元素羅盤拋硬幣鎖定正逆位"
-                    >
-                      <svg className="single-elem-bg" viewBox="0 0 92 92" fill="none" aria-hidden="true">
-                        <path d="M46 14L78 46L46 78L14 46Z" stroke="#e5c158" strokeWidth="0.9" opacity="0.45" />
-                        <path d="M46 24V68M24 46H68" stroke="#e5c158" strokeWidth="0.7" strokeDasharray="2 3" opacity="0.38" />
-                        <path d="M46 38.5L48.1 43.9L53.5 46L48.1 48.1L46 53.5L43.9 48.1L38.5 46L43.9 43.9Z" fill="#f8e3a0" />
-                      </svg>
-                      <span className="single-elem-node is-fire" aria-hidden="true">
-                        <TarotElementIcon suit="wands" size={13} strokeWidth={2} />
-                      </span>
-                      <span className="single-elem-node is-air" aria-hidden="true">
-                        <TarotElementIcon suit="swords" size={13} strokeWidth={2} />
-                      </span>
-                      <span className="single-elem-node is-water" aria-hidden="true">
-                        <TarotElementIcon suit="cups" size={13} strokeWidth={2} />
-                      </span>
-                      <span className="single-elem-node is-earth" aria-hidden="true">
-                        <TarotElementIcon suit="pentacles" size={13} strokeWidth={2} />
-                      </span>
-                    </button>
-                    <span className="single-card-back-label">
-                      {isFlipping ? "FLIPPING..." : "BLIND DRAW"}
-                    </span>
-                  </div>
-                </div>
+                <FourElementCompassCard
+                  topLabel={`SEQ #${card.formattedSequence}`}
+                  isFlipping={isFlipping}
+                  onFlip={handleStartCoinFlip}
+                />
 
                 <div className="single-stage-info">
                   <div className="single-stage-kicker">ORIENTATION COIN TOSS</div>
@@ -842,7 +783,7 @@ export function SingleCardDrawModule({
           {/* Step 3: Revealed English Tarot Card Face + Chinese Details */}
           {activeStep === 3 && card && revealedEnglish ? (
             <div className={`single-stage-box is-revealed${isRevealedUpright ? "" : " is-reversed-stage"}`}>
-              <StageOrnamentLayer accent={isRevealedUpright ? "emerald" : "gold"} />
+              <DrawStageOrnamentLayer accent={isRevealedUpright ? "emerald" : "gold"} />
               <div className="single-stage-split">
                 <div className={`single-tarot-card is-revealed is-suit-${revealedSuit}${isRevealedUpright ? "" : " is-rev-card"}`}>
                   <div className="single-tarot-card-inner">
@@ -916,145 +857,33 @@ export function SingleCardDrawModule({
         </section>
 
         {/* Right: Always-visible Session History Rail */}
-        <aside className="panel single-history-rail" aria-label="本次單抽暫存紀錄">
-          <div className="single-history-head">
-            <h2>本次單抽暫存（{sessionHistory.length} 張）</h2>
-            <div className="single-history-head-actions">
-              {sessionHistory.length === 3 || sessionHistory.length === 5 ? (
-                <button
-                  className="single-mini-btn"
-                  type="button"
-                  onClick={handleImportSequentialBatch}
-                >
-                  存為觀測
-                </button>
-              ) : null}
-              <button
-                className="single-mini-btn"
-                type="button"
-                disabled={sessionHistory.length === 0 || copying}
-                onClick={() => void handleCopyBatch()}
-              >
-                複製全部
-              </button>
-              <button
-                className="single-mini-btn"
-                type="button"
-                disabled={sessionHistory.length === 0}
-                onClick={() => {
-                  if (window.confirm("確定清空本次頁面的連續單抽暫存紀錄嗎？")) {
-                    setSessionHistory([]);
-                    setSessionId(`sgl_sess_${Date.now().toString(36)}`);
-                    setSessionWasReset(true);
-                  }
-                }}
-              >
-                清空
-              </button>
-            </div>
-          </div>
-
-          {sessionHistory.length === 0 ? (
-            <div className="single-history-empty">
-              尚無暫存紀錄，完成單抽後會自動累積於此，方便同分鐘連續補抽與整批複製。
-            </div>
-          ) : (
-            <ol className="single-history-rail-list">
-              {[...sessionHistory].reverse().map((item) => {
-                const isUpright = item.card.orientationResult?.orientation === "upright";
-                const itemSuit = getCardSuitKey(item.card.mapping.cardName);
-                return (
-                  <li key={item.id} className="single-history-rail-row">
-                    <div className="single-history-rail-left">
-                      <strong>
-                        <TarotElementIcon suit={itemSuit} size={14} strokeWidth={1.9} />
-                        <span>#{item.order} · {item.card.mapping.cardName}</span>
-                        <span className={`single-history-ori${isUpright ? " is-up" : " is-rev"}`}>
-                          {isUpright ? "正位" : "逆位"}
-                        </span>
-                      </strong>
-                      <small>
-                        {item.drawTime} · 序號 {item.card.formattedSequence}
-                        {item.formulaMode === "fair_datetime" ? " · Plan B" : " · Plan A"}
-                      </small>
-                    </div>
-                    <button
-                      className="single-mini-btn"
-                      type="button"
-                      disabled={copying}
-                      onClick={() => void handleCopyHistoryItem(item)}
-                    >
-                      複製
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </aside>
+        <SingleDrawHistoryRail
+          sessionHistory={sessionHistory}
+          copying={copying}
+          onImportSequentialBatch={handleImportSequentialBatch}
+          onCopyBatch={() => void handleCopyBatch()}
+          onClearHistory={() => {
+            if (window.confirm("確定清空本次頁面的連續單抽暫存紀錄嗎？")) {
+              setSessionHistory([]);
+              setSessionId(`sgl_sess_${Date.now().toString(36)}`);
+              setSessionWasReset(true);
+            }
+          }}
+          onCopyHistoryItem={(item) => void handleCopyHistoryItem(item)}
+        />
       </div>
 
       {/* Bottom Collapsible Read-Only Verification & Formula Explanation Drawers */}
       {isFairMode ? (
-        <details className="details-panel single-verify-drawer">
-          <summary>依時間回推驗證單抽牌卡（Plan B 秒級唯讀查核）</summary>
-          <div className="details-content single-verify-content">
-            <p className="single-verify-note">
-              僅供事後依已記錄的日期與秒數（HH:MM:SS）重算核對對應牌卡，不觸發實際抽牌或正逆位判定。
-            </p>
-            <div className="single-verify-grid">
-              <label className="field">
-                <span className="field-label">驗證日期</span>
-                <input
-                  className="text-input draw-input"
-                  type="date"
-                  value={verifyDateKey}
-                  onChange={(event) => setVerifyDateKey(event.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">驗證時間（含秒 HH:MM:SS）</span>
-                <input
-                  className="text-input draw-input"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={8}
-                  placeholder="請輸入 23:35:19"
-                  value={verifyTimeInput}
-                  onChange={(event) => setVerifyTimeInput(formatTimeWithSecondsInput(event.target.value))}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">同輪已抽序號（選填，僅撞號順延時需填）</span>
-                <input
-                  className="text-input draw-input"
-                  type="text"
-                  placeholder="例如 74, 42（未撞號可留空）"
-                  value={verifyExcludedInput}
-                  onChange={(event) => setVerifyExcludedInput(event.target.value)}
-                />
-              </label>
-            </div>
-            {verifyPreview ? (
-              verifyPreview.valid ? (
-                <div className="single-verify-result">
-                  <div className="single-verify-result-main">
-                    <TarotCardSuitMarker cardName={verifyPreview.card.mapping.cardName} showLabel />
-                    <strong>{verifyPreview.card.mapping.cardName}</strong>
-                  </div>
-                  <div className="single-verify-result-meta">
-                    <span>序號 {verifyPreview.sequenceResult.formattedSequence}</span>
-                    <span>牌號 {verifyPreview.card.mapping.cardNumber}</span>
-                    <span>{getWeekdayLabel(verifyPreview.weekday)}</span>
-                    <span>雜湊 #{verifyPreview.sequenceResult.seedHex}</span>
-                  </div>
-                </div>
-              ) : (
-                <p className="single-verify-hint">{verifyPreview.message}</p>
-              )
-            ) : null}
-          </div>
-        </details>
+        <SingleDrawVerifyDrawer
+          verifyDateKey={verifyDateKey}
+          verifyTimeInput={verifyTimeInput}
+          verifyExcludedInput={verifyExcludedInput}
+          verifyPreview={verifyPreview}
+          onVerifyDateKeyChange={setVerifyDateKey}
+          onVerifyTimeInputChange={setVerifyTimeInput}
+          onVerifyExcludedInputChange={setVerifyExcludedInput}
+        />
       ) : null}
 
       {sequenceResult ? (

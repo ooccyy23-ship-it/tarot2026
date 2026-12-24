@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DrawFormulaDropdown } from "../../../components/DrawFormulaDropdown";
 import { FinalResults } from "../../../components/FinalResults";
 import { StatusMessage } from "../../../components/StatusMessage";
-import { TarotElementIcon } from "../../../components/ui/TarotCardSuitMarker";
 import { finalizeCoinFlip } from "../../../logic/flipCoin";
 import { DEFAULT_DRAW_FORMULA_MODE, generateSequencesByMode, padTwoDigits } from "../../../logic/generateSequences";
 import { validateSequences } from "../../../logic/validateSequences";
@@ -12,7 +10,6 @@ import {
   getWeekdayFromDateKey,
   getWeekdayLabel,
   parseLocalDateKey,
-  weekdayOptions,
 } from "../../../logic/weekday";
 import type {
   DrawCard,
@@ -24,10 +21,11 @@ import type {
   ValidationIssue,
   WeekdayKey,
 } from "../../../types/tarot";
-import { buildCopyText, buildDrawCards, buildDrawResult, formatTimeInput, parseTimeInput } from "../logic/drawFlow";
+import { buildCopyText, buildDrawCards, buildDrawResult, parseTimeInput } from "../logic/drawFlow";
 import { CompletedDrawSummary } from "./CompletedDrawSummary";
 import { useOnlineStatus } from "../../../hooks/useOnlineStatus";
 import { DrawDraftRecoveryPanel } from "./DrawDraftRecoveryPanel";
+import { FiveCardBlindAltar, FiveCardSetupAltar } from "./FiveCardSetupAltar";
 import {
   clearDraftDraw,
   loadDraftDraw,
@@ -41,7 +39,6 @@ import { buildOpenObservationGroup, createOpenObservationCode, validateOpenObser
 import { requestGeminiOpenObservationNote } from "../../records/logic/geminiOpenObservation";
 import { tarotRecordStorageErrorMessage } from "../../records/storage/tarotRecordError";
 import { loadGeminiApiKey, loadGeminiModel, saveGeminiApiKey } from "../../timeAnalysis/logic/geminiTimeAnalysis";
-import { ResearchDirectionSelector } from "../../records/components/ResearchDirectionSelector";
 import { RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE } from "../../answerCoverage/types/answerCoverage";
 import type {
   TarotResearchDirectionCode,
@@ -61,35 +58,6 @@ type Props = {
   draftQuestionGroupId?: string;
   draftQuestionGroupName?: string;
 };
-
-/** Art Deco corner accents + faint celestial orbit rings (matching SingleCardDrawModule) */
-function FiveAltarOrnamentLayer({ accent = "gold" }: { accent?: "gold" | "emerald" }) {
-  return (
-    <div className={`single-stage-ornaments is-${accent}`} aria-hidden="true">
-      <span className="single-stage-corner tl" />
-      <span className="single-stage-corner tr" />
-      <span className="single-stage-corner bl" />
-      <span className="single-stage-corner br" />
-      <svg className="single-stage-celestial-bg" viewBox="0 0 220 220" fill="none">
-        <circle cx="110" cy="110" r="92" stroke="#e5c158" strokeWidth="0.9" strokeDasharray="3 6" />
-        <circle
-          cx="110"
-          cy="110"
-          r="68"
-          stroke={accent === "emerald" ? "#34d399" : "#e5c158"}
-          strokeWidth="0.7"
-          opacity={accent === "emerald" ? "0.55" : "0.65"}
-        />
-        <line x1="110" y1="10" x2="110" y2="210" stroke="#e5c158" strokeWidth="0.5" opacity="0.35" />
-        <line x1="10" y1="110" x2="210" y2="110" stroke="#e5c158" strokeWidth="0.5" opacity="0.35" />
-        <path
-          d="M110 24L112 31L119 33L112 35L110 42L108 35L101 33L108 31Z"
-          fill={accent === "emerald" ? "#6ee7b7" : "#e5c158"}
-        />
-      </svg>
-    </div>
-  );
-}
 
 export function FiveCardDrawModule({
   fixedTime,
@@ -645,283 +613,61 @@ export function FiveCardDrawModule({
 
       {/* ==================== STATE 1: COMPACT FOCUS SETUP ALTAR ==================== */}
       {phase === 1 ? (
-        <section className="panel five-c-altar" aria-label="五牌抽取設定">
-          <div className="five-c-altar-top">
-            <span className="single-live-pill">
-              <i className="single-live-dot" aria-hidden="true" />
-              <span>
-                {isFairMode
-                  ? `Plan B 公平日期時間公式 · 115 年亂序表（${getWeekdayLabel(weekday)}）`
-                  : `舊版 Plan A 純時間公式 · 僅供歷史紀錄回推對照`}
-              </span>
-            </span>
-            <div className="five-c-top-right">
-              {!embedded ? (
-                <button
-                  type="button"
-                  className={`five-c-dir-pill${primaryResearchDirection ? " is-set" : ""}${directionDrawerOpen ? " is-open" : ""}`}
-                  aria-expanded={directionDrawerOpen}
-                  onClick={() => setDirectionDrawerOpen((open) => !open)}
-                >
-                  🎯 {primaryDirShort || "事前研究面向（選填）"}
-                </button>
-              ) : null}
-              {!embedded ? (
-                <DrawFormulaDropdown
-                  formulaMode={formulaMode}
-                  onChange={handleFormulaModeChange}
-                  disabled={Boolean(operationStatus)}
-                  variant="five"
-                />
-              ) : null}
-            </div>
-          </div>
-
-          {!isFairMode ? (
-            <div className="draw-legacy-banner" role="status">
-              <span>目前處於舊版 Plan A 純時間公式（僅供歷史紀錄回推對照），部分分鐘可能產生無效或重複序號。</span>
-              <button
-                type="button"
-                className="ghost-button compact-button"
-                onClick={() => handleFormulaModeChange("fair_datetime")}
-              >
-                ↺ 切回 Plan B
-              </button>
-            </div>
-          ) : null}
-
-          <div className="single-stage-box is-clock five-c-stage-box">
-            <FiveAltarOrnamentLayer accent="gold" />
-            <div className="five-c-setup-body">
-              <div className="five-c-setup-head">
-                <p className="single-stage-kicker">FIVE-CARD BLIND DRAW</p>
-                <h3>選擇抽牌時間，一鍵啟動五牌盲抽</h3>
-              </div>
-
-              {embedded ? (
-                <div className="draw-context-summary">
-                  <span>抽牌時間<strong>{timeInput}</strong></span>
-                  <span>牌卡對照<strong>{getWeekdayLabel(weekday)}</strong></span>
-                </div>
-              ) : (
-                <div className="five-c-inputs-row">
-                  {isFairMode ? (
-                    <label className="five-c-field">
-                      <span>抽牌日期</span>
-                      <input
-                        type="date"
-                        value={drawDateKey}
-                        onChange={(event) => handleDrawDateChange(event.target.value)}
-                      />
-                    </label>
-                  ) : null}
-                  <label className="five-c-field">
-                    <span>抽牌時間（HH:MM）</span>
-                    <div className="five-c-time-inline">
-                      <input
-                        ref={timeInputRef}
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="09:55"
-                        value={timeInput}
-                        onChange={(event) => {
-                          setTimeInput(formatTimeInput(event.target.value));
-                          setFormError(null);
-                          setCopyMessage(null);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            handleManualCalculate();
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="ghost-button compact-button"
-                        onClick={handleUseCurrentDateTime}
-                      >
-                        帶入當下
-                      </button>
-                    </div>
-                  </label>
-                  <label className="five-c-field">
-                    <span>對照表星期</span>
-                    <select
-                      value={weekday}
-                      onChange={(event) => {
-                        setWeekday(event.target.value as WeekdayKey);
-                        setCopyMessage(null);
-                      }}
-                    >
-                      {weekdayOptions.map((item) => (
-                        <option key={item.key} value={item.key}>
-                          {item.label}{item.key === systemWeekday ? "（今天）" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              )}
-
-              {formError ? <StatusMessage tone="error" message={formError} /> : null}
-              {validationIssues.length > 0 ? (
-                <StatusMessage tone="error" message={`序號無效：${validationIssues[0].reason}（請更換時間或切回 Plan B 公平公式）`} />
-              ) : null}
-
-              <div className="five-c-cta-row">
-                {!embedded ? (
-                  <button
-                    type="button"
-                    className="single-primary-cta five-c-main-cta"
-                    disabled={Boolean(operationStatus)}
-                    onClick={handleInstantStartNow}
-                  >
-                    ✦ 帶入當下並開始盲抽
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className={embedded ? "single-primary-cta five-c-main-cta" : "single-sec-btn five-c-sec-cta"}
-                  disabled={Boolean(operationStatus) || (!embedded && !timeInput.trim())}
-                  onClick={handleManualCalculate}
-                >
-                  {embedded ? "✦ 計算五序號並開始盲抽" : "計算指定時間五序號"}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {!embedded && directionDrawerOpen ? (
-            <div className="five-c-dir-drawer">
-              <ResearchDirectionSelector
-                primary={primaryResearchDirection}
-                secondary={secondaryResearchDirections}
-                codingSource={researchDirectionCodingSource}
-                locked={false}
-                mode="pre_draw"
-                onChange={(next) => {
-                  setPrimaryResearchDirection(next.primaryResearchDirection);
-                  setSecondaryResearchDirections(next.secondaryResearchDirections);
-                  setResearchDirectionCodingSource(next.researchDirectionCodingSource);
-                }}
-              />
-            </div>
-          ) : null}
-        </section>
+        <FiveCardSetupAltar
+          embedded={embedded}
+          isFairMode={isFairMode}
+          formulaMode={formulaMode}
+          drawDateKey={drawDateKey}
+          timeInput={timeInput}
+          weekday={weekday}
+          systemWeekday={systemWeekday}
+          operationStatus={operationStatus}
+          formError={formError}
+          validationIssues={validationIssues}
+          primaryDirShort={primaryDirShort}
+          directionDrawerOpen={directionDrawerOpen}
+          primaryResearchDirection={primaryResearchDirection}
+          secondaryResearchDirections={secondaryResearchDirections}
+          researchDirectionCodingSource={researchDirectionCodingSource}
+          timeInputRef={timeInputRef}
+          onToggleDirectionDrawer={() => setDirectionDrawerOpen((open) => !open)}
+          onFormulaModeChange={handleFormulaModeChange}
+          onDrawDateChange={handleDrawDateChange}
+          onTimeInputChange={(value) => {
+            setTimeInput(value);
+            setFormError(null);
+            setCopyMessage(null);
+          }}
+          onUseCurrentDateTime={handleUseCurrentDateTime}
+          onWeekdayChange={(nextWeekday) => {
+            setWeekday(nextWeekday);
+            setCopyMessage(null);
+          }}
+          onInstantStartNow={handleInstantStartNow}
+          onManualCalculate={handleManualCalculate}
+          onResearchDirectionChange={(next) => {
+            setPrimaryResearchDirection(next.primaryResearchDirection);
+            setSecondaryResearchDirections(next.secondaryResearchDirections);
+            setResearchDirectionCodingSource(next.researchDirectionCodingSource);
+          }}
+        />
       ) : null}
 
       {/* ==================== STATE 2: BLIND 5-COIN 4-ELEMENT COMPASS ALTAR ==================== */}
       {phase === 2 && currentBlindCard && sequenceResult ? (
-        <section className="panel five-c-altar" aria-label="五牌盲抽四元素羅盤">
-          <div className="five-c-altar-top">
-            <span className="single-live-pill">
-              <i className="single-live-dot is-frozen" aria-hidden="true" />
-              <span>
-                已鎖定時間 {isFairMode ? `${drawDateKey.replace(/-/g, "/")} ` : ""}{timeInput} · {getWeekdayLabel(weekday)} · {isFairMode ? "Plan B" : "Plan A"}
-              </span>
-            </span>
-            <button
-              type="button"
-              className="ghost-button compact-button"
-              disabled={isFlipping}
-              onClick={handleRestart}
-            >
-              ↺ 重新設定
-            </button>
-          </div>
-
-          {/* 5 Sequence Slot Pills */}
-          <div className="five-c-seq-strip" role="list" aria-label="五張序號盲抽進度">
-            {cards.map((c, idx) => {
-              const isLocked = Boolean(c.orientationResult?.locked);
-              const isCurrent = idx === currentBlindIndex;
-              return (
-                <div
-                  key={c.sequenceKey}
-                  role="listitem"
-                  className={`five-c-seq-pill${isLocked ? " is-done" : isCurrent ? " is-now" : ""}`}
-                >
-                  <span>第 {c.order} 牌</span>
-                  <strong>
-                    #{c.formattedSequence} {isLocked ? "✓" : isCurrent ? "●" : ""}
-                  </strong>
-                  <small>{isLocked ? "已鎖定" : isCurrent ? (isFlipping ? "旋轉中…" : "待擲幣") : "排隊中"}</small>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Exact Single-Draw Style 4-Element Rotating Compass Stage */}
-          <div className="single-stage-box is-coin five-c-coin-stage">
-            <FiveAltarOrnamentLayer accent="gold" />
-            <div className="single-stage-split">
-              <div className="single-tarot-card is-locked-blind">
-                <div className="single-tarot-card-inner">
-                  <span className="single-card-top-seq">
-                    CARD {currentBlindCard.order}/5 · #{currentBlindCard.formattedSequence}
-                  </span>
-                  <button
-                    type="button"
-                    className={`single-four-elements${isFlipping ? " is-flipping" : ""}`}
-                    disabled={isFlipping}
-                    onClick={handleStartNextBlindFlip}
-                    title="點擊四元素羅盤拋硬幣鎖定正逆位"
-                    aria-label={`點擊四元素羅盤鎖定第 ${currentBlindCard.order} 張牌正逆位`}
-                  >
-                    <svg className="single-elem-bg" viewBox="0 0 92 92" fill="none" aria-hidden="true">
-                      <path d="M46 14L78 46L46 78L14 46Z" stroke="#e5c158" strokeWidth="0.9" opacity="0.45" />
-                      <path d="M46 24V68M24 46H68" stroke="#e5c158" strokeWidth="0.7" strokeDasharray="2 3" opacity="0.38" />
-                      <path d="M46 38.5L48.1 43.9L53.5 46L48.1 48.1L46 53.5L43.9 48.1L38.5 46L43.9 43.9Z" fill="#f8e3a0" />
-                    </svg>
-                    <span className="single-elem-node is-fire" aria-hidden="true">
-                      <TarotElementIcon suit="wands" size={13} strokeWidth={2} />
-                    </span>
-                    <span className="single-elem-node is-air" aria-hidden="true">
-                      <TarotElementIcon suit="swords" size={13} strokeWidth={2} />
-                    </span>
-                    <span className="single-elem-node is-water" aria-hidden="true">
-                      <TarotElementIcon suit="cups" size={13} strokeWidth={2} />
-                    </span>
-                    <span className="single-elem-node is-earth" aria-hidden="true">
-                      <TarotElementIcon suit="pentacles" size={13} strokeWidth={2} />
-                    </span>
-                  </button>
-                  <span className="single-card-back-label">
-                    {isFlipping ? "FLIPPING..." : "BLIND DRAW"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="single-stage-info">
-                <div className="single-stage-kicker">
-                  ORIENTATION COIN TOSS · {lockedCount} / 5 LOCKED
-                </div>
-                <h3 className="single-stage-title">
-                  {isFlipping
-                    ? `第 ${currentBlindCard.order} 張正逆位判定中…`
-                    : `準備鎖定第 ${currentBlindCard.order} 張牌（序號 #${currentBlindCard.formattedSequence}）`}
-                </h3>
-                <p className="five-c-blind-hint">
-                  採盲抽延遲揭露機制：點擊左側四元素羅盤或下方按鈕以加密亂數鎖定正逆位，第 5 張鎖定完成後即一次揭曉全部五張牌面。
-                </p>
-                <div className="single-ornament-divider" aria-hidden="true">✦</div>
-                <div className="single-stage-actions">
-                  <button
-                    type="button"
-                    className="single-primary-cta"
-                    disabled={isFlipping}
-                    onClick={handleStartNextBlindFlip}
-                  >
-                    {isFlipping
-                      ? `第 ${currentBlindCard.order} 張擲幣旋轉中…`
-                      : `✦ 拋硬幣鎖定第 ${currentBlindCard.order} ／ 5 張`}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        <FiveCardBlindAltar
+          isFairMode={isFairMode}
+          drawDateKey={drawDateKey}
+          timeInput={timeInput}
+          weekday={weekday}
+          cards={cards}
+          currentBlindIndex={currentBlindIndex}
+          currentBlindCard={currentBlindCard}
+          lockedCount={lockedCount}
+          isFlipping={isFlipping}
+          onRestart={handleRestart}
+          onStartNextBlindFlip={handleStartNextBlindFlip}
+        />
       ) : null}
 
       {/* ==================== STATE 3: FULL 5-CARD REVEAL ==================== */}

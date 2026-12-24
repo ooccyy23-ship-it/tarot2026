@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
-import { TarotCardSuitMarker } from "../components/ui/TarotCardSuitMarker";
 import { JsonExportDropdown } from "../features/records/components/JsonExportDropdown";
-import { tarotCardNames } from "../data/tarotCardCatalog";
+import { RecordsFilterBar, type RecordsAcStatusFilter } from "../features/records/components/RecordsFilterBar";
+import { RecordGroupCard } from "../features/records/components/RecordGroupCard";
 import {
   DEFAULT_TAROT_RECORD_FILTERS,
   filterTarotRecords,
@@ -15,7 +15,6 @@ import {
 } from "../features/records/logic/tarotRecordCollection";
 import { deleteTimeAnalysis, listCachedTimeAnalysisGroupIds } from "../features/timeAnalysis/storage/timeAnalysisService";
 import { extractTimeAnalysesFromTarotRecords } from "../features/timeAnalysis/logic/parseTimeAnalysis";
-import { openGroupInTreeOfLife, TreeOfLifeIcon } from "../features/treeOfLife/components/TreeOfLifeShortcut";
 import {
   buildRecordDetailHash,
   buildRecordsHash,
@@ -62,11 +61,8 @@ import {
   summarizeGroupAcStatus,
 } from "../features/answerCoverage/logic/answerCoverageMetrics";
 import { buildGroupAnswerCoverageJsonTemplate } from "../features/answerCoverage/logic/answerCoverageJson";
-import { GroupAnswerCoverageJsonModal } from "../features/answerCoverage/components/GroupAnswerCoverageJsonModal";
 import {
   makeAnswerCoverageSlotKey,
-  RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
-  RNTC_RESEARCH_DIRECTIONS,
   type RntcResearchDirectionCode,
 } from "../features/answerCoverage/types/answerCoverage";
 import { listTimeAnalyses } from "../features/timeAnalysis/storage/timeAnalysisService";
@@ -81,12 +77,8 @@ import {
 import { extractArchiveSetId } from "../features/archive/types/archive";
 import type {
   ParsedTarotRecord,
-  TarotArcanaType,
-  TarotOrientation,
   TarotRecordEditableFields,
   TarotRecordFilters,
-  TarotRecordImportSourceFilter,
-  TarotRecordType,
   TarotSuit,
 } from "../features/records/types/tarotRecord";
 
@@ -126,18 +118,7 @@ export function TarotRecordsPage() {
   const [selectedRoleTag, setSelectedRoleTag] = useState("");
   const [onlyTimeTarot, setOnlyTimeTarot] = useState(false);
   const [primaryDirectionFilter, setPrimaryDirectionFilter] = useState<RntcResearchDirectionCode | "unassigned" | "">("");
-  const [acStatusFilter, setAcStatusFilter] = useState<
-    | ""
-    | "dual_complete"
-    | "chatgpt_complete"
-    | "chatgpt_pending"
-    | "gemini_complete"
-    | "gemini_pending"
-    | "complete"
-    | "partial"
-    | "unassessed"
-    | "na"
-  >("");
+  const [acStatusFilter, setAcStatusFilter] = useState<RecordsAcStatusFilter>("");
   const [acAssessments, setAcAssessments] = useState(() => listAnswerCoverageAssessments());
   const [copiedKey, setCopiedKey] = useState("");
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
@@ -190,14 +171,27 @@ export function TarotRecordsPage() {
     flashCopiedKey(`${groupId}:ac`);
   };
 
-  const toggleGroupExpand = (groupId: string) => {
+  const toggleGroupExpand = useCallback((groupId: string) => {
     setExpandedGroupIds((current) => {
       const next = new Set(current);
       if (next.has(groupId)) next.delete(groupId);
       else next.add(groupId);
       return next;
     });
-  };
+  }, []);
+
+  const handleToggleAcImport = useCallback((groupKey: string) => {
+    setActiveAcImportGroupId((current) => (groupKey === "" || current === groupKey ? "" : groupKey));
+  }, []);
+
+  const handleAcImported = useCallback(() => {
+    setAcAssessments(listAnswerCoverageAssessments());
+  }, []);
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingId("");
+    setEditFields(null);
+  }, []);
 
   const acPrimaryDirectionByGroupId = useMemo(() => {
     const map = new Map<string, RntcResearchDirectionCode>();
@@ -883,169 +877,46 @@ export function TarotRecordsPage() {
             <a className="ghost-button compact-button button-link" href="#/cooccurrence">返回共現分析</a>
           </div>
         ) : null}
-        <div className="records-filter-toolbar records-filter-toolbar-v4">
-          <div className="records-primary-bar">
-            <label className="records-search-field">
-              <span className="sr-only">搜尋紀錄</span>
-              <span className="records-search-icon" aria-hidden="true">⌕</span>
-              <input
-                type="search"
-                value={searchInput}
-                placeholder="搜尋題組、題目、牌名或現實理論意義…"
-                onChange={(event) => setSearchInput(event.target.value)}
-                onKeyDown={(event) => { if (event.key === "Enter") updateFilter("keyword", searchInput); }}
-              />
-            </label>
-            <select
-              className="records-inline-select"
-              aria-label="十二大研究面向（主要面向）"
-              value={primaryDirectionFilter}
-              onChange={(event) => {
-                setPrimaryDirectionFilter(event.target.value as RntcResearchDirectionCode | "unassigned" | "");
-                setPage(1);
-              }}
-            >
-              <option value="">全部主要面向</option>
-              {RNTC_RESEARCH_DIRECTIONS.map((dir) => (
-                <option key={dir.code} value={dir.code}>
-                  {dir.code} {dir.label.replace(/^\d{2}\s+/, "")}
-                </option>
-              ))}
-              <option value="unassigned">○ 未分類面向</option>
-            </select>
-            <select
-              className="records-inline-select"
-              aria-label="AC 評估狀態"
-              value={acStatusFilter}
-              onChange={(event) => {
-                setAcStatusFilter(event.target.value as typeof acStatusFilter);
-                setPage(1);
-              }}
-            >
-              <option value="">全部 AC 狀態</option>
-              <option value="dual_complete">✦ 共同評估完成（雙評）</option>
-              <option value="chatgpt_complete">✓ ChatGPT AC 已完成</option>
-              <option value="chatgpt_pending">○ ChatGPT AC 待評估</option>
-              <option value="gemini_complete">✓ Gemini AC 已完成</option>
-              <option value="gemini_pending">○ Gemini AC 待評估</option>
-              <option value="complete">任一 AI 已完成</option>
-              <option value="partial">任一 AI 進行中</option>
-              <option value="unassessed">雙 AI 皆未評估</option>
-              <option value="na">AC 不適用</option>
-            </select>
-            <select
-              className="records-inline-select"
-              aria-label="日期排序"
-              value={sortDirection}
-              onChange={(event) => { setSortDirection(event.target.value as TarotRecordSortDirection); setPage(1); }}
-            >
-              <option value="desc">最新優先</option>
-              <option value="asc">最舊優先</option>
-            </select>
-            <button
-              className={`records-adv-toggle${filtersOpen ? " is-open" : ""}${advancedFilterCount > 0 ? " has-active" : ""}`}
-              type="button"
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((value) => !value)}
-            >
-              <span>進階篩選</span>
-              {advancedFilterCount > 0 ? <em className="records-adv-badge">{advancedFilterCount}</em> : null}
-              <span className="records-adv-chevron" aria-hidden="true">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <path d="M2.5 4.25L6 7.75L9.5 4.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-            </button>
-          </div>
-
-          {filtersOpen ? (
-            <div className="records-advanced-drawer">
-              <label>
-                <span>資料類型</span>
-                <select
-                  value={onlyTimeTarot ? "time_tarot" : filters.recordType}
-                  onChange={(event) => {
-                    const val = event.target.value;
-                    if (val === "time_tarot") {
-                      setOnlyTimeTarot(true);
-                      updateFilter("recordType", "");
-                    } else {
-                      setOnlyTimeTarot(false);
-                      updateFilter("recordType", val as TarotRecordType | "");
-                    }
-                  }}
-                >
-                  <option value="">全部類型</option>
-                  <option value="questioned">題組觀測</option>
-                  <option value="open_observation">無題觀測</option>
-                  <option value="time_tarot">◷ 時間塔羅（T 模型）</option>
-                </select>
-              </label>
-              <label><span>資料來源</span><select value={filters.importSource ?? ""} onChange={(event) => updateFilter("importSource", event.target.value as TarotRecordImportSourceFilter)}><option value="">全部來源</option><option value="draw_result">系統抽牌</option><option value="manual_text">手動匯入</option><option value="unknown">未標記來源</option></select></label>
-              <label><span>開始日期</span><input type="date" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} /></label>
-              <label><span>結束日期</span><input type="date" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} /></label>
-              <label><span>題組</span><select value={filters.groupId} onChange={(event) => updateFilter("groupId", event.target.value)}><option value="">全部題組</option>{groupOptions.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
-              <label><span>牌卡</span><select value={filters.cardName} onChange={(event) => updateFilter("cardName", event.target.value)}><option value="">全部牌卡</option>{tarotCardNames.map((name) => <option key={name}>{name}</option>)}</select></label>
-              <label><span>正逆位</span><select value={filters.orientation} onChange={(event) => updateFilter("orientation", event.target.value as TarotOrientation | "")}><option value="">全部方向</option><option value="upright">正位</option><option value="reversed">逆位</option></select></label>
-              <label><span>牌類</span><select value={filters.arcanaType} onChange={(event) => updateFilter("arcanaType", event.target.value as TarotArcanaType | "")}><option value="">全部牌類</option><option value="major">大阿爾克那</option><option value="minor">小阿爾克那</option></select></label>
-              <label><span>牌組</span><select value={filters.suit} onChange={(event) => updateFilter("suit", event.target.value as TarotSuit | "")}><option value="">全部牌組</option><option value="cups">聖杯</option><option value="swords">寶劍</option><option value="wands">權杖</option><option value="pentacles">星幣</option></select></label>
-              <label>
-                <span>角色標籤</span>
-                <select
-                  value={selectedRoleTag}
-                  onChange={(event) => {
-                    setSelectedRoleTag(event.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="">全部角色</option>
-                  {availableRoleTags.map((item) => (
-                    <option key={item.tag} value={item.tag}>
-                      {item.subtitle ? `${item.tag} ${item.subtitle}` : item.tag} ({item.count})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="records-advanced-drawer-foot">
-                <button className="ghost-button compact-button" type="button" onClick={() => setFiltersOpen(false)}>收合進階篩選</button>
-                <button className="secondary-button compact-button" type="button" onClick={clearFilters}>清除全部篩選</button>
-              </div>
-            </div>
-          ) : null}
-
-          {activeFilters.length || selectedRoleTag || primaryDirectionFilter || onlyTimeTarot ? (
-            <div className="records-active-filters" aria-label="目前篩選條件">
-              <strong>目前篩選</strong>
-              {onlyTimeTarot ? (
-                <button type="button" onClick={() => { setOnlyTimeTarot(false); setPage(1); }} aria-label="移除時間塔羅篩選">
-                  類型：時間塔羅（T 模型）<span aria-hidden="true">×</span>
-                </button>
-              ) : null}
-              {primaryDirectionFilter ? (
-                <button type="button" onClick={() => { setPrimaryDirectionFilter(""); setPage(1); }} aria-label="移除主要面向篩選">
-                  主要面向：{primaryDirectionFilter === "unassigned"
-                    ? "未分類"
-                    : `${primaryDirectionFilter} ${(RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[primaryDirectionFilter] ?? "").replace(/^\d{2}\s+/, "")}`}
-                  <span aria-hidden="true">×</span>
-                </button>
-              ) : null}
-              {selectedRoleTag ? (
-                <button type="button" onClick={() => { setSelectedRoleTag(""); setPage(1); }} aria-label={`移除角色標籤 ${selectedRoleTag} 篩選`}>
-                  角色：{selectedRoleTag}<span aria-hidden="true">×</span>
-                </button>
-              ) : null}
-              {activeFilters.map((item) => (
-                <button type="button" key={item.key} onClick={() => updateFilter(item.key, "" as never)} aria-label={`移除${item.label}篩選`}>
-                  {item.label}<span aria-hidden="true">×</span>
-                </button>
-              ))}
-              <button type="button" className="records-active-clear-all" onClick={clearFilters}>
-                清除全部
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <RecordsFilterBar
+          searchInput={searchInput}
+          onSearchInputChange={setSearchInput}
+          onSearchSubmit={() => updateFilter("keyword", searchInput)}
+          primaryDirectionFilter={primaryDirectionFilter}
+          onPrimaryDirectionFilterChange={(value) => {
+            setPrimaryDirectionFilter(value);
+            setPage(1);
+          }}
+          acStatusFilter={acStatusFilter}
+          onAcStatusFilterChange={(value) => {
+            setAcStatusFilter(value);
+            setPage(1);
+          }}
+          sortDirection={sortDirection}
+          onSortDirectionChange={(value) => {
+            setSortDirection(value);
+            setPage(1);
+          }}
+          filtersOpen={filtersOpen}
+          onToggleFiltersOpen={() => setFiltersOpen((value) => !value)}
+          onCloseFiltersOpen={() => setFiltersOpen(false)}
+          advancedFilterCount={advancedFilterCount}
+          onlyTimeTarot={onlyTimeTarot}
+          onOnlyTimeTarotChange={(value) => {
+            setOnlyTimeTarot(value);
+            setPage(1);
+          }}
+          filters={filters}
+          onUpdateFilter={updateFilter}
+          groupOptions={groupOptions}
+          selectedRoleTag={selectedRoleTag}
+          onSelectedRoleTagChange={(value) => {
+            setSelectedRoleTag(value);
+            setPage(1);
+          }}
+          availableRoleTags={availableRoleTags}
+          activeFilters={activeFilters}
+          onClearFilters={clearFilters}
+        />
 
         {loadingRecords || archive.loadingArchiveData ? (
           <div className="records-placeholder">
@@ -1079,309 +950,53 @@ export function TarotRecordsPage() {
             {groupedPageRecords.map(({ groupKey, groupId, records: groupRecords }) => {
               const summary = groupRecords[0];
               const isOpenObservation = summary.recordType === "open_observation";
-              const isArchivedReadOnly = isReadOnlyEra || Boolean(summary.archiveSetId);
-              const observationTitle = isOpenObservation ? summary.observationCode ?? "無題觀測" : summary.groupTitle;
               const detailHash = buildRecordDetailHash(groupId, buildRecordsHash(filters, containedCardNames));
               const fullGroupForAc = fullGroupRecordsByGroupKey.get(groupKey) ?? groupRecords;
               const acStatus = summarizeGroupAcStatus(fullGroupForAc, acSlotEvaluatorMap);
-              const isExpanded = expandedGroupIds.has(groupKey);
-              const isCollapsed = !isExpanded;
               const primaryDir = !isOpenObservation
                 ? ((summary.primaryResearchDirection as RntcResearchDirectionCode | null | undefined)
                   ?? acPrimaryDirectionByGroupId.get(groupId)
                   ?? null)
                 : null;
-              const primaryDirName = primaryDir
-                ? (RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE[primaryDir] ?? "").replace(/^\d{2}\s+/, "")
-                : "";
-              const recordTypeLabel = isOpenObservation ? "無題觀測" : "題組觀測";
-              const importSourceLabel = summary.importSource === "draw_result"
-                ? "系統抽牌"
-                : summary.importSource === "manual_text"
-                  ? "手動匯入"
-                  : "未標記來源";
+              const copiedKind =
+                copiedKey === `${groupKey}:full`
+                  ? "full"
+                  : copiedKey === `${groupKey}:thoth`
+                    ? "thoth"
+                    : copiedKey === `${groupKey}:ac`
+                      ? "ac"
+                      : "";
+              const groupHasEditing = Boolean(editingId) && groupRecords.some((r) => r.id === editingId);
               return (
-                <article
-                  className={`records-observation-card${isOpenObservation ? " is-open-observation" : ""}${isCollapsed ? " is-collapsed" : ""}`}
+                <RecordGroupCard
                   key={groupKey}
-                >
-                  <header className="records-observation-card-header">
-                    <div className="records-observation-identity">
-                      <div className="records-observation-meta">
-                        {primaryDir ? (
-                          <span className="records-primary-dir-pill" title={`主要研究面向：${primaryDir} ${primaryDirName}`}>
-                            <span className="records-primary-dir-code">{primaryDir}</span>
-                            <span>{primaryDirName}</span>
-                          </span>
-                        ) : null}
-                        {acStatus.status === "na" ? (
-                          <a
-                            className="records-ac-badge is-na"
-                            href={detailHash}
-                            onClick={markDetailNavigation}
-                            title={acStatus.tooltip}
-                          >
-                            AC 不適用
-                          </a>
-                        ) : (
-                          <>
-                            <a
-                              className={`records-ac-badge ${
-                                acStatus.chatgptSlots === acStatus.totalSlots && acStatus.totalSlots > 0
-                                  ? "is-complete"
-                                  : acStatus.chatgptSlots > 0
-                                    ? "is-partial"
-                                    : "is-unassessed"
-                              }`}
-                              href={detailHash}
-                              onClick={markDetailNavigation}
-                              title={`ChatGPT AC：已完成 ${acStatus.chatgptSlots}/${acStatus.totalSlots} 題（${acStatus.tooltip}）`}
-                            >
-                              {acStatus.chatgptSlots === acStatus.totalSlots && acStatus.totalSlots > 0
-                                ? `✓ ChatGPT AC ${acStatus.chatgptSlots}/${acStatus.totalSlots}`
-                                : acStatus.chatgptSlots > 0
-                                  ? `ChatGPT AC ${acStatus.chatgptSlots}/${acStatus.totalSlots}`
-                                  : "ChatGPT 未評"}
-                            </a>
-                            <a
-                              className={`records-ac-badge ${
-                                acStatus.geminiSlots === acStatus.totalSlots && acStatus.totalSlots > 0
-                                  ? "is-gemini-complete"
-                                  : acStatus.geminiSlots > 0
-                                    ? "is-partial"
-                                    : "is-unassessed"
-                              }`}
-                              href={detailHash}
-                              onClick={markDetailNavigation}
-                              title={`Gemini AC：已完成 ${acStatus.geminiSlots}/${acStatus.totalSlots} 題（${acStatus.tooltip}）`}
-                            >
-                              {acStatus.geminiSlots === acStatus.totalSlots && acStatus.totalSlots > 0
-                                ? `✓ Gemini AC ${acStatus.geminiSlots}/${acStatus.totalSlots}`
-                                : acStatus.geminiSlots > 0
-                                  ? `Gemini AC ${acStatus.geminiSlots}/${acStatus.totalSlots}`
-                                  : "Gemini 未評"}
-                            </a>
-                            {acStatus.isDualAiComplete ? (
-                              <span className="records-ac-badge is-dual-badge" title="ChatGPT 與 Gemini 皆已完成全部題位評估">
-                                ✦ 共同雙評
-                              </span>
-                            ) : null}
-                          </>
-                        )}
-                        {summary.archiveSetId ? <span className="status-chip pending">歷史封存（唯讀）</span> : null}
-                      </div>
-                      <h3 title={observationTitle}>{observationTitle}</h3>
-                      <div className="records-observation-subline">
-                        <span>{formatDateForDisplay(summary.observationDate)} {summary.observationTime}</span>
-                        {!isOpenObservation ? (
-                          <>
-                            <span className="records-subline-dot" aria-hidden="true">·</span>
-                            <span title={groupId}>{groupId}</span>
-                          </>
-                        ) : null}
-                        <span className="records-subline-dot" aria-hidden="true">·</span>
-                        <span>{recordTypeLabel}</span>
-                        {!summary.archiveSetId ? (
-                          <>
-                            <span className="records-subline-dot" aria-hidden="true">·</span>
-                            <span>{importSourceLabel}</span>
-                          </>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="records-group-actions">
-                      <div className="records-copy-seg" role="group" aria-label="快速複製牌面">
-                        <span className="records-copy-seg-label">複製</span>
-                        <button
-                          className={`records-copy-seg-btn${copiedKey === `${groupKey}:full` ? " is-copied" : ""}`}
-                          type="button"
-                          title="複製完整題組與正逆位（偉特用）"
-                          onClick={() => void copyGroupText(groupKey, fullGroupForAc, true)}
-                        >
-                          {copiedKey === `${groupKey}:full` ? "✓ 已複製" : "偉特"}
-                        </button>
-                        <button
-                          className={`records-copy-seg-btn${copiedKey === `${groupKey}:thoth` ? " is-copied" : ""}`}
-                          type="button"
-                          title="複製純題組與牌名，去除正逆位（托特用）"
-                          onClick={() => void copyGroupText(groupKey, fullGroupForAc, false)}
-                        >
-                          {copiedKey === `${groupKey}:thoth` ? "✓ 已複製" : "托特"}
-                        </button>
-                      </div>
-                      <div className="records-copy-seg" role="group" aria-label="AC 模板與匯入">
-                        <span className="records-copy-seg-label">AC</span>
-                        <button
-                          className={`records-copy-seg-btn${copiedKey === `${groupKey}:ac` ? " is-copied" : ""}`}
-                          type="button"
-                          title="直接複製本組 AC Draft 0.1 JSON 模板"
-                          onClick={() => void copyGroupAcTemplate(groupKey, fullGroupForAc)}
-                        >
-                          {copiedKey === `${groupKey}:ac` ? "✓ 已複製" : "模板"}
-                        </button>
-                        <button
-                          className={`records-copy-seg-btn${activeAcImportGroupId === groupKey ? " is-active" : ""}`}
-                          type="button"
-                          aria-expanded={activeAcImportGroupId === groupKey}
-                          title="於列表原地展開本組 AC JSON 批次匯入抽屜"
-                          onClick={() => setActiveAcImportGroupId((current) => (current === groupKey ? "" : groupKey))}
-                        >
-                          匯入
-                        </button>
-                      </div>
-                      <button
-                        className="records-icon-btn is-tree"
-                        type="button"
-                        title="直接帶入托特卡巴拉生命之樹（大樹模式）"
-                        aria-label="帶入生命之樹繪圖"
-                        onClick={() => openGroupInTreeOfLife(fullGroupForAc)}
-                      >
-                        <TreeOfLifeIcon size={15} />
-                      </button>
-                      <a
-                        className="records-icon-btn is-detail"
-                        href={detailHash}
-                        onClick={markDetailNavigation}
-                        title="查看題組詳情"
-                        aria-label="查看題組詳情"
-                      >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
-                          <line x1="12" y1="5" x2="12" y2="19" />
-                          <line x1="5" y1="12" x2="19" y2="12" />
-                        </svg>
-                      </a>
-                      <button
-                        className={`records-icon-btn is-expand${isExpanded ? " is-open" : ""}`}
-                        type="button"
-                        aria-expanded={isExpanded}
-                        title={isExpanded ? "收合牌卡內容" : "展開牌卡內容"}
-                        aria-label={isExpanded ? "收合牌卡內容" : "展開牌卡內容"}
-                        onClick={() => toggleGroupExpand(groupKey)}
-                      >
-                        <svg className="records-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="m6 9 6 6 6-6" />
-                        </svg>
-                      </button>
-                      {!isArchivedReadOnly ? (
-                        <button
-                          className="records-icon-btn is-danger"
-                          type="button"
-                          disabled={Boolean(busyRecordId)}
-                          title={isOpenObservation ? "刪除觀測" : "刪除題組"}
-                          aria-label={isOpenObservation ? "刪除觀測" : "刪除題組"}
-                          onClick={() => void deleteGroup(summary)}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M3 6h18" />
-                            <path d="M8 6V4h8v2" />
-                            <path d="M19 6l-1 14H6L5 6" />
-                          </svg>
-                        </button>
-                      ) : null}
-                    </div>
-                  </header>
-
-                  {activeAcImportGroupId === groupKey ? (
-                    <div className="records-inline-ac-import">
-                      <GroupAnswerCoverageJsonModal
-                        open={true}
-                        mode="group"
-                        groupRecords={fullGroupForAc}
-                        onClose={() => setActiveAcImportGroupId("")}
-                        onImported={() => {
-                          setAcAssessments(listAnswerCoverageAssessments());
-                        }}
-                      />
-                    </div>
-                  ) : null}
-
-                  {!isCollapsed ? (
-                  <div className="records-card-list" role="list" aria-label={`${observationTitle}的牌卡`}>
-                    <div className={`records-card-list-header${isOpenObservation ? " is-open-observation" : ""}`} aria-hidden="true">
-                      <span>位置</span>
-                      {!isOpenObservation ? <span>{summary.archiveSetId ? "牌位與現實理論意義" : "題目"}</span> : null}
-                      <span>牌卡結果</span>
-                      <span>{isArchivedReadOnly ? "狀態" : "操作"}</span>
-                    </div>
-                    {groupRecords.map((record) => {
-                      const editing = editingId === record.id && editFields;
-                      return (
-                        <div
-                          className={`records-card-row${isOpenObservation ? " is-open-observation" : ""}`}
-                          role="listitem"
-                          key={`${record.archiveSetId ?? "live"}::${record.id}`}
-                        >
-                          <div className="records-card-position">
-                            <span>位置</span>
-                            <strong>{String(record.position ?? record.questionOrder).padStart(2, "0")}</strong>
-                          </div>
-                          {!isOpenObservation ? (
-                            <div className="records-card-question">
-                              <span>{record.interpretation ? "現實理論意義" : "題目"}</span>
-                              {editing ? (
-                                <textarea value={editFields.questionText} onChange={(event) => setEditFields({ ...editFields, questionText: event.target.value })} />
-                              ) : record.interpretation ? (
-                                <div className="records-interpretation-block">
-                                  <p className="records-interpretation-text">{record.interpretation}</p>
-                                </div>
-                              ) : (() => {
-                                const parsedRole = parseQuestionRoleTag(record.questionText);
-                                return (
-                                  <p title={record.questionText}>
-                                    {parsedRole.displayLabel ? (
-                                      <span className={`question-role-badge is-${parsedRole.roleTone}`}>
-                                        {parsedRole.displayLabel}
-                                      </span>
-                                    ) : null}
-                                    {parsedRole.cleanedText}
-                                  </p>
-                                );
-                              })()}
-                            </div>
-                          ) : null}
-                          <div className="records-card-result">
-                            <span>牌卡結果</span>
-                            {editing ? (
-                              <div className="records-card-edit-fields">
-                                <select aria-label="牌卡" value={editFields.cardName} onChange={(event) => setEditFields({ ...editFields, cardName: event.target.value })}>
-                                  {tarotCardNames.map((name) => <option key={name}>{name}</option>)}
-                                </select>
-                                <select aria-label="正逆位" value={editFields.orientation} onChange={(event) => setEditFields({ ...editFields, orientation: event.target.value as TarotOrientation })}>
-                                  <option value="upright">正位</option>
-                                  <option value="reversed">逆位</option>
-                                </select>
-                              </div>
-                            ) : (
-                              <div className={`records-card-result-value is-suit-${record.suit}`}>
-                                <TarotCardSuitMarker cardName={record.normalizedCardName} suit={record.suit} />
-                                <strong className={record.arcanaType === "major" ? "is-major-name" : ""}>{record.cardName}</strong>
-                                <span className={`records-orientation-badge is-${record.orientation}`}>{record.orientationLabel}</span>
-                              </div>
-                            )}
-                          </div>
-                          <div className="records-card-actions">
-                            {isArchivedReadOnly ? (
-                              <span className="archive-readonly-tag">唯讀封存</span>
-                            ) : editing ? (
-                              <>
-                                <button className="compact-button primary-button" type="button" disabled={busyRecordId === record.id} onClick={() => void saveEdit()}>儲存</button>
-                                <button className="compact-button ghost-button" type="button" onClick={() => { setEditingId(""); setEditFields(null); }}>取消</button>
-                              </>
-                            ) : (
-                              <>
-                                <button className="compact-button secondary-button" type="button" onClick={() => startEdit(record)}>編輯牌卡</button>
-                                {!isOpenObservation ? (
-                                  <button className="compact-button ghost-button records-delete-single" type="button" disabled={Boolean(busyRecordId)} onClick={() => void deleteSingleRecord(record)}>刪除單張</button>
-                                ) : null}
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  ) : null}
-                </article>
+                  groupKey={groupKey}
+                  groupId={groupId}
+                  groupRecords={groupRecords}
+                  fullGroupForAc={fullGroupForAc}
+                  acStatus={acStatus}
+                  primaryDir={primaryDir}
+                  detailHash={detailHash}
+                  isReadOnlyEra={isReadOnlyEra}
+                  isExpanded={expandedGroupIds.has(groupKey)}
+                  isAcImportOpen={activeAcImportGroupId === groupKey}
+                  copiedKind={copiedKind}
+                  busyRecordId={busyRecordId}
+                  editingId={groupHasEditing ? editingId : ""}
+                  editFields={groupHasEditing ? editFields : null}
+                  onMarkDetailNavigation={markDetailNavigation}
+                  onCopyGroupText={(gk, recs, inc) => void copyGroupText(gk, recs, inc)}
+                  onCopyGroupAcTemplate={(gk, recs) => void copyGroupAcTemplate(gk, recs)}
+                  onToggleAcImport={handleToggleAcImport}
+                  onAcImported={handleAcImported}
+                  onToggleExpand={toggleGroupExpand}
+                  onDeleteGroup={(s) => void deleteGroup(s)}
+                  onStartEdit={startEdit}
+                  onEditFieldsChange={setEditFields}
+                  onSaveEdit={() => void saveEdit()}
+                  onCancelEdit={handleCancelEdit}
+                  onDeleteSingleRecord={(r) => void deleteSingleRecord(r)}
+                />
               );
             })}
           </div>
