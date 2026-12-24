@@ -124,6 +124,39 @@ export function TarotRecordsPage() {
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
   const [activeAcImportGroupId, setActiveAcImportGroupId] = useState("");
   const copyResetTimer = useRef<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target
+        && (target.tagName === "INPUT"
+          || target.tagName === "TEXTAREA"
+          || target.tagName === "SELECT"
+          || target.isContentEditable),
+      );
+      if (event.key === "/" && !isTyping) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+      if (event.key === "Escape") {
+        if (activeAcImportGroupId) {
+          setActiveAcImportGroupId("");
+        } else if (filtersOpen) {
+          setFiltersOpen(false);
+        } else if (editingId) {
+          setEditingId("");
+          setEditFields(null);
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeAcImportGroupId, editingId, filtersOpen]);
 
   useEffect(() => () => {
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
@@ -879,6 +912,7 @@ export function TarotRecordsPage() {
         ) : null}
         <RecordsFilterBar
           searchInput={searchInput}
+          searchInputRef={searchInputRef}
           onSearchInputChange={setSearchInput}
           onSearchSubmit={() => updateFilter("keyword", searchInput)}
           primaryDirectionFilter={primaryDirectionFilter}

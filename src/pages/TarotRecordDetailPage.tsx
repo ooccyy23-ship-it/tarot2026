@@ -16,6 +16,7 @@ import {
 import { RecordTypeBadge } from "../features/records/components/RecordTypeBadge";
 import { ImportSourceBadge } from "../features/records/components/ImportSourceBadge";
 import { copyPlainTextToClipboard, formatTarotGroupCopyText } from "../features/records/logic/formatTarotGroupCopyText";
+import { buildRecordDetailHash } from "../features/records/logic/tarotRecordNavigation";
 import { openGroupInTreeOfLife, TreeOfLifeIcon } from "../features/treeOfLife/components/TreeOfLifeShortcut";
 import { parseQuestionRoleTag } from "../features/records/logic/questionRoleTag";
 import { formatDateForDisplay } from "../features/records/parser/observationDateTime";
@@ -46,8 +47,9 @@ function splitQuestionLead(text: string): { lead: string | null; body: string } 
 }
 
 export function TarotRecordDetailPage() {
-  const groupId = useMemo(requestedGroupId, []);
-  const returnHash = useMemo(requestedReturnHash, []);
+  const [groupId, setGroupId] = useState(requestedGroupId);
+  const [returnHash, setReturnHash] = useState(requestedReturnHash);
+  const [orderedGroups, setOrderedGroups] = useState<Array<{ groupId: string; groupTitle: string }>>([]);
   const [records, setRecords] = useState<ParsedTarotRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -58,6 +60,59 @@ export function TarotRecordDetailPage() {
   const [acAssessments, setAcAssessments] = useState<AnswerCoverageAssessment[]>([]);
   const [acJsonOpen, setAcJsonOpen] = useState(false);
   const copyResetTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      setGroupId(requestedGroupId());
+      setReturnHash(requestedReturnHash());
+    };
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getTarotRecordService()
+      .listGroups()
+      .then((groups) => {
+        if (active) {
+          setOrderedGroups(groups.map((g) => ({ groupId: g.groupId, groupTitle: g.groupTitle })));
+        }
+      })
+      .catch(() => {
+        // Non-critical: prev/next navigation simply hides if group list unavailable.
+      });
+    return () => { active = false; };
+  }, []);
+
+  const currentGroupIndex = useMemo(
+    () => orderedGroups.findIndex((g) => g.groupId === groupId),
+    [groupId, orderedGroups],
+  );
+  const prevGroup = currentGroupIndex > 0 ? orderedGroups[currentGroupIndex - 1] : null;
+  const nextGroup =
+    currentGroupIndex >= 0 && currentGroupIndex < orderedGroups.length - 1
+      ? orderedGroups[currentGroupIndex + 1]
+      : null;
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+        return;
+      }
+      if (event.key === "ArrowLeft" && prevGroup) {
+        event.preventDefault();
+        window.location.hash = buildRecordDetailHash(prevGroup.groupId, returnHash);
+      } else if (event.key === "ArrowRight" && nextGroup) {
+        event.preventDefault();
+        window.location.hash = buildRecordDetailHash(nextGroup.groupId, returnHash);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [nextGroup, prevGroup, returnHash]);
 
   useEffect(() => () => {
     if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
@@ -78,6 +133,10 @@ export function TarotRecordDetailPage() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setError("");
+    setNotice("");
+    setAcJsonOpen(false);
     void getTarotRecordService()
       .listRecordsByGroup(groupId)
       .then(async (items) => {
@@ -89,6 +148,7 @@ export function TarotRecordDetailPage() {
           const sorted = [...items].sort((a, b) => a.questionOrder - b.questionOrder);
           setRecords(sorted);
           setNote(sorted[0]?.note ?? "");
+          window.scrollTo({ top: 0, behavior: "auto" });
         }
       })
       .catch((reason) => {
@@ -173,6 +233,36 @@ export function TarotRecordDetailPage() {
         </div>
         {records.length > 0 ? (
           <div className="detail-top-actions">
+            {prevGroup || nextGroup ? (
+              <div className="records-copy-seg" role="group" aria-label="切換相鄰題組">
+                {prevGroup ? (
+                  <a
+                    className="records-copy-seg-btn"
+                    href={buildRecordDetailHash(prevGroup.groupId, returnHash)}
+                    title={`上一組（較新）：${prevGroup.groupTitle}（Alt + ←）`}
+                  >
+                    ‹ 上一組
+                  </a>
+                ) : (
+                  <span className="records-copy-seg-btn" style={{ opacity: 0.35, pointerEvents: "none" }} aria-disabled="true">
+                    ‹ 上一組
+                  </span>
+                )}
+                {nextGroup ? (
+                  <a
+                    className="records-copy-seg-btn"
+                    href={buildRecordDetailHash(nextGroup.groupId, returnHash)}
+                    title={`下一組（較舊）：${nextGroup.groupTitle}（Alt + →）`}
+                  >
+                    下一組 ›
+                  </a>
+                ) : (
+                  <span className="records-copy-seg-btn" style={{ opacity: 0.35, pointerEvents: "none" }} aria-disabled="true">
+                    下一組 ›
+                  </span>
+                )}
+              </div>
+            ) : null}
             <div className="records-copy-seg" role="group" aria-label="快速複製">
               <span className="records-copy-seg-label">複製</span>
               <button
@@ -196,7 +286,10 @@ export function TarotRecordDetailPage() {
               className="detail-tool-btn"
               type="button"
               title="直接將本組牌面帶入托特卡巴拉生命之樹（大樹模式）"
-              onClick={() => openGroupInTreeOfLife(records)}
+              onClick={() => openGroupInTreeOfLife(records, {
+                returnHash: window.location.hash || "#/records",
+                returnLabel: "← 返回題組詳情",
+              })}
             >
               <TreeOfLifeIcon size={14} className="detail-tree-icon" />
               生命之樹

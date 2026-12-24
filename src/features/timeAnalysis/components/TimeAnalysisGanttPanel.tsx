@@ -125,6 +125,7 @@ export function TimeAnalysisGanttPanel({ records, onOpenRecord }: TimeAnalysisGa
             </div>
           </div>
 
+          <p className="time-gantt-mobile-swipe-hint">← 左右滑動時間軸，點擊任一列即可展開填寫 →</p>
           <div className="time-gantt-scroll">
             <div className="time-gantt-header">
               <div className="time-gantt-col-title">題組（按待檢核 → 進行中 → 已結案）</div>

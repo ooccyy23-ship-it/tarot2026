@@ -54,6 +54,9 @@ export function AppRouter() {
       }
       routeRef.current = nextRoute;
       setRoute(nextRoute);
+      if (nextRoute !== "/records" && !window.location.hash.includes("?focus=")) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);

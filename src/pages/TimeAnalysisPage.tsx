@@ -64,6 +64,41 @@ export function TimeAnalysisPage() {
   const [pasteTargetGroupId, setPasteTargetGroupId] = useState("");
   const [pasteReplyText, setPasteReplyText] = useState("");
   const consumedFocusRef = useRef("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target
+        && (target.tagName === "INPUT"
+          || target.tagName === "TEXTAREA"
+          || target.tagName === "SELECT"
+          || target.isContentEditable),
+      );
+      if (event.key === "Escape") {
+        if (geminiSettingsOpen) setGeminiSettingsOpen(false);
+        else if (pasteTargetGroupId) {
+          setPasteTargetGroupId("");
+          setPasteReplyText("");
+        }
+        return;
+      }
+      if (isTyping) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      } else if (event.key === "1") {
+        setViewMode("list");
+      } else if (event.key === "2") {
+        setViewMode("gantt");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [geminiSettingsOpen, pasteTargetGroupId]);
 
   useEffect(() => {
     let active = true;
@@ -531,10 +566,12 @@ export function TimeAnalysisPage() {
 
           <div className="time-v2-search-wrap">
             <input
+              ref={searchInputRef}
               type="search"
               className="time-v2-search"
               value={keyword}
               placeholder="搜尋題目、牌名或結案說明…"
+              title="按 / 搜尋、按 1 / 2 切換條列與甘特圖、按 Esc 收合設定"
               onChange={(event) => setKeyword(event.target.value)}
             />
             {viewMode === "list" && filteredItems.length > 0 ? (

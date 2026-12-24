@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { tarotCardNames } from "../../../data/tarotCardCatalog";
 import {
   RNTC_RESEARCH_DIRECTION_LABEL_BY_CODE,
@@ -39,6 +40,7 @@ export interface RecordsActiveFilterChip {
 
 export interface RecordsFilterBarProps {
   searchInput: string;
+  searchInputRef?: RefObject<HTMLInputElement>;
   onSearchInputChange: (value: string) => void;
   onSearchSubmit: () => void;
   primaryDirectionFilter: RntcResearchDirectionCode | "unassigned" | "";
@@ -65,6 +67,7 @@ export interface RecordsFilterBarProps {
 
 export function RecordsFilterBar({
   searchInput,
+  searchInputRef,
   onSearchInputChange,
   onSearchSubmit,
   primaryDirectionFilter,
@@ -95,9 +98,11 @@ export function RecordsFilterBar({
           <span className="sr-only">搜尋紀錄</span>
           <span className="records-search-icon" aria-hidden="true">⌕</span>
           <input
+            ref={searchInputRef}
             type="search"
             value={searchInput}
             placeholder="搜尋題組、題目、牌名或現實理論意義…"
+            title="按 / 快速聚焦搜尋，按 Esc 收合篩選抽屜"
             onChange={(event) => onSearchInputChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") onSearchSubmit();

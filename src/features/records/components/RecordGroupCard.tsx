@@ -224,7 +224,11 @@ export const RecordGroupCard = memo(function RecordGroupCard({
             type="button"
             title="直接帶入托特卡巴拉生命之樹（大樹模式）"
             aria-label="帶入生命之樹繪圖"
-            onClick={() => openGroupInTreeOfLife(fullGroupForAc)}
+            onClick={() => openGroupInTreeOfLife(fullGroupForAc, {
+              returnHash: window.location.hash || "#/records",
+              returnLabel: "← 返回抽牌資料庫",
+              onBeforeNavigate: onMarkDetailNavigation,
+            })}
           >
             <TreeOfLifeIcon size={15} />
           </button>

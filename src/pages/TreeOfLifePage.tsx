@@ -28,7 +28,11 @@ import {
   computeTreeOfLifeLayout,
   TREE_STAGE_VIEWBOX,
 } from "../features/treeOfLife/logic/treeOfLifeLayoutEngine";
-import { TREE_OF_LIFE_PREFILL_KEY } from "../features/treeOfLife/components/TreeOfLifeShortcut";
+import {
+  TREE_OF_LIFE_PREFILL_KEY,
+  TREE_OF_LIFE_RETURN_KEY,
+  type TreeOfLifeReturnTarget,
+} from "../features/treeOfLife/components/TreeOfLifeShortcut";
 
 const SAMPLE_GROUP_TEXT = `【題組】愛情與人生幸福的價值整合研究
 日期時間：2026/12/14 18:41｜編號：GRP-20261214-1841
@@ -70,11 +74,23 @@ export function TreeOfLifePage() {
   const [error, setError] = useState("");
   const [savingPng, setSavingPng] = useState(false);
   const [treeExpanded, setTreeExpanded] = useState(false);
+  const [returnTarget, setReturnTarget] = useState<TreeOfLifeReturnTarget | null>(null);
   const [inspectTarget, setInspectTarget] = useState<InspectTarget>({ type: "sephirah", id: 6 });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     try {
+      const returnRaw = window.sessionStorage?.getItem(TREE_OF_LIFE_RETURN_KEY);
+      if (returnRaw) {
+        window.sessionStorage.removeItem(TREE_OF_LIFE_RETURN_KEY);
+        const parsedReturn = JSON.parse(returnRaw) as Partial<TreeOfLifeReturnTarget>;
+        if (typeof parsedReturn.hash === "string" && parsedReturn.hash.startsWith("#/")) {
+          setReturnTarget({
+            hash: parsedReturn.hash,
+            label: parsedReturn.label || "← 返回抽牌資料庫",
+          });
+        }
+      }
       const prefill = window.sessionStorage?.getItem(TREE_OF_LIFE_PREFILL_KEY);
       if (!prefill || !prefill.trim()) return;
       window.sessionStorage.removeItem(TREE_OF_LIFE_PREFILL_KEY);
@@ -191,6 +207,15 @@ export function TreeOfLifePage() {
           </p>
         </div>
         <div className="tree-topbar-controls">
+          {returnTarget ? (
+            <a
+              href={returnTarget.hash}
+              className="tree-topbar-ghost-btn"
+              title="回到原本的頁數與篩選位置"
+            >
+              {returnTarget.label}
+            </a>
+          ) : null}
           {hasCards ? (
             <>
               <button

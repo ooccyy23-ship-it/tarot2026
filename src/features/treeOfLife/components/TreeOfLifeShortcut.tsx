@@ -2,12 +2,35 @@ import { formatTarotGroupCopyText } from "../../records/logic/formatTarotGroupCo
 import type { ParsedTarotRecord } from "../../records/types/tarotRecord";
 
 export const TREE_OF_LIFE_PREFILL_KEY = "tarot2026:tree-of-life-prefill:v1";
+export const TREE_OF_LIFE_RETURN_KEY = "tarot2026:tree-of-life-return:v1";
 
-export function openGroupInTreeOfLife(groupRecords: ReadonlyArray<ParsedTarotRecord>): void {
+export interface TreeOfLifeReturnTarget {
+  hash: string;
+  label: string;
+}
+
+export function openGroupInTreeOfLife(
+  groupRecords: ReadonlyArray<ParsedTarotRecord>,
+  options?: {
+    returnHash?: string;
+    returnLabel?: string;
+    onBeforeNavigate?: () => void;
+  },
+): void {
   if (groupRecords.length === 0) return;
+  options?.onBeforeNavigate?.();
   const text = formatTarotGroupCopyText([...groupRecords], { includeOrientation: false });
   try {
     window.sessionStorage?.setItem(TREE_OF_LIFE_PREFILL_KEY, text);
+    if (options?.returnHash) {
+      const target: TreeOfLifeReturnTarget = {
+        hash: options.returnHash,
+        label: options.returnLabel || "← 返回抽牌資料庫",
+      };
+      window.sessionStorage?.setItem(TREE_OF_LIFE_RETURN_KEY, JSON.stringify(target));
+    } else {
+      window.sessionStorage?.removeItem(TREE_OF_LIFE_RETURN_KEY);
+    }
   } catch {
     // Ignore sessionStorage restrictions.
   }
